@@ -664,7 +664,7 @@ int PostRow::resizeGetHeight(int newWidth) {
 
 void PostRow::paintEvent(QPaintEvent *event) {
 	auto p = Painter(this);
-	p.fillRect(event->rect(), st::mainMenuBg);
+	// Карточка поста лежит на фоне чата: углы прозрачные.
 	{
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
@@ -1223,6 +1223,19 @@ FeedSection::FeedSection(
 	}
 	_empty->paintRequest() | rpl::on_next([=] {
 		auto p = Painter(_empty);
+		{
+			// Пустая лента: подсказка на карточке поверх фона чата.
+			auto card = _emptyTitle->geometry().united(_emptyHint->geometry());
+			if (!_emptyAction->isHidden()) {
+				card = card.united(_emptyAction->geometry());
+			}
+			const auto pad = style::ConvertScale(20);
+			card = card.marginsAdded({ pad, pad, pad, pad });
+			auto hq = PainterHighQualityEnabler(p);
+			p.setPen(Qt::NoPen);
+			p.setBrush(st::windowBg);
+			p.drawRoundedRect(card, st::feedPostRadius, st::feedPostRadius);
+		}
 		PaintFocus(p, _empty, _emptyAction);
 	}, _empty->lifetime());
 	_content->paintRequest() | rpl::on_next([=] {
@@ -1341,8 +1354,23 @@ void FeedSection::paintEvent(QPaintEvent *event) {
 		Window::SectionWidget::paintEvent(event);
 		return;
 	}
+	// Лента как чат: под ней фон чата, шапка со скруглёнными нижними
+	// углами, посты карточками.
+	Window::SectionWidget::PaintBackground(
+		controller(),
+		controller()->defaultChatTheme().get(),
+		this,
+		event->rect());
 	auto p = Painter(this);
-	p.fillRect(event->rect(), st::mainMenuBg);
+	{
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(st::topBarBg);
+		const auto radius = style::ConvertScale(22);
+		const auto header = QRect(0, 0, width(), st::feedHeaderHeight);
+		p.drawRoundedRect(header, radius, radius);
+		p.drawRect(0, 0, width(), radius);
+	}
 	p.setFont(st::boxTitleFont);
 	p.setPen(st::windowFg);
 	p.drawText(QRect(st::feedTitleLeft, st::feedTitleTop,
@@ -1354,10 +1382,6 @@ void FeedSection::paintEvent(QPaintEvent *event) {
 		_loading.draw(p, QPoint(width() - st::feedTitleRight,
 			st::feedTitleTop), width());
 	}
-	auto line = st::windowFg->c;
-	line.setAlphaF(0.08);
-	p.fillRect(0, st::feedHeaderHeight - st::lineWidth,
-		width(), st::lineWidth, line);
 	for (const auto control : std::array<QWidget*, 3>{
 			_back, _menuButton, _category }) {
 		PaintFocus(p, this, control);
@@ -1397,8 +1421,10 @@ void FeedSection::updateLayout() {
 	_category->setFullWidth(std::min(_category->width(), available));
 	_category->moveToLeft(padding,
 		st::feedFilterTop + (st::feedFilterHeight - _category->height()) / 2);
-	_scroll->setGeometry(0, st::feedHeaderHeight, width(),
-		std::max(0, height() - st::feedHeaderHeight));
+	// Между шапкой и первой карточкой виден фон чата.
+	const auto scrollTop = st::feedHeaderHeight + style::ConvertScale(8);
+	_scroll->setGeometry(0, scrollTop, width(),
+		std::max(0, height() - scrollTop));
 	_content->resizeToWidth(_scroll->width());
 	_empty->setGeometry(_scroll->geometry());
 	const auto textWidth = std::max(1,
