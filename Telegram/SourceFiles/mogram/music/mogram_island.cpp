@@ -1769,13 +1769,8 @@ void UpdateIsland(
 		bool create) {
 	auto &islands = Islands();
 	auto island = islands[parent.get()].data();
-	if (Mogram::Settings::Int(u"player.presentation"_q) != 1) {
-		if (island) {
-			delete island;
-		}
-		islands.remove(parent.get());
-		return;
-	}
+	// Островок всегда: полоску плеера для музыки главное окно не показывает,
+	// а настройки player.presentation у нас нет.
 	if (!island) {
 		if (!create) {
 			islands.remove(parent.get());
