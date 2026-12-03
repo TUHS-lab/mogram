@@ -34,13 +34,13 @@ void PaintSpecialLayerShadow(QPainter &p, const QRect &box) {
 	p.setClipRect(
 		QRect(outer.x(), outer.y(), outer.width(), middle - outer.y()),
 		Qt::IntersectClip);
-	topShadow.paint(p, box, 32);
+	topShadow.paint(p, box, style::ConvertScale(32));
 	p.restore();
 	p.save();
 	p.setClipRect(
 		QRect(outer.x(), middle, outer.width(), outer.bottom() - middle + 1),
 		Qt::IntersectClip);
-	bottomShadow.paint(p, box, 20);
+	bottomShadow.paint(p, box, style::ConvertScale(20));
 	p.restore();
 }
 
@@ -361,9 +361,10 @@ void LayerStackWidget::BackgroundWidget::paintEvent(QPaintEvent *e) {
 		// rect above its cache with alpha_current opacity.
 		// Mogram: углы окна скруглены (32), там слой не рисует ничего,
 		// поэтому в углах затемнение должно быть обычным, а не ослабленным.
+		const auto corner = style::ConvertScale(32);
 		const auto core = MogramStyle::UseMaterial3()
-			? (QRegion(specialLayerBox.marginsRemoved(QMargins(32, 0, 32, 0)))
-				+ QRegion(specialLayerBox.marginsRemoved(QMargins(0, 32, 0, 32))))
+			? (QRegion(specialLayerBox.marginsRemoved(QMargins(corner, 0, corner, 0)))
+				+ QRegion(specialLayerBox.marginsRemoved(QMargins(0, corner, 0, corner))))
 			: QRegion(specialLayerBox);
 		const auto region = QRegion(bg) - core;
 		for (const auto &rect : region) {

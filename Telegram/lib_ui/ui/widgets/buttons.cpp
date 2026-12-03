@@ -50,7 +50,7 @@ protected:
 
 [[nodiscard]] int DefaultButtonRadius() {
 	return MogramStyle::UseMaterial3()
-		? std::max(st::buttonRadius, 16)
+		? std::max(st::buttonRadius, style::ConvertScale(16))
 		: st::buttonRadius;
 }
 
@@ -1019,7 +1019,7 @@ QImage SettingsButton::prepareRippleMask() const {
 	}
 	return RippleAnimation::RoundRectMask(
 		size(),
-		std::min(height() / 2, 20));
+		std::min(height() / 2, style::ConvertScale(20)));
 }
 
 void SettingsButton::paintBg(Painter &p, const QRect &rect, bool over) const {
@@ -1032,7 +1032,7 @@ void SettingsButton::paintBg(Painter &p, const QRect &rect, bool over) const {
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
 		p.setBrush(_st.textBgOver);
-		const auto radius = std::min(height() / 2, 20);
+		const auto radius = std::min(height() / 2, style::ConvertScale(20));
 		p.drawRoundedRect(QRectF(this->rect()), radius, radius);
 	}
 }

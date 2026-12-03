@@ -144,7 +144,7 @@ void BoxLayerWidget::paintEvent(QPaintEvent *e) {
 
 	// Mogram: окно может запросить своё скругление (свойство mog-radius).
 	if (MogramStyle::UseMaterial3()) {
-		const auto custom = std::max(property("mog-radius").toInt(), 28);
+		const auto custom = std::max(property("mog-radius").toInt(), style::ConvertScale(28));
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
 		p.setBrush(st().bg);
