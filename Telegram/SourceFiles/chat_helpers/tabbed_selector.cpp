@@ -175,7 +175,7 @@ void TabbedSelector::SlideAnimation::paintFrame(
 		auto p = QPainter(&_frame);
 		p.setOpacity(opacity);
 		p.fillRect(_painterInnerLeft, _painterInnerTop, _painterInnerWidth, _painterCategoriesTop - _painterInnerTop, st.bg);
-		p.fillRect(_painterInnerLeft, _painterCategoriesTop, _painterInnerWidth, _painterInnerBottom - _painterCategoriesTop, _wasSectionIcons ? st.categoriesBg : st.bg);
+		p.fillRect(_painterInnerLeft, _painterCategoriesTop, _painterInnerWidth, _painterInnerBottom - _painterCategoriesTop, st.bg); // Mogram
 		p.setCompositionMode(QPainter::CompositionMode_SourceOver);
 		if (leftTo > _innerLeft) {
 			p.setOpacity(opacity * leftAlpha);
@@ -937,13 +937,12 @@ void TabbedSelector::paintBgRoundedPart(QPainter &p) {
 }
 
 void TabbedSelector::paintContent(QPainter &p) {
-	const auto &footerBg = hasSectionIcons() ? _st.categoriesBg : _st.bg;
+	// Mogram: нижняя полоса наборов в цвет всей панели.
+	const auto &footerBg = _st.bg;
 	if (_roundRadius > 0) {
 		paintBgRoundedPart(p);
 
-		const auto &pixmaps = hasSectionIcons()
-			? _categoriesRounding
-			: _panelRounding;
+		const auto &pixmaps = _panelRounding;
 		const auto footerPart = QRect(
 			0,
 			_footerTop,

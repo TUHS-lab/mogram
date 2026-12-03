@@ -778,7 +778,7 @@ void StickersListFooter::validateFadeLeft(int leftWidth) const {
 	validateFadeMask();
 
 	const auto ratio = devicePixelRatioF();
-	const auto &color = st().categoriesBg->c;
+	const auto &color = st().bg->c; // Mogram: фон полосы как у панели.
 	dpr::Validate(_fadeLeftCache, ratio, { leftWidth, st().footer }, [&](
 			QPainter &p,
 			QSize size) {
@@ -800,7 +800,7 @@ void StickersListFooter::validateFadeRight(int rightWidth) const {
 	validateFadeMask();
 
 	const auto ratio = devicePixelRatioF();
-	const auto &color = st().categoriesBg->c;
+	const auto &color = st().bg->c; // Mogram: фон полосы как у панели.
 	dpr::Validate(_fadeRightCache, ratio, { rightWidth, st().footer }, [&](
 			QPainter &p,
 			QSize size) {
