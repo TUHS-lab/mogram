@@ -27,6 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "base/unixtime.h"
 #include "base/timer_rpl.h"
+#include "mogram/ui/mogram_bubble_button.h" // Mogram
 #include "styles/style_calls.h"
 #include "styles/style_layers.h"
 
@@ -147,7 +148,15 @@ void JoinAsAction::paint(Painter &p) {
 	if (selected && _st.itemBgOver->c.alpha() < 255) {
 		p.fillRect(0, 0, width(), height, _st.itemBg);
 	}
-	Ui::Menu::PaintItemBackground(p, QRect(0, 0, width(), height), _st, selected);
+	// Mogram: подсветка концентрична аватарке, круг не вылезает за край.
+	if (selected) {
+		Mogram::BubbleButton::PaintAvatarRowHighlight(
+			p,
+			QRect(0, 0, width(), height),
+			_st.itemBgOver->b,
+			st::groupCallJoinAsPadding.left(),
+			st::groupCallJoinAsPhotoSize);
+	}
 	if (isEnabled()) {
 		paintRipple(p, 0, 0);
 	}

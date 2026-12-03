@@ -71,4 +71,27 @@ std::unique_ptr<Ui::FlatButton> Make(
 	return std::make_unique<Button>(parent, text, st);
 }
 
+void PaintAvatarRowHighlight(
+		QPainter &p,
+		QRect row,
+		const QBrush &brush,
+		int photoLeft,
+		int photoSize) {
+	const auto skip = style::ConvertScale(2);
+	const auto height = std::max(row.height() - 2 * skip, photoSize);
+	const auto radius = height / 2.;
+	const auto center = photoLeft + photoSize / 2.;
+	const auto side = std::max(center - radius, 0.);
+	const auto top = row.y() + (row.height() - height) / 2.;
+	p.save();
+	p.setRenderHint(QPainter::Antialiasing);
+	p.setPen(Qt::NoPen);
+	p.setBrush(brush);
+	p.drawRoundedRect(
+		QRectF(row.x() + side, top, row.width() - 2 * side, height),
+		radius,
+		radius);
+	p.restore();
+}
+
 } // namespace Mogram::BubbleButton

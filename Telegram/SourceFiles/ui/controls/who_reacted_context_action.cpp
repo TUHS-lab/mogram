@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/power_saving.h"
 #include "ui/ui_utility.h"
 #include "lang/lang_keys.h"
+#include "mogram/ui/mogram_bubble_button.h" // Mogram
 #include "styles/style_basic.h"
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
@@ -1103,7 +1104,15 @@ void WhoReactedEntryAction::paint(Painter &&p) {
 	const auto badgeShown = closeAffordanceActive();
 	const auto closeHovered = badgeShown && _closeHovered;
 	const auto selected = isSelected() && !closeHovered;
-	Ui::Menu::PaintItemBackground(p, QRect(0, 0, width(), _height), _st, selected);
+	// Mogram: подсветка концентрична аватарке, круг не вылезает за край.
+	if (selected) {
+		Mogram::BubbleButton::PaintAvatarRowHighlight(
+			p,
+			QRect(0, 0, width(), _height),
+			_st.itemBgOver->b,
+			st::defaultWhoRead.photoLeft,
+			st::defaultWhoRead.photoSize);
+	}
 	const auto bg = selected ? _st.itemBgOver : _st.itemBg;
 	if (enabled && (!_closeRippleActive || _closeRect.isEmpty())) {
 		paintRipple(p, 0, 0);

@@ -24,4 +24,13 @@ namespace Mogram::BubbleButton {
 	const QString &text,
 	const style::FlatButton &st);
 
+// Подсветка строки меню с круглой аватаркой: полукруглый край
+// концентричен аватарке, поэтому круг никогда не выходит за подсветку.
+void PaintAvatarRowHighlight(
+	QPainter &p,
+	QRect row,
+	const QBrush &brush,
+	int photoLeft,
+	int photoSize);
+
 } // namespace Mogram::BubbleButton
