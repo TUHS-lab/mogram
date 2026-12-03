@@ -1,3 +1,4 @@
+#include "mogram/ui/mogram_box_parts.h"
 #include "mogram/feed/mogram_feed.h"
 
 #include "boxes/peer_list_box.h"
@@ -1610,14 +1611,24 @@ void FeedSection::editCategory(bool create) {
 				return;
 			}
 			weak->_editor = box;
-			box->setStyle(st::feedEditorBox);
+			// Mogram: как остальные окна, скруглённый слой и кнопки-плашки.
+			BoxParts::RoundLayer(box);
+			box->setStyle(BoxParts::PillButtonsBox());
 			const auto header = Ui::CreateChild<Ui::VerticalLayout>(box.get());
 			header->paintOn([=](QPainter &p) {
-				p.fillRect(header->rect(), st::mainMenuBg);
+				p.fillRect(header->rect(), st::boxBg);
 			});
-			const auto name = header->add(object_ptr<Ui::InputField>(header,
-				st::feedNameField, rpl::single(Text("Название категории")),
-				category.name), st::feedEditorPadding);
+			// Поле названия лежит в карточке, без рамки, как в других окнах.
+			const auto card = header->add(
+				object_ptr<Ui::VerticalLayout>(header),
+				st::feedEditorPadding);
+			card->paintOn([=](QPainter &p) {
+				BoxParts::PaintCard(p, card->rect());
+			});
+			const auto name = card->add(object_ptr<Ui::InputField>(card,
+				BoxParts::CardField(st::defaultInputField),
+				rpl::single(Text("Название категории")),
+				category.name));
 			name->setMaxLength(80);
 			listController->setNameField(name);
 			header->add(object_ptr<Ui::FlatLabel>(header,

@@ -76,25 +76,18 @@ feedHint: FlatLabel(defaultFlatLabel) {
     textFg: windowSubTextFg;
     style: defaultTextStyle;
 }
-feedNameField: InputField(defaultInputField) {
-    textBg: mainMenuBg;
-    textBgActive: mainMenuBg;
-}
 feedPeerList: PeerList(peerListBox) {
-    bg: mainMenuBg;
+    bg: boxBg;
 }
 feedSearch: MultiSelect(defaultMultiSelect) {
-    bg: mainMenuBg;
+    bg: boxBg;
     scroll: ScrollArea(defaultSolidScroll) {
-        bg: mainMenuBg;
+        bg: boxBg;
     }
     field: InputField(defaultMultiSelectSearchField) {
-        textBg: mainMenuBg;
-        textBgActive: mainMenuBg;
+        textBg: boxBg;
+        textBgActive: boxBg;
     }
-}
-feedEditorBox: Box(defaultBox) {
-    bg: mainMenuBg;
 }
 feedReloadIcon: icon {{ "settings/reload", menuIconColor }};
 
