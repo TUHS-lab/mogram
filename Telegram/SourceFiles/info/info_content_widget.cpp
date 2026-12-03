@@ -177,7 +177,11 @@ void ContentWidget::paintEvent(QPaintEvent *e) {
 			// Под шапкой окна верх подложки прямой, иначе в углах зазор.
 			p.fillRect(rect(), _bg);
 		} else {
-			p.drawRoundedRect(QRectF(rect()).adjusted(0, 0, 0, 40), 32, 32);
+			const auto radius = style::ConvertScale(32);
+			p.drawRoundedRect(
+				QRectF(rect()).adjusted(0, 0, 0, style::ConvertScale(40)),
+				radius,
+				radius);
 		}
 		return;
 	}

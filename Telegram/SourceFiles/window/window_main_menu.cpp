@@ -1595,7 +1595,7 @@ void MainMenu::setupArchive() {
 			tr::lng_archived_name(),
 			material ? archiveStyle : st::mainMenuButton,
 			{ &st::menuIconArchiveOpen }),
-		material ? QMargins(10, 1, 10, 1) : QMargins());
+		material ? QMargins(style::ConvertScale(10), style::ConvertScale(1), style::ConvertScale(10), style::ConvertScale(1)) : QMargins());
 	if (material) {
 		Mogram::BoxParts::MakePill(button, [] { return st::mainMenuBg->c; });
 	}
@@ -1867,7 +1867,7 @@ void MainMenu::setupMenu() {
 		return result;
 	}();
 	const auto &buttonStyle = material ? rowStyle : st::mainMenuButton;
-	const auto rowMargins = material ? QMargins(10, 1, 10, 1) : QMargins();
+	const auto rowMargins = material ? QMargins(style::ConvertScale(10), style::ConvertScale(1), style::ConvertScale(10), style::ConvertScale(1)) : QMargins();
 	const auto menuBg = [] { return st::mainMenuBg->c; };
 	const auto addAction = [&](
 			rpl::producer<QString> text,

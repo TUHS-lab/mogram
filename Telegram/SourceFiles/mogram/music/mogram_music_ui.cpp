@@ -2344,7 +2344,7 @@ public:
 			auto p = QPainter(this);
 			auto hq = PainterHighQualityEnabler(p);
 			const auto liked = IsLiked(_track.id);
-			auto icon = QRectF(rect()).adjusted(5, 6, -5, -5);
+			auto icon = QRectF(rect()).adjusted(style::ConvertScale(5), style::ConvertScale(6), -style::ConvertScale(5), -style::ConvertScale(5));
 			if (_roomy) {
 				const auto side = style::ConvertScale(22);
 				icon = QRectF(QPointF(), QSizeF(side, side));
@@ -2363,13 +2363,15 @@ public:
 				: HeartColor();
 			DrawHeart(p, icon, liked, color);
 			if (hasFocus()) {
-				const auto line = _roomy ? style::ConvertScale(2) : 2;
+				const auto line = style::ConvertScale(2);
 				p.setPen(QPen(st::windowActiveTextFg->c, line));
 				p.setBrush(Qt::NoBrush);
 				if (_roomy) {
 					p.drawEllipse(rect().adjusted(line, line, -line, -line));
 				} else {
-					p.drawRoundedRect(rect().adjusted(1, 1, -1, -1), 5, 5);
+					const auto one = style::ConvertScale(1);
+					const auto radius = style::ConvertScale(5);
+					p.drawRoundedRect(rect().adjusted(one, one, -one, -one), radius, radius);
 				}
 			}
 		}, lifetime());
@@ -4146,7 +4148,7 @@ public:
 	AlbumRow(QWidget *parent, not_null<Window::SessionController*> controller, const Album &album, Fn<void()> open)
 	: AbstractButton(parent)
 	, _album(album) {
-		resize(width(), kRowHeight);
+		resize(width(), style::ConvertScale(kRowHeight));
 		setPointerCursor(true);
 		setFocusPolicy(Qt::TabFocus);
 		setAccessibleName(QString::fromUtf8(Mogram::Lang::Tr("Альбом"))
@@ -4170,18 +4172,19 @@ private:
 		if (isOver() || isDown()) {
 			p.setPen(Qt::NoPen);
 			p.setBrush(st::windowBgOver);
-			const auto radius = MusicControlRadius(12);
-			p.drawRoundedRect(rect().marginsRemoved({ 8, 4, 8, 4 }), radius, radius);
+			const auto radius = MusicControlRadius(style::ConvertScale(12));
+			p.drawRoundedRect(rect().marginsRemoved({ style::ConvertScale(8), style::ConvertScale(4), style::ConvertScale(8), style::ConvertScale(4) }), radius, radius);
 		}
 		if (hasFocus()) {
-			p.setPen(QPen(st::windowActiveTextFg->c, 2));
+			p.setPen(QPen(st::windowActiveTextFg->c, style::ConvertScale(2)));
 			p.setBrush(Qt::NoBrush);
-			const auto radius = MusicControlRadius(8);
-			p.drawRoundedRect(rect().adjusted(8, 4, -8, -4), radius, radius);
+			const auto radius = MusicControlRadius(style::ConvertScale(8));
+			p.drawRoundedRect(rect().adjusted(style::ConvertScale(8), style::ConvertScale(4), -style::ConvertScale(8), -style::ConvertScale(4)), radius, radius);
 		}
-		const auto art = QRect(20, (height() - kArtSize) / 2, kArtSize, kArtSize);
+		const auto artSize = style::ConvertScale(kArtSize);
+		const auto art = QRect(style::ConvertScale(20), (height() - artSize) / 2, artSize, artSize);
 		auto path = QPainterPath();
-		const auto coverRadius = MusicControlRadius(10);
+		const auto coverRadius = MusicControlRadius(style::ConvertScale(10));
 		path.addRoundedRect(art, coverRadius, coverRadius);
 		if (_art.isNull()) {
 			p.setPen(Qt::NoPen);
@@ -4193,21 +4196,23 @@ private:
 			p.drawImage(art, _art);
 			p.restore();
 		}
-		const auto left = art.right() + 16;
-		const auto right = width() - 24;
+		const auto left = art.right() + style::ConvertScale(16);
+		const auto right = width() - style::ConvertScale(24);
 		// Стрелка «открыть».
-		p.setPen(QPen(st::windowSubTextFg, 2., Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+		p.setPen(QPen(st::windowSubTextFg, style::ConvertScale(2.), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
 		p.setBrush(Qt::NoBrush);
 		const auto cy = height() / 2.;
+		const auto s5 = style::ConvertScale(5.);
+		const auto s6 = style::ConvertScale(6.);
 		p.drawPolyline(QPolygonF({
-			QPointF(right - 5, cy - 6),
-			QPointF(right + 1, cy),
-			QPointF(right - 5, cy + 6) }));
-		const auto textWidth = right - 20 - left;
+			QPointF(right - s5, cy - s6),
+			QPointF(right + style::ConvertScale(1.), cy),
+			QPointF(right - s5, cy + s6) }));
+		const auto textWidth = right - style::ConvertScale(20) - left;
 		p.setFont(st::semiboldFont);
 		p.setPen(st::windowFg);
 		p.drawText(
-			QRect(left, height() / 2 - 24, textWidth, 22),
+			QRect(left, height() / 2 - style::ConvertScale(24), textWidth, style::ConvertScale(22)),
 			Qt::AlignVCenter | Qt::AlignLeft,
 			st::semiboldFont->elided(_album.title, textWidth));
 		p.setFont(st::normalFont);
@@ -4216,7 +4221,7 @@ private:
 			+ u" · "_q
 			+ QString::fromUtf8(Mogram::Lang::Tr("треков: %1")).arg(_album.trackCount);
 		p.drawText(
-			QRect(left, height() / 2 + 2, textWidth, 20),
+			QRect(left, height() / 2 + style::ConvertScale(2), textWidth, style::ConvertScale(20)),
 			Qt::AlignVCenter | Qt::AlignLeft,
 			st::normalFont->elided(subtitle, textWidth));
 	}
@@ -6318,7 +6323,7 @@ public:
 		} else {
 			_sheet = QPixmap(u":/gui/art/mogram_music_hint.png"_q);
 			_sheet.setDevicePixelRatio(2.);
-			resize(width(), kSide + 56);
+			resize(width(), style::ConvertScale(kSide + 56));
 		}
 		paintRequest(
 		) | rpl::on_next([=](QRect) {
@@ -6479,7 +6484,7 @@ private:
 		const auto fullscreen = (_mode != Mode::Compact);
 		const auto target = fullscreen
 			? rect()
-			: QRect((width() - kSide) / 2, 28, kSide, kSide);
+			: QRect((width() - style::ConvertScale(kSide)) / 2, style::ConvertScale(28), style::ConvertScale(kSide), style::ConvertScale(kSide));
 		if (target.isEmpty()) {
 			return;
 		}

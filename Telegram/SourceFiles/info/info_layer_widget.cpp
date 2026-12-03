@@ -401,10 +401,10 @@ void LayerWidget::paintEvent(QPaintEvent *e) {
 		}
 		return;
 	}
-	const auto radius = 32;
+	const auto radius = style::ConvertScale(32);
 	// Mogram: нижние углы слоя скруглены радиусом 20.
 	{
-		const auto bradius = 20;
+		const auto bradius = style::ConvertScale(20);
 		const auto bottom = QRect{ 0, height() - bradius, width(), bradius };
 		if (clip.intersects(bottom)
 			&& (!_tillBottom || !_contentTillBottom)) {

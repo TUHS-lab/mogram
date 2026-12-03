@@ -499,7 +499,7 @@ struct Category {
 // Прозрачный фон окна и скруглённая подложка, как в окне «Плагины».
 void RoundedNoButtons(not_null<Ui::GenericBox*> box) {
 	BoxParts::StyleCustomBox(box);
-	box->setWidth(kBoxWidth);
+	box->setWidth(kBoxWidth());
 }
 
 // Стили подписей без минимальной ширины: иначе текст обрезается.
@@ -1492,7 +1492,7 @@ void ShowColorBox(const QString &title, const QString &key) {
 			// Волна не выходит за скруглённые углы группы.
 			const auto origin = row->mapTo(card, QPoint());
 			auto path = QPainterPath();
-			const auto radius = BoxParts::SurfaceRadius(kGroupRadius);
+			const auto radius = BoxParts::SurfaceRadius(22);
 			path.addRoundedRect(
 				QRectF(-origin.x(), -origin.y(), card->width(), card->height()),
 				radius,
@@ -1604,7 +1604,7 @@ void AddActionRow(
 		auto p = QPainter(row);
 		const auto origin = row->mapTo(card, QPoint());
 		auto path = QPainterPath();
-		const auto radius = BoxParts::SurfaceRadius(kGroupRadius);
+		const auto radius = BoxParts::SurfaceRadius(22);
 		path.addRoundedRect(
 			QRectF(-origin.x(), -origin.y(), card->width(), card->height()),
 			radius,
@@ -1640,7 +1640,7 @@ void PaintGroupBg(not_null<Ui::RpWidget*> card) {
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
 		p.setBrush(st::windowBg);
-		const auto radius = BoxParts::SurfaceRadius(kGroupRadius);
+		const auto radius = BoxParts::SurfaceRadius(22);
 		p.drawRoundedRect(card->rect(), radius, radius);
 	});
 }
@@ -2030,7 +2030,7 @@ void CustomizeBox(
 	if (page == u"system"_q) {
 		const auto inner = content->add(
 			object_ptr<Ui::VerticalLayout>(content),
-			QMargins(kOuterSide, 0, kOuterSide, 0));
+			QMargins(kOuterSide(), 0, kOuterSide(), 0));
 		const auto head = inner->add(
 			object_ptr<Ui::FlatLabel>(
 				inner,
@@ -2237,7 +2237,7 @@ void CustomizeBox(
 		button->setPointerCursor(true);
 		button->setIsPageTab(true);
 		button->setAccessibleName(text);
-		button->resize(40, kChipHeight);
+		button->resize(40, kChipHeight());
 		button->paintRequest(
 		) | rpl::on_next([=] {
 			auto p = QPainter(button);
@@ -2246,7 +2246,7 @@ void CustomizeBox(
 			p.setPen(Qt::NoPen);
 			p.setBrush(anim::color(st::windowBg->c, st::windowBgActive->c, t));
 			const auto radius = Appearance::UseMaterial3()
-				? kChipHeight / 2.
+				? kChipHeight() / 2.
 				: 0.;
 			p.drawRoundedRect(button->rect(), radius, radius);
 			const auto ink = anim::color(st::windowFg->c, st::windowFgActive->c, t);
@@ -2310,7 +2310,7 @@ void CustomizeBox(
 			const auto w = (sum <= available)
 				? (used - from)
 				: (used * available / sum - from * available / sum);
-			chip.button->setGeometryToLeft(x, 0, w, kChipHeight, width);
+			chip.button->setGeometryToLeft(x, 0, w, kChipHeight(), width);
 			x += w + chipGap;
 		}
 	}, chips->lifetime());

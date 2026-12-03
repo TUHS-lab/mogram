@@ -563,7 +563,7 @@ void HistoryBox(
 				content,
 				U(Mogram::Lang::Tr("Загрузка...")),
 				st::boxLabel),
-			QMargins(24, 12, 24, 12)));
+			QMargins(style::ConvertScale(24), style::ConvertScale(12), style::ConvertScale(24), style::ConvertScale(12))));
 	const auto empty = emptyWrap->entity();
 	emptyWrap->toggle(true, anim::type::instant);
 	const auto list = content->add(
@@ -671,7 +671,7 @@ void HistoryBox(
 					messageId
 						? QMargins(style::ConvertScale(14), style::ConvertScale(10),
 							style::ConvertScale(14), 0)
-						: QMargins(18, 14, 56, 0));
+						: QMargins(style::ConvertScale(18), style::ConvertScale(14), style::ConvertScale(56), 0));
 				if (messageId) {
 					title->setTextColorOverride(st::windowSubTextFg->c);
 				}
@@ -680,7 +680,7 @@ void HistoryBox(
 				} else {
 					card->add(
 						object_ptr<Ui::FlatLabel>(card, body, st::boxLabel),
-						QMargins(18, 6, 56, 14));
+						QMargins(style::ConvertScale(18), style::ConvertScale(6), style::ConvertScale(56), style::ConvertScale(14)));
 				}
 				if (messageId) {
 					state->newer = row.text;
@@ -835,7 +835,7 @@ void ChatsBox(
 				weakList,
 				U(Mogram::Lang::Tr("История пока пуста.")),
 				st::boxLabel),
-			QMargins(24, 12, 24, 12));
+			QMargins(style::ConvertScale(24), style::ConvertScale(12), style::ConvertScale(24), style::ConvertScale(12)));
 	}
 	for (const auto &[peer, counts] : rows) {
 		const auto parts = AddCard(weakList);

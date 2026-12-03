@@ -268,7 +268,7 @@ not_null<Ui::RpWidget*> AddHeaderRow(not_null<Ui::VerticalLayout*> layout) {
 		QMargins(padding, padding, padding, padding));
 	header->resize(
 		header->width(),
-		std::max(style::ConvertScale(40), kRoundSize));
+		std::max(style::ConvertScale(40), style::ConvertScale(kRoundSize)));
 	return header;
 }
 
@@ -359,7 +359,8 @@ void StyleCustomBox(not_null<Ui::GenericBox*> box, int materialRadius) {
 			auto hq = PainterHighQualityEnabler(p);
 			p.setPen(Qt::NoPen);
 			p.setBrush(st::boxBg);
-			p.drawRoundedRect(box->rect(), materialRadius, materialRadius);
+			const auto radius = style::ConvertScale(materialRadius);
+			p.drawRoundedRect(box->rect(), radius, radius);
 		});
 	}
 	box->setNoContentMargin(true);
@@ -371,7 +372,7 @@ void RoundLayer(not_null<Ui::BoxContent*> box) {
 	}
 	const auto apply = [=] {
 		if (const auto layer = box->parentWidget()) {
-			layer->setProperty("mog-radius", kBoxRadius);
+			layer->setProperty("mog-radius", style::ConvertScale(kBoxRadius));
 			layer->update();
 		}
 	};
@@ -380,11 +381,11 @@ void RoundLayer(not_null<Ui::BoxContent*> box) {
 }
 
 int SurfaceRadius(int materialRadius) {
-	return Appearance::UseMaterial3() ? materialRadius : st::boxRadius;
+	return Appearance::UseMaterial3() ? style::ConvertScale(materialRadius) : st::boxRadius;
 }
 
 int CardRadius() {
-	return SurfaceRadius(style::ConvertScale(kCardRadius));
+	return SurfaceRadius(kCardRadius);
 }
 
 void PaintCard(QPainter &p, QRect rect) {

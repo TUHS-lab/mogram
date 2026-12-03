@@ -59,7 +59,7 @@ void Notify() {
 }
 
 void SetupRounded(not_null<Ui::GenericBox*> box) {
-	StyleCustomBox(box, S(kBoxRadius));
+	StyleCustomBox(box, kBoxRadius);
 	box->setWidth(S(kBoxWidth));
 }
 

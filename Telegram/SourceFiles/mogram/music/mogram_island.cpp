@@ -646,7 +646,7 @@ bool Island::springsSettled() const {
 }
 
 QRect Island::barsUpdateRect() const {
-	return barsRect().toAlignedRect().adjusted(-2, -2, 2, 2);
+	return barsRect().toAlignedRect().adjusted(-style::ConvertScale(2), -style::ConvertScale(2), style::ConvertScale(2), style::ConvertScale(2));
 }
 
 void Island::updatePlayback() {
@@ -664,7 +664,7 @@ void Island::updatePlayback() {
 		const auto bottom = std::max(
 			progress.bottom(), double(timeTop + font->height));
 		dirty += QRectF(f.x(), top, f.width(), bottom - top)
-			.toAlignedRect().adjusted(-2, -2, 2, 2);
+			.toAlignedRect().adjusted(-style::ConvertScale(2), -style::ConvertScale(2), style::ConvertScale(2), style::ConvertScale(2));
 	}
 	update(dirty);
 }
@@ -1007,7 +1007,7 @@ void Island::paintEvent(QPaintEvent *e) {
 	p.fillPath(path, QColor(st::boxBg->c));
 	p.setClipPath(path);
 	if (!_coverScale.settled()
-		|| e->region().intersects(coverRect().toAlignedRect().adjusted(-2, -2, 2, 2))) {
+		|| e->region().intersects(coverRect().toAlignedRect().adjusted(-style::ConvertScale(2), -style::ConvertScale(2), style::ConvertScale(2), style::ConvertScale(2)))) {
 		paintCover(p);
 	}
 	// Mogram: fade header details as the island shrinks to its cover.

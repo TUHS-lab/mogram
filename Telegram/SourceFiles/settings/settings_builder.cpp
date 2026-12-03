@@ -576,7 +576,7 @@ Ui::SettingsButton *SectionBuilder::addButton(ButtonArgs &&args) {
 			// Mogram: стрелка справа, как в настройках macOS.
 			const auto chevron = Ui::CreateChild<Ui::RpWidget>(button.data());
 			chevron->setAttribute(Qt::WA_TransparentForMouseEvents);
-			chevron->resize(10, 14);
+			chevron->resize(style::ConvertScale(10), style::ConvertScale(14));
 			chevron->paintRequest(
 			) | rpl::on_next([=] {
 				auto p = QPainter(chevron);

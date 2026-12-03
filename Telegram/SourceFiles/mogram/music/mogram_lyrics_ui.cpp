@@ -540,7 +540,7 @@ LyricsView::LyricsView(QWidget *parent)
 			update();
 		}
 	}, lifetime());
-	resize(width(), 280);
+	resize(width(), style::ConvertScale(280));
 	setMouseTracking(true);
 	_clock.start();
 	_timer.setInterval(16);
@@ -1514,30 +1514,30 @@ protected:
 		auto p = QPainter(this);
 		p.fillRect(rect(), st::windowBg);
 		p.fillRect(0, 0, st::lineWidth, height(), st::shadowFg);
-		const auto left = 24;
-		const auto available = width() - left - _close->width() - 16;
+		const auto left = style::ConvertScale(24);
+		const auto available = width() - left - _close->width() - style::ConvertScale(16);
 		p.setFont(st::semiboldFont);
 		p.setPen(st::windowFg);
 		p.drawText(
-			QRect(left, 8, available, 22),
+			QRect(left, style::ConvertScale(8), available, style::ConvertScale(22)),
 			Qt::AlignLeft | Qt::AlignVCenter,
 			st::semiboldFont->elided(_title, available));
 		p.setFont(st::normalFont);
 		p.setPen(st::windowSubTextFg);
 		p.drawText(
-			QRect(left, 30, available, 18),
+			QRect(left, style::ConvertScale(30), available, style::ConvertScale(18)),
 			Qt::AlignLeft | Qt::AlignVCenter,
 			st::normalFont->elided(_artist, available));
 	}
 	void resizeEvent(QResizeEvent *e) override {
 		_view->setGeometry(
 			0,
-			kLyricsHeaderHeight,
+			style::ConvertScale(kLyricsHeaderHeight),
 			width(),
-			std::max(height() - kLyricsHeaderHeight, 0));
+			std::max(height() - style::ConvertScale(kLyricsHeaderHeight), 0));
 		_close->move(
 			width() - _close->width() - 8,
-			(kLyricsHeaderHeight - _close->height()) / 2);
+			(style::ConvertScale(kLyricsHeaderHeight) - _close->height()) / 2);
 		_resize->setGeometry(0, 0, st::historyResizeWidth, height());
 		_resize->raise();
 		RpWidget::resizeEvent(e);
@@ -1565,7 +1565,7 @@ private:
 			const auto top = _anchor->mapTo(
 				parent,
 				QPoint(0, _anchor->height())).y();
-			const auto width = std::min(kLyricsPanelWidth, parent->width() / 2);
+			const auto width = std::min(style::ConvertScale(kLyricsPanelWidth), parent->width() / 2);
 			setGeometry(
 				parent->width() - width,
 				top,
