@@ -138,7 +138,8 @@ constexpr auto kMaxServerTranscriptBytes = 2 * 1024 * 1024;
 	return result;
 }
 
-[[nodiscard]] Lyrics LyricsFromWords(const std::vector<Asr::TimedWord> &words) {
+[[nodiscard]] Lyrics LyricsFromWords(const std::vector<Asr::TimedWord> &heard) {
+	const auto words = CompensateAsrDelay(heard);
 	auto result = Lyrics();
 	for (const auto &word : words) {
 		const auto startLine = [&] {

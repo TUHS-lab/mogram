@@ -183,10 +183,25 @@ void FillLineGaps(std::vector<Row> &rows) {
 
 } // namespace
 
+std::vector<Asr::TimedWord> CompensateAsrDelay(
+		std::span<const Asr::TimedWord> words) {
+	// Задержка выдачи слова у TDT/RNNT плюс запас, чтобы строка
+	// появлялась чуть раньше голоса, а не после него.
+	constexpr auto kLeadMs = 220;
+	auto result = std::vector<Asr::TimedWord>(words.begin(), words.end());
+	for (auto &word : result) {
+		word.startMs = std::max(word.startMs - kLeadMs, qint64(0));
+		word.endMs = std::max(word.endMs - kLeadMs, word.startMs);
+	}
+	return result;
+}
+
 Lyrics AlignLyrics(Lyrics source, std::span<const Asr::TimedWord> heard) {
 	if (!source.found || source.synced || heard.empty() || heard.size() > kMaxTokens) {
 		return source;
 	}
+	const auto compensated = CompensateAsrDelay(heard);
+	heard = compensated;
 	auto vocabulary = QHash<QString, int>();
 	auto tokens = std::vector<Token>();
 	auto rows = std::vector<Row>();

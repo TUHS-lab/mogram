@@ -16,4 +16,9 @@ namespace Mogram::Music {
 // Добавляет таймкоды к оригиналу. При слабом совпадении возвращает текст как есть.
 [[nodiscard]] Lyrics AlignLyrics(Lyrics source, std::span<const Asr::TimedWord> heard);
 
+// Трансдьюсер выдаёт слово позже, чем оно начинает звучать: время
+// слов сдвигается раньше, чтобы строка загоралась вместе с голосом.
+[[nodiscard]] std::vector<Asr::TimedWord> CompensateAsrDelay(
+	std::span<const Asr::TimedWord> words);
+
 } // namespace Mogram::Music
