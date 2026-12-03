@@ -8246,6 +8246,9 @@ constexpr auto kFastSpatial = PlayerSpringSpec{ 0.9, 1400. };
 constexpr auto kEffects = PlayerSpringSpec{ 1., 1600. };
 constexpr auto kFastEffects = PlayerSpringSpec{ 1., 3800. };
 constexpr auto kSlowEffects = PlayerSpringSpec{ 1., 800. };
+// Mogram: открытие и закрытие экрана плеера снимком.
+constexpr auto kScreenOpen = PlayerSpringSpec{ 1., 700. };
+constexpr auto kScreenClose = PlayerSpringSpec{ 1., 1400. };
 // Canvas follows video scene changes slowly enough to avoid flashing.
 constexpr auto kAmbientEffects = PlayerSpringSpec{ 1., 16. };
 
@@ -9118,11 +9121,17 @@ public:
 		raise();
 		setFocus();
 
+		// Mogram: экран выезжает снимком (проявление, масштаб и сдвиг):
+		// кадр анимации это один блит готовой картинки, без перерисовки
+		// всего дерева виджетов, как было с QGraphicsOpacityEffect.
 		if (PlayerMotionEnabled()) {
-			const auto effect = new QGraphicsOpacityEffect(this);
-			effect->setOpacity(0.);
-			setGraphicsEffect(effect);
-			_fade.start(0., 1., kEffects);
+			_transitionFrame = Ui::GrabWidget(this);
+			createTransition();
+			hide();
+			_fade.start(0., 1., kScreenOpen);
+			if (!_fade.animating()) {
+				finishOpening();
+			}
 		}
 	}
 
@@ -9162,21 +9171,61 @@ public:
 		_spotifyCanvas = nullptr;
 		_canvas.refresh({}, {}, {}, false);
 		_upcomingCanvas.refresh({}, {}, {}, false);
-		if (!PlayerMotionEnabled()) {
+		if (!PlayerMotionEnabled() || (!_transition && isHidden())) {
 			_fade.stop();
+			_transition = nullptr;
 			hide();
 			deleteLater();
 			return;
 		}
-		if (!graphicsEffect()) {
-			const auto effect = new QGraphicsOpacityEffect(this);
-			effect->setOpacity(1.);
-			setGraphicsEffect(effect);
+		if (!_transition) {
+			_transitionFrame = Ui::GrabWidget(this);
+			createTransition();
 		}
-		_fade.start(1., 0., kFastEffects);
+		hide();
+		_fade.start(1., 0., kScreenClose);
 		if (!_fade.animating()) {
-			hide();
+			_transition = nullptr;
 			deleteLater();
+		}
+	}
+
+	void createTransition() {
+		_transition = base::make_unique_q<Ui::RpWidget>(parentWidget());
+		const auto raw = _transition.get();
+		raw->setAttribute(Qt::WA_TransparentForMouseEvents);
+		raw->setGeometry(geometry());
+		raw->paintRequest() | rpl::on_next([=] {
+			const auto progress = _fade.unitValue(_closing ? 0. : 1.);
+			if (progress <= 0. || _transitionFrame.isNull()) {
+				return;
+			}
+			// Открытие: из 94% и снизу; закрытие: легче, до 97%.
+			const auto scale = _closing
+				? (0.97 + 0.03 * progress)
+				: (0.94 + 0.06 * progress);
+			const auto shift = (1. - progress)
+				* style::ConvertScale(_closing ? 16 : 28);
+			auto p = QPainter(raw);
+			p.setRenderHint(QPainter::SmoothPixmapTransform);
+			p.setOpacity(progress);
+			const auto w = raw->width();
+			const auto h = raw->height();
+			p.translate(w / 2., h / 2. + shift);
+			p.scale(scale, scale);
+			p.drawPixmap(QPointF(-w / 2., -h / 2.), _transitionFrame);
+		}, raw->lifetime());
+		raw->show();
+		raw->raise();
+	}
+
+	void finishOpening() {
+		_transition = nullptr;
+		_transitionFrame = QPixmap();
+		if (!_closing && isHidden()) {
+			show();
+			raise();
+			setFocus();
 		}
 	}
 	~FullscreenPlayer() override {
@@ -9186,6 +9235,12 @@ public:
 protected:
 	void showEvent(QShowEvent *event) override {
 		RpWidget::showEvent(event);
+		// Mogram: показ во время выезда снимка: снимок больше не нужен.
+		if (_transition && !_closing) {
+			_fade.stop();
+			_transition = nullptr;
+			_transitionFrame = QPixmap();
+		}
 		_canvas.setVisible(true);
 		updateCoverTitleScroll();
 		updateAmbientTimer();
@@ -13362,15 +13417,19 @@ private:
 	QString _motionFor;
 	Fn<void()> _cancelMotion;
 	QColor _accent;
+	base::unique_qptr<Ui::RpWidget> _transition;
+	QPixmap _transitionFrame;
 	PlayerSpring _fade{ [this] {
 		if (_fade.animating()) {
-			static_cast<QGraphicsOpacityEffect*>(graphicsEffect())
-				->setOpacity(_fade.unitValue(_closing ? 0. : 1.));
+			if (_transition) {
+				_transition->update();
+			}
 		} else if (_closing) {
+			_transition = nullptr;
 			hide();
 			deleteLater();
 		} else {
-			setGraphicsEffect(nullptr);
+			finishOpening();
 		}
 	} };
 	PlayerSpring _playAnim{ [this] { update(computeLayout().cover); } };
