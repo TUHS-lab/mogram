@@ -20,7 +20,7 @@ void Start();
 // Сколько сообщений можно выделить за раз (100 или 3000 по настройке).
 [[nodiscard]] int SelectionLimit();
 
-// Стиль Material 3 из mokaGram. У нас свой вид, поэтому всегда false.
+// Скруглённый вид музыки из mokaGram (вкладки плашками). Включён всегда.
 [[nodiscard]] bool UseMaterial3();
 
 } // namespace Mogram::Appearance

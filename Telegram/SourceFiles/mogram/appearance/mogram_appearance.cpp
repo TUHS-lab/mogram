@@ -381,7 +381,9 @@ int SelectionLimit() {
 }
 
 bool UseMaterial3() {
-	return false;
+	// Mogram: музыка и скриншот профиля рисуются в скруглённом виде
+	// (вкладки плашками), как у нас было до слияния.
+	return true;
 }
 
 void RegisterSettings() {
