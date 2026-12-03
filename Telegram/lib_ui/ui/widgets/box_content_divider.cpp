@@ -6,6 +6,7 @@
 //
 #include "ui/widgets/box_content_divider.h"
 
+#include "ui/mogram_style.h"
 #include "styles/style_layers.h"
 #include "styles/style_widgets.h"
 #include "styles/palette.h"
@@ -23,13 +24,17 @@ BoxContentDivider::BoxContentDivider(
 : RpWidget(parent)
 , _st(st)
 , _parts(parts) {
-	setProperty("mog-break", true);
+	if (MogramStyle::UseMaterial3()) {
+		setProperty("mog-break", true);
+	}
 	resize(width(), height);
 }
 
 void BoxContentDivider::paintEvent(QPaintEvent *e) {
 	// Mogram: полос-разделителей нет, секции разделены зазорами.
-	return;
+	if (MogramStyle::UseMaterial3()) {
+		return;
+	}
 	QPainter p(this);
 
 	p.fillRect(e->rect(), _st.bg);

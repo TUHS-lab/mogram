@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lottie/lottie_single_player.h"
 #include "main/main_session.h"
 #include "media/clip/media_clip_reader.h"
+#include "mogram/appearance/mogram_appearance.h"
 #include "storage/storage_account.h"
 #include "ui/boxes/boost_box.h"
 #include "ui/effects/animations.h"
@@ -37,9 +38,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/shadow.h"
 #include "ui/cached_round_corners.h"
 #include "ui/painter.h"
-#include "ui/ui_utility.h"
 #include "ui/rect.h"
+#include "ui/ui_utility.h"
 #include "ui/unread_badge_paint.h"
+
 #include "styles/style_boxes.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_layers.h"
@@ -1445,12 +1447,14 @@ void StickersBox::Inner::paintRow(
 
 	if (_megagroupSet) {
 		if (index >= 0 && index == IndexOf(_selected)) {
-			{
-			auto hq = PainterHighQualityEnabler(p);
-			p.setPen(Qt::NoPen);
-			p.setBrush(_st.button.textBgOver);
-			p.drawRoundedRect(QRectF(0, 0, width(), _rowHeight).marginsRemoved({ 6., 1., 6., 1. }), 16, 16);
-		}
+			if (Mogram::Appearance::UseMaterial3()) {
+				auto hq = PainterHighQualityEnabler(p);
+				p.setPen(Qt::NoPen);
+				p.setBrush(_st.button.textBgOver);
+				p.drawRoundedRect(QRectF(6., 1., width() - 12., _rowHeight - 2.), 16, 16);
+			} else {
+				p.fillRect(0, 0, width(), _rowHeight, _st.button.textBgOver);
+			}
 			if (row->ripple) {
 				row->ripple->paint(p, 0, 0, width());
 			}
@@ -2475,8 +2479,8 @@ void StickersBox::Inner::rebuild(bool masks) {
 			: stickers.setsOrder().empty();
 		_megagroupSubTitle->setText(usingFeatured
 			? (_megagroupSetEmoji
-				? tr::lng_stickers_group_from_featured(tr::now)
-				: tr::lng_emoji_group_from_featured(tr::now))
+				? tr::lng_emoji_group_from_featured(tr::now)
+				: tr::lng_stickers_group_from_featured(tr::now))
 			: _megagroupSetEmoji
 			? tr::lng_emoji_group_from_your(tr::now)
 			: tr::lng_stickers_group_from_your(tr::now));

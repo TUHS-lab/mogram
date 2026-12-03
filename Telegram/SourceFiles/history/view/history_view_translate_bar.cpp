@@ -6,9 +6,9 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_translate_bar.h"
+#include "mogram/appearance/mogram_appearance.h"
 
 #include "boxes/translate_box.h"
-#include "ui/boxes/about_cocoon_box.h"
 #include "chat_helpers/stickers_lottie.h"
 #include "core/application.h"
 #include "core/core_settings.h"
@@ -20,20 +20,26 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "settings/settings_credits_graphics.h" // CreditsEntryBoxStyleOverrides
+#include "ui/boxes/about_cocoon_box.h"
+#include "ui/color_contrast.h"
 #include "ui/widgets/labels.h"
 #include "ui/widgets/shadow.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/boxes/choose_language_box.h" // EditSkipTranslationLanguages.
+#include "ui/effects/ripple_animation.h"
 #include "ui/layers/box_content.h"
 #include "ui/layers/generic_box.h"
-#include "ui/widgets/menu/menu_item_base.h"
 #include "ui/text/text_utilities.h"
 #include "ui/toast/toast.h"
+#include "ui/widgets/menu/menu_item_base.h"
 #include "ui/widgets/menu/menu_multiline_action.h"
 #include "ui/widgets/buttons.h"
+#include "ui/widgets/labels.h"
 #include "ui/widgets/popup_menu.h"
+#include "ui/widgets/shadow.h"
 #include "ui/painter.h"
 #include "window/window_session_controller.h"
+
 #include "styles/style_chat.h"
 #include "styles/style_window.h"
 #include "styles/style_menu_icons.h"
@@ -240,7 +246,6 @@ TranslateBar::TranslateBar(
 , _wrap(parent, object_ptr<Ui::AbstractButton>(parent))
 , _shadow(std::make_unique<Ui::PlainShadow>(parent)) {
 	_wrap.hide(anim::type::instant);
-	_wrap.setProperty("mog-strip", true);
 	_shadow->hide();
 
 
@@ -281,16 +286,36 @@ void TranslateBar::setup(not_null<History*> history) {
 	};
 	const auto button = static_cast<Ui::AbstractButton*>(_wrap.entity());
 	button->resize(0, st::historyTranslateBarHeight);
+	const auto material = Mogram::Appearance::UseMaterial3();
+	button->setAttribute(Qt::WA_OpaquePaintEvent, !material);
+	// Mogram: keep the strip on a tonal surface in the active chat palette.
+	const auto stripBackground = [] {
+		return anim::color(st::topBarBg->c, st::windowFg->c, .035);
+	};
+	const auto stripForeground = [=] {
+		const auto surface = stripBackground();
+		const auto accent = st::windowActiveTextFg->c;
+		if (Ui::CountContrast(surface, accent) >= 4.5) {
+			return accent;
+		}
+		const auto ink = st::windowFg->c;
+		const auto toned = anim::color(accent, ink, .30);
+		return Ui::CountContrast(surface, toned) >= 4.5 ? toned : ink;
+	};
 	button->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
-		// Mogram: плашка перевода как музыка в профиле, скруглена снизу.
+		if (!material) {
+			QPainter(button).fillRect(clip, st::historyComposeButtonBg);
+			return;
+		}
+		// Mogram: square top edge, rounded bottom edge.
 		auto p = QPainter(button);
-		button->setProperty("mog-strip", true);
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
-		p.setBrush(st::topBarBg->c.darker(175));
-		// Mogram: ровная плашка, без прозрачных углов.
-		p.drawRect(QRectF(button->rect()));
+		p.setBrush(stripBackground());
+		const auto radius = style::ConvertScale(22);
+		p.drawRoundedRect(QRectF(button->rect()).adjusted(0, -radius, 0, 0),
+			radius, radius);
 	}, button->lifetime());
 
 	button->setClickedCallback([=] {
@@ -306,12 +331,28 @@ void TranslateBar::setup(not_null<History*> history) {
 	icon->resize(st::historyTranslateIcon.size());
 	icon->paintRequest() | rpl::on_next([=] {
 		auto p = QPainter(icon);
-		st::historyTranslateIcon.paint(p, 0, 0, icon->width());
+		if (material) {
+			st::historyTranslateIcon.paintInCenter(p, icon->rect(), stripForeground());
+		} else {
+			st::historyTranslateIcon.paint(p, 0, 0, icon->width());
+		}
 	}, icon->lifetime());
 	const auto settings = Ui::CreateChild<Ui::IconButton>(
 		button,
 		st::historyTranslateSettings);
 	settings->setClickedCallback([=] { showMenu(createMenu(settings)); });
+	const auto updateStripPalette = [=] {
+		_wrap.setProperty("mog-strip-background", stripBackground());
+		const auto ink = stripForeground();
+		label->setTextColorOverride(ink);
+		settings->setIconColorOverride(ink);
+		button->update();
+		icon->update();
+	};
+	if (material) {
+		updateStripPalette();
+		style::PaletteChanged() | rpl::on_next(updateStripPalette, button->lifetime());
+	}
 
 	const auto updateLabelGeometry = [=] {
 		const auto full = _wrap.width() - icon->width();

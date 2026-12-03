@@ -6,9 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/tabs/info_profile_tabs_host.h"
+#include "mogram/appearance/mogram_appearance.h"
 
-#include "info/profile/tabs/info_profile_tabs_strip.h"
-#include "info/profile/tabs/adapters/info_profile_tab_media.h"
 #include "apiwrap.h"
 #include "base/call_delayed.h"
 #include "base/options.h"
@@ -18,18 +17,21 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_forum_topic.h"
 #include "data/data_peer.h"
 #include "data/data_saved_sublist.h"
-#include "info/info_controller.h"
 #include "info/media/info_media_buttons.h"
+#include "info/profile/tabs/adapters/info_profile_tab_media.h"
+#include "info/profile/tabs/info_profile_tabs_strip.h"
+#include "info/info_controller.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "ui/effects/slide_animation.h"
 #include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/scroll_area.h"
-#include "ui/effects/slide_animation.h"
 #include "ui/painter.h"
 #include "ui/ui_utility.h"
 #include "window/window_session_controller.h"
+
 #include "styles/style_basic.h"
 #include "styles/style_info.h"
 #include "styles/style_menu_icons.h"
@@ -56,7 +58,11 @@ TabsHost::TabsHost(not_null<QWidget*> parent, Descriptor descriptor)
 : RpWidget(parent)
 , _context(descriptor.context)
 , _tabs(std::move(descriptor.tabs))
-, _strip(Ui::CreateChild<TabsStrip>(this, st::infoProfileTabsStrip))
+, _strip(Ui::CreateChild<TabsStrip>(
+	this,
+	Mogram::Appearance::UseMaterial3()
+		? st::infoProfileTabsStrip
+		: st::infoProfileTabsStripClassic))
 , _stripWeak(_strip)
 , _body(Ui::CreateChild<Ui::RpWidget>(this)) {
 	_strip->setTextContext(Core::TextContext({
@@ -752,7 +758,10 @@ void TabsHost::paintEvent(QPaintEvent *e) {
 	if (!_slideAnimation) {
 		return;
 	}
-	p.fillRect(_slideRect, st::windowBg);
+	// Mogram: keep the profile card surface behind both tab snapshots.
+	p.fillRect(_slideRect, Mogram::Appearance::UseMaterial3()
+		? st::windowBgOver
+		: st::windowBg);
 	_slideAnimation->paintFrame(
 		p,
 		_slideRect.x(),
@@ -774,10 +783,6 @@ void TabsHost::pushViewportToActive() {
 	active->setVisibleRegion(
 		_visibleTop - _stripHeight,
 		_visibleBottom - _stripHeight);
-}
-
-rpl::producer<MediaTabContent*> TabsHost::activeTabValue() const {
-	return _activeTab.value();
 }
 
 rpl::producer<Ui::ScrollToRequest> TabsHost::scrollToRequests() const {

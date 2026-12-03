@@ -5,8 +5,8 @@
 // https://github.com/desktop-app/legal/blob/master/LEGAL
 //
 #include "ui/layers/box_layer_widget.h"
-#include "ui/style/style_core_scale.h"
 
+#include "ui/mogram_style.h"
 #include "ui/effects/radial_animation.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/labels.h"
@@ -44,7 +44,6 @@ BoxLayerWidget::BoxLayerWidget(
 , _layer(delegate)
 , _content(std::move(content))
 , _roundRect(st::boxRadius, st().bg) {
-	setProperty("mog-round", true);
 	_content->setParent(this);
 
 	_additionalTitle.changes(
@@ -71,7 +70,16 @@ void BoxLayerWidget::setLayerType(bool layerType) {
 }
 
 int BoxLayerWidget::titleHeight() const {
-	return st::boxTitleHeight;
+	return st::boxTitleHeight + _titleExtra;
+}
+
+int BoxLayerWidget::titleExtraHeight() const {
+	if (!_title) {
+		return 0;
+	}
+	const auto &style = st().title.style;
+	const auto line = style.lineHeight ? style.lineHeight : style.font->height;
+	return std::max(_title->height() - line, 0);
 }
 
 const style::Box &BoxLayerWidget::st() const {
@@ -135,10 +143,8 @@ void BoxLayerWidget::paintEvent(QPaintEvent *e) {
 	Painter p(this);
 
 	// Mogram: окно может запросить своё скругление (свойство mog-radius).
-	if (const auto custom = std::max(
-			property("mog-radius").toInt(),
-			style::ConvertScale(28));
-		custom > 0) {
+	if (MogramStyle::UseMaterial3()) {
+		const auto custom = std::max(property("mog-radius").toInt(), 28);
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
 		p.setBrush(st().bg);
@@ -242,6 +248,7 @@ void BoxLayerWidget::setTitle(
 		}, _title->lifetime());
 	} else {
 		_title.destroy();
+		updateTitlePosition();
 	}
 	if (wasTitle != hasTitle()) {
 		updateSize();
@@ -339,6 +346,20 @@ void BoxLayerWidget::updateTitlePosition() {
 			width() - _titleLeft * 2 - topButtonsSkip);
 		_title->moveToLeft(_titleLeft, _titleTop);
 	}
+	const auto extra = titleExtraHeight();
+	if (_titleExtra != extra) {
+		_titleExtra = extra;
+		updateMaxRealHeight();
+		updateSize();
+		updateContentGeometry();
+		update();
+	}
+}
+
+void BoxLayerWidget::updateContentGeometry() {
+	const auto top = contentTop();
+	_content->resize(width(), height() - top - buttonsHeight());
+	_content->moveToLeft(0, top);
 }
 
 void BoxLayerWidget::setCustomCornersFilling(RectParts corners) {
@@ -493,13 +514,7 @@ int BoxLayerWidget::contentTop() const {
 void BoxLayerWidget::resizeEvent(QResizeEvent *e) {
 	updateButtonsPositions();
 	updateTitlePosition();
-
-	const auto top = contentTop();
-	_content->resize(width(), height() - top - buttonsHeight());
-	_content->moveToLeft(0, top);
-	// Mogram: непрозрачные потомки не дают окну под ними перерисоваться
-	// за скруглением (там оставался чёрный клин): снимаем с них признак.
-	KeepDescendantsTranslucent(_content.data());
+	updateContentGeometry();
 
 	LayerWidget::resizeEvent(e);
 }

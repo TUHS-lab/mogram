@@ -6,6 +6,7 @@
 //
 #include "ui/widgets/popup_menu.h"
 
+#include "ui/mogram_style.h"
 #include "base/platform/base_platform_info.h"
 #include "base/invoke_queued.h"
 #include "base/weak_qptr.h"
@@ -37,6 +38,12 @@ namespace Ui {
 namespace {
 
 constexpr auto kSubmenuAimDelay = crl::time(300);
+
+[[nodiscard]] int PopupRadius(const style::PopupMenu &st) {
+	return !MogramStyle::UseMaterial3() && st.radius == st::defaultPopupMenu.radius
+		? style::ConvertScale(8)
+		: st.radius;
+}
 
 [[nodiscard]] bool PointInTriangle(
 		QPoint point,
@@ -107,7 +114,7 @@ struct PopupMenu::SubmenuAim {
 PopupMenu::PopupMenu(QWidget *parent, const style::PopupMenu &st)
 : RpWidget(parent)
 , _st(st)
-, _roundRect(_st.radius, _st.menu.itemBg)
+, _roundRect(PopupRadius(_st), _st.menu.itemBg)
 , _boxShadow(_st.shadow)
 , _scroll(this, st::defaultMultiSelect.scroll)
 , _menu(_scroll->setOwnedWidget(
@@ -121,7 +128,7 @@ PopupMenu::PopupMenu(QWidget *parent, const style::PopupMenu &st)
 PopupMenu::PopupMenu(QWidget *parent, QMenu *menu, const style::PopupMenu &st)
 : RpWidget(parent)
 , _st(st)
-, _roundRect(_st.radius, _st.menu.itemBg)
+, _roundRect(PopupRadius(_st), _st.menu.itemBg)
 , _boxShadow(_st.shadow)
 , _scroll(this, st::defaultMultiSelect.scroll)
 , _menu(_scroll->setOwnedWidget(
@@ -267,7 +274,7 @@ void PopupMenu::updateRoundingOverlay() {
 		_roundRect.paint(p, _inner, RectPart::AllCorners);
 		if (!_grabbingForPanelAnimation) {
 			p.setCompositionMode(QPainter::CompositionMode_SourceOver);
-			_boxShadow.paint(p, _inner, _st.radius);
+			_boxShadow.paint(p, _inner, PopupRadius(_st));
 		}
 	}, _roundingOverlay->lifetime());
 
@@ -898,9 +905,13 @@ void PopupMenu::prepareShowAnimation() {
 
 	const auto pixelRatio = style::DevicePixelRatio();
 	_showAnimation = std::make_unique<PanelAnimation>(_st.animation, _origin);
-	_showAnimation->setFinalImage(std::move(cache), QRect(_inner.topLeft() * pixelRatio, _inner.size() * pixelRatio), _st.radius);
+	const auto radius = PopupRadius(_st);
+	_showAnimation->setFinalImage(
+		std::move(cache),
+		QRect(_inner.topLeft() * pixelRatio, _inner.size() * pixelRatio),
+		radius);
 	if (_useTransparency) {
-		_showAnimation->setCornerMasks(Images::CornersMask(_st.radius));
+		_showAnimation->setCornerMasks(Images::CornersMask(radius));
 	} else {
 		_showAnimation->setSkipShadow(true);
 	}

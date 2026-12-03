@@ -6,14 +6,16 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/media/info_media_buttons.h"
+#include "mogram/appearance/mogram_appearance.h"
 
-#include "base/call_delayed.h"
 #include "base/platform/base_platform_info.h"
 #include "base/qt/qt_key_modifiers.h"
+#include "base/call_delayed.h"
 #include "base/weak_ptr.h"
 #include "core/application.h"
 #include "core/ui_integration.h"
 #include "data/components/recent_shared_media_gifts.h"
+#include "data/stickers/data_custom_emoji.h"
 #include "data/data_channel.h"
 #include "data/data_document.h"
 #include "data/data_saved_messages.h"
@@ -21,15 +23,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "data/data_stories_ids.h"
 #include "data/data_user.h"
-#include "data/stickers/data_custom_emoji.h"
-#include "history/history.h"
 #include "history/view/history_view_chat_section.h"
-#include "info/info_controller.h"
-#include "info/info_memento.h"
+#include "history/history.h"
 #include "info/peer_gifts/info_peer_gifts_widget.h"
+#include "info/profile/info_profile_card_button.h"
 #include "info/profile/info_profile_values.h"
 #include "info/saved/info_saved_music_widget.h"
 #include "info/stories/info_stories_widget.h"
+#include "info/info_controller.h"
+#include "info/info_memento.h"
 #include "main/main_session.h"
 #include "ui/text/text_utilities.h"
 #include "ui/widgets/buttons.h"
@@ -38,6 +40,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/wrap/vertical_layout.h"
 #include "window/window_separate_id.h"
 #include "window/window_session_controller.h"
+
 #include "styles/style_info.h"
 #include "styles/style_menu_icons.h"
 
@@ -185,7 +188,8 @@ not_null<Ui::SlideWrap<Ui::SettingsButton>*> AddCountedButton(
 		Ui::VerticalLayout *parent,
 		rpl::producer<int> &&count,
 		Fn<QString(int)> &&textFromCount,
-		Ui::MultiSlideTracker &tracker) {
+		Ui::MultiSlideTracker &tracker,
+		ButtonLocation location) {
 	using namespace ::Settings;
 	auto forked = std::move(count)
 		| start_spawning(parent->lifetime());
@@ -196,12 +200,19 @@ not_null<Ui::SlideWrap<Ui::SettingsButton>*> AddCountedButton(
 			? textFromCount(count)
 			: QString();
 	});
-	auto button = parent->add(object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
-		parent,
-		object_ptr<Ui::SettingsButton>(
+	// Mogram: keep the card's hover color distinct from its background.
+	auto row = (location == ButtonLocation::Profile)
+		? object_ptr<Ui::SettingsButton>(object_ptr<Profile::CardButton>(
 			parent,
 			std::move(text),
 			st::infoSharedMediaButton))
+		: object_ptr<Ui::SettingsButton>(
+			parent,
+			std::move(text),
+			st::infoSharedMediaButton);
+	auto button = parent->add(object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
+		parent,
+		std::move(row))
 	)->setDuration(
 		st::infoSlideDuration
 	)->toggleOn(
@@ -219,7 +230,8 @@ not_null<Ui::SettingsButton*> AddButton(
 		Data::SavedSublist *sublist,
 		PeerData *migrated,
 		Type type,
-		Ui::MultiSlideTracker &tracker) {
+		Ui::MultiSlideTracker &tracker,
+		ButtonLocation location) {
 	auto result = AddCountedButton(
 		parent,
 		Profile::SharedMediaCountValue(
@@ -229,7 +241,8 @@ not_null<Ui::SettingsButton*> AddButton(
 			migrated,
 			type),
 		MediaText(type),
-		tracker)->entity();
+		tracker,
+		location)->entity();
 	const auto weakSublist = base::make_weak(sublist);
 	const auto openInWindow = SeparateOpenCallback(
 		navigation,
@@ -237,7 +250,9 @@ not_null<Ui::SettingsButton*> AddButton(
 		topicRootId,
 		sublist,
 		type);
-	if (openInWindow) {
+	// Mogram: keep hover on the profile card clear of overlapping tooltips.
+	if (openInWindow && (location != ButtonLocation::Profile
+		|| !Mogram::Appearance::UseMaterial3())) {
 		Ui::InstallTooltip(result, [=] {
 			return Platform::IsMac()
 				? tr::lng_new_window_tooltip_cmd(tr::now)

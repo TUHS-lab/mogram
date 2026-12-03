@@ -6,30 +6,32 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_members.h"
+#include "mogram/appearance/mogram_appearance.h"
 
 #include <rpl/combine.h>
-#include "info/profile/info_profile_widget.h"
-#include "info/profile/info_profile_values.h"
-#include "info/profile/info_profile_icon.h"
-#include "info/profile/info_profile_values.h"
-#include "info/profile/info_profile_members_controllers.h"
-#include "info/members/info_members_widget.h"
-#include "info/info_content_widget.h"
-#include "info/info_controller.h"
-#include "info/info_memento.h"
-#include "ui/widgets/labels.h"
-#include "ui/widgets/buttons.h"
-#include "ui/widgets/fields/input_field.h"
-#include "ui/widgets/scroll_area.h"
-#include "ui/wrap/padding_wrap.h"
-#include "ui/search_field_controller.h"
-#include "lang/lang_keys.h"
-#include "ui/boxes/confirm_box.h"
 #include "boxes/peers/add_participants_box.h"
-#include "window/window_session_controller.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
 #include "data/data_user.h"
+#include "info/members/info_members_widget.h"
+#include "info/profile/info_profile_icon.h"
+#include "info/profile/info_profile_members_controllers.h"
+#include "info/profile/info_profile_values.h"
+#include "info/profile/info_profile_values.h"
+#include "info/profile/info_profile_widget.h"
+#include "info/info_content_widget.h"
+#include "info/info_controller.h"
+#include "info/info_memento.h"
+#include "lang/lang_keys.h"
+#include "ui/boxes/confirm_box.h"
+#include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/labels.h"
+#include "ui/widgets/scroll_area.h"
+#include "ui/wrap/padding_wrap.h"
+#include "ui/search_field_controller.h"
+#include "window/window_session_controller.h"
+
 #include "styles/style_boxes.h"
 #include "styles/style_info.h"
 
@@ -151,7 +153,10 @@ void Members::setupHeader() {
 	object_ptr<FloatingIcon>(
 		parent,
 		st::infoIconMembers,
-		st::infoGroupMembersIconPosition);
+		// Mogram: значок, заголовок и кнопки по центру шапки.
+		QPoint(
+			st::infoGroupMembersIconPosition.x(),
+			(st::infoMembersHeader - st::infoIconMembers.height()) / 2));
 
 	_titleWrap = Ui::CreateChild<Ui::RpWidget>(parent);
 	_title = setupTitle();
@@ -253,11 +258,23 @@ void Members::setupButtons() {
 
 void Members::setupList() {
 	auto topSkip = _header ? _header->height() : 0;
-	_listController->setStyleOverrides(&st::infoMembersList);
+	// Mogram: подложка под участниками должна быть цвета карточки
+	// секции (#3a3a3c), а не тёмного фона окна (#2c2c2e).
+	static const auto listSt = [] {
+		auto result = st::infoMembersList;
+		result.item.button.textBg = st::windowBgOver;
+		result.item.button.textBgOver = st::windowBg;
+		return result;
+	}();
+	const auto material = Mogram::Appearance::UseMaterial3();
+	_listController->setStyleOverrides(
+		material ? &listSt : &st::infoMembersList);
 	_listController->setStoriesShown(true);
 	_list = object_ptr<ListWidget>(
 		this,
 		_listController.get());
+	// Mogram: выделяем строку отдельной скруглённой плашкой.
+	_list->setRoundedRows(material);
 	_list->scrollToRequests(
 	) | rpl::on_next([this](Ui::ScrollToRequest request) {
 		auto addmin = (request.ymin < 0 || !_header)
@@ -299,7 +316,10 @@ int Members::resizeGetHeight(int newWidth) {
 //}
 
 void Members::updateHeaderControlsGeometry(int newWidth) {
-	_openMembers->setGeometry(0, st::infoProfileSkip, newWidth, st::infoMembersButton.height);
+	// Mogram: кнопка на всю шапку, подсветка как у строк настроек.
+	_openMembers->setGeometry(0, 0, newWidth, st::infoMembersHeader);
+	const auto buttonsTop = (st::infoMembersHeader
+		- st::infoMembersButton.height) / 2;
 
 	auto availableWidth = newWidth
 		- st::infoMembersButtonPosition.x();
@@ -326,14 +346,14 @@ void Members::updateHeaderControlsGeometry(int newWidth) {
 	//}
 	_addMember->moveToLeft(
 		availableWidth - _addMember->width(),
-		st::infoMembersButtonPosition.y(),
+		buttonsTop,
 		newWidth);
 	if (!_addMember->isHidden()) {
 		availableWidth -= st::infoMembersSearch.width;
 	}
 	_search->moveToLeft(
 		availableWidth - _search->width(),
-		st::infoMembersButtonPosition.y(),
+		buttonsTop,
 		newWidth);
 
 	//auto fieldLeft = anim::interpolate(
@@ -354,7 +374,7 @@ void Members::updateHeaderControlsGeometry(int newWidth) {
 		_title->height());
 	_titleWrap->moveToLeft(
 		st::infoBlockHeaderPosition.x(),
-		st::infoBlockHeaderPosition.y(),
+		(st::infoMembersHeader - _title->height()) / 2,
 		newWidth);
 	_titleWrap->setAttribute(Qt::WA_TransparentForMouseEvents);
 

@@ -17,6 +17,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "mainwidget.h"
+#include "mainwindow.h"
 #include "platform/platform_translate_provider.h"
 #include "settings/settings_common.h"
 #include "spellcheck/spellcheck_types.h"
@@ -29,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/text/text_options.h"
 #include "ui/toast/toast.h"
 #include "ui/widgets/box_content_divider.h"
+#include "mogram/appearance/mogram_appearance.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/checkbox.h"
 #include "ui/widgets/dropdown_menu.h"
@@ -43,8 +46,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/vertical_list.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
-#include "mainwidget.h"
-#include "mainwindow.h"
 
 #include "styles/style_boxes.h"
 #include "styles/style_chat_helpers.h"
@@ -277,8 +278,8 @@ std::pair<Languages, Languages> PrepareLists() {
 	if (recent.empty() || recent.front().id != current) {
 		if (ranges::find(official, current, projId) == end(official)) {
 			const auto generate = [&] {
-				const auto name = (current == "#custom")
-					? "Custom lang pack"
+				const auto name = (current == Lang::CustomLanguageId())
+					? tr::lng_languages_custom(tr::now)
 					: Lang::GetInstance().name();
 				return Language{
 					current,
@@ -997,12 +998,14 @@ void Rows::paintEvent(QPaintEvent *e) {
 
 		const auto selected = (selectedIndex == i);
 		if (selected && !row.removed) {
-			{
-			auto hq = PainterHighQualityEnabler(p);
-			p.setPen(Qt::NoPen);
-			p.setBrush(st::windowBgOver);
-			p.drawRoundedRect(QRectF(0, 0, width(), row.height).marginsRemoved({ 6., 1., 6., 1. }), 16, 16);
-		}
+			if (Mogram::Appearance::UseMaterial3()) {
+				auto hq = PainterHighQualityEnabler(p);
+				p.setPen(Qt::NoPen);
+				p.setBrush(st::windowBgOver);
+				p.drawRoundedRect(QRectF(6., 1., width() - 12., row.height - 2.), 16, 16);
+			} else {
+				p.fillRect(0, 0, width(), row.height, st::windowBgOver);
+			}
 		}
 
 		if (row.ripple) {

@@ -10,9 +10,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/options.h"
 #include "mogram/settings/mogram_settings.h"
 
-#include "ui/chat/chat_theme.h"
-#include "ui/painter.h"
-#include "ui/ui_utility.h"
+#include "base/options.h"
+#include "ui/chat/message_bubble.h"
+
 #include "styles/style_chat.h"
 
 namespace Ui {

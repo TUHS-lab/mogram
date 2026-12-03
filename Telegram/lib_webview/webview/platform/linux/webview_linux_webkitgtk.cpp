@@ -76,15 +76,6 @@ constexpr auto kExternalShellSource = "shell";
 constexpr auto kMaxPopupAnchorDimension = 32768;
 constexpr auto kMaxWaylandPopupAnchorHandleBytes = 4096;
 
-#ifdef DESKTOP_APP_WEBVIEW_WAYLAND_COMPOSITOR
-void (* const SetGraphicsApi)(QSGRendererInterface::GraphicsApi) =
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-	QQuickWindow::setGraphicsApi;
-#else // Qt >= 6.0.0
-	QQuickWindow::setSceneGraphBackend;
-#endif // Qt < 6.0.0
-#endif // DESKTOP_APP_WEBVIEW_WAYLAND_COMPOSITOR
-
 std::string SocketPath;
 
 [[nodiscard]] std::string GenerateSecret() {
@@ -734,10 +725,12 @@ bool Instance::create(Config config) {
 				[[maybe_unused]] static const auto Inited = [&] {
 					switch (_glBackend) {
 					case Ui::GL::Backend::Raster:
-						SetGraphicsApi(QSGRendererInterface::Software);
+						QQuickWindow::setGraphicsApi(
+							QSGRendererInterface::Software);
 						break;
 					case Ui::GL::Backend::OpenGL:
-						SetGraphicsApi(QSGRendererInterface::OpenGL);
+						QQuickWindow::setGraphicsApi(
+							QSGRendererInterface::OpenGL);
 						break;
 					}
 					return true;
@@ -2608,18 +2601,17 @@ void Instance::startProcess() {
 	auto serviceLauncher = Gio::SubprocessLauncher::new_(
 		Gio::SubprocessFlags::NONE_);
 
-	// Mogram: the DMA-BUF renderer breaks mini apps on many drivers.
-	serviceLauncher.setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1", false);
+	// Mogram: Keep WebKit's composited backing store available while
+	// avoiding GPU buffer imports. Disabling the renderer entirely can leave
+	// transparent regions on Wayland (WebKit bug 324730).
+	serviceLauncher.setenv("WEBKIT_DMABUF_RENDERER_FORCE_SHM", "1", false);
 
 	if (_platform == Platform::Wayland
 			&& _mode == WindowMode::Embedded
 			&& _glBackend == Ui::GL::Backend::Raster) {
 		serviceLauncher.setenv("LIBGL_ALWAYS_SOFTWARE", "1", true);
 		serviceLauncher.setenv("GSK_RENDERER", "cairo", true);
-		serviceLauncher.setenv("GDK_DISABLE", "gl", true);
-		serviceLauncher.setenv("GDK_DEBUG", "gl-disable", true);
-		serviceLauncher.setenv("GDK_GL", "disable", true);
-		serviceLauncher.setenv("WEBKIT_DISABLE_COMPOSITING_MODE", "1", true);
+		// Keep software GL available to WebKit for compositing video and UI.
 	} else if (_platform == Platform::Any || _mode == WindowMode::External) {
 		const auto token = ::base::Platform::XdgActivationToken().toStdString();
 		if (!token.empty()) {

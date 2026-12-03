@@ -6,6 +6,7 @@
 //
 #include "ui/widgets/checkbox.h"
 
+#include "ui/mogram_style.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/screen_reader_mode.h"
 #include "ui/basic_click_handlers.h"
@@ -91,7 +92,7 @@ void ToggleView::paint(QPainter &p, int left, int top, int outerWidth) {
 
 	PainterHighQualityEnabler hq(p);
 	auto toggled = currentAnimationValue();
-	if (_st->xsize <= 0) {
+	if (MogramStyle::UseMaterial3() && _st->xsize <= 0) {
 		// Mogram: переключатель в стиле Material 3.
 		const auto width = 2 * _st->border + _st->diameter + _st->width;
 		const auto height = 2 * _st->border + _st->diameter;

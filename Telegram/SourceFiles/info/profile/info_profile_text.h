@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/object_ptr.h"
+
 #include "styles/style_widgets.h"
 
 #include <rpl/producer.h>
@@ -21,6 +22,9 @@ class VerticalLayout;
 class FlatLabel;
 template <typename Widget>
 class SlideWrap;
+namespace Text {
+struct MarkedContext;
+} // namespace Text
 } // namespace Ui
 
 namespace Info {
@@ -39,7 +43,8 @@ TextWithLabel CreateTextWithLabel(
 	const style::FlatLabel &labelSt,
 	const style::FlatLabel &textSt,
 	const style::margins &padding,
-	const style::PopupMenu &stMenu = st::defaultPopupMenu);
+	const style::PopupMenu &stMenu = st::defaultPopupMenu,
+	Ui::Text::MarkedContext context = {});
 
 } // namespace Profile
 } // namespace Info

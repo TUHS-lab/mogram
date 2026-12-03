@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/settings_common.h"
 
+#include "mogram/appearance/mogram_appearance.h"
+
 #include "base/timer.h"
 #include "lottie/lottie_icon.h"
 #include "menu/menu_send_details.h"
@@ -14,18 +16,19 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/effects/animations.h"
 #include "ui/effects/premium_graphics.h"
 #include "ui/effects/premium_top_bar.h"
-#include "ui/painter.h"
-#include "ui/rect.h"
-#include "ui/search_field_controller.h"
+#include "ui/text/text_entity.h"
+#include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/checkbox.h"
 #include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/elastic_scroll.h"
-#include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/labels.h"
 #include "ui/widgets/scroll_area.h"
 #include "ui/wrap/vertical_layout.h"
-#include "ui/text/text_entity.h"
+#include "ui/painter.h"
+#include "ui/rect.h"
+#include "ui/search_field_controller.h"
+
 #include "styles/style_edit_peer_members.h"
 #include "styles/style_info.h"
 #include "mogram/settings/mogram_settings_box.h"
@@ -473,7 +476,7 @@ void AddButtonIcon(
 		button,
 		std::move(descriptor));
 	// Mogram: значки строк настроек из набора iOSTelegram (кроме бокового меню).
-	const auto packable = [&] {
+	const auto packable = Mogram::Appearance::UseMaterial3() && [&] {
 		for (auto w = button->parentWidget(); w; w = w->parentWidget()) {
 			if (w->property("mog-main-menu").toBool()) {
 				return false;
@@ -481,8 +484,11 @@ void AddButtonIcon(
 		}
 		return true;
 	}();
-	const auto own = (icon->icon.source()
-		== &Mogram::Settings::OwnRowIcon());
+	const auto packSide = std::min({
+		style::ConvertScale(24),
+		icon->icon.width(),
+		icon->icon.height(),
+	});
 	if (packable) {
 		const auto raw = icon;
 		const auto source = icon->icon.source();
@@ -491,7 +497,7 @@ void AddButtonIcon(
 				raw->pack = Mogram::Settings::RowIconEmoji(
 					source,
 					[=] { raw->widget.update(); },
-					24);
+					packSide);
 				raw->widget.update();
 			}
 		};
@@ -518,13 +524,12 @@ void AddButtonIcon(
 		auto p = QPainter(&icon->widget);
 		if (icon->pack) {
 			const auto size = icon->widget.size();
-			const auto side = own ? size.width() : 24;
 			icon->pack->paint(p, {
 				.textColor = st::windowFg->c,
 				.now = crl::now(),
 				.position = QPoint(
-					(size.width() - side) / 2,
-					(size.height() - side) / 2),
+					(size.width() - packSide) / 2,
+					(size.height() - packSide) / 2),
 			});
 			return;
 		}
@@ -543,6 +548,7 @@ object_ptr<Button> CreateButtonWithIcon(
 		IconDescriptor &&descriptor) {
 	auto result = object_ptr<Button>(parent, std::move(text), st);
 	const auto button = result.data();
+	button->setAllowTextLines();
 	if (descriptor) {
 		AddButtonIcon(button, st, std::move(descriptor));
 	}
@@ -572,41 +578,68 @@ void CreateRightLabel(
 		button.get(),
 		st.rightLabel);
 	name->show();
+	const auto layout = [=, &st](const QString &buttonText) {
+		const auto full = button->width()
+			- st.padding.left()
+			- st.padding.right()
+			- st::settingsButtonRightSkip;
+		const auto textWidth = st.style.font->width(buttonText);
+		const auto natural = name->textMaxWidth();
+		auto widestWord = 0;
+		for (const auto &word : buttonText.split(' ', Qt::SkipEmptyParts)) {
+			widestWord = std::max(widestWord, st.style.font->width(word));
+		}
+
+		// WHY: the value is never cut for a long label: the label wraps
+		// instead (when the button allows it), keeping its widest word and
+		// a third of the row, or the value moves under it when even that fails.
+		const auto labelMin = std::max(widestWord, full / 3);
+		const auto sideBySide = (textWidth + natural <= full)
+			|| (natural <= full - labelMin);
+		name->resizeToNaturalWidth(sideBySide
+			? natural
+			: (full + st.padding.right()));
+		auto padding = st.padding;
+		if (sideBySide) {
+			padding.setRight(padding.right()
+				+ st::settingsButtonRightSkip
+				+ name->width());
+		} else {
+			padding.setBottom(padding.bottom() + name->height());
+		}
+		button->setPaddingOverride(padding);
+		const auto single = st.padding.top()
+			+ st.height
+			+ st.padding.bottom();
+		name->moveToRight(
+			st::settingsButtonRightSkip,
+			(sideBySide
+				? (st.padding.top() + (button->height() - single) / 2)
+				: (button->height() - st.padding.bottom() - name->height())));
+	};
 	if (v::text::is_plain(label)) {
 		rpl::combine(
-			button->widthValue(),
+			button->sizeValue(),
 			std::move(buttonText),
 			v::text::take_plain(std::move(label))
-		) | rpl::on_next([=, &st](
-				int width,
+		) | rpl::on_next([=](
+				QSize,
 				const QString &button,
 				const QString &text) {
-			const auto available = width
-				- st.padding.left()
-				- st.padding.right()
-				- st.style.font->width(button)
-				- st::settingsButtonRightSkip;
 			name->setText(text);
-			name->resizeToNaturalWidth(available);
-			name->moveToRight(st::settingsButtonRightSkip, st.padding.top());
+			layout(button);
 		}, name->lifetime());
 	} else if (v::text::is_marked(label)) {
 		rpl::combine(
-			button->widthValue(),
+			button->sizeValue(),
 			std::move(buttonText),
 			v::text::take_marked(std::move(label))
-		) | rpl::on_next([=, &st](
-				int width,
+		) | rpl::on_next([=](
+				QSize,
 				const QString &button,
 				const TextWithEntities &text) {
-			const auto available = width
-				- st.padding.left()
-				- st.padding.right()
-				- st.style.font->width(button)
-				- st::settingsButtonRightSkip;
 			name->setMarkedText(text, context);
-			name->resizeToNaturalWidth(available);
-			name->moveToRight(st::settingsButtonRightSkip, st.padding.top());
+			layout(button);
 		}, name->lifetime());
 	}
 	name->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -900,7 +933,8 @@ void AddPremiumStar(
 		return image;
 	}();
 	ministarsContainer->hide();
-	badge->resize(24, 24);
+	const auto badgeSide = style::ConvertScale(24);
+	badge->resize(badgeSide, badgeSide);
 	const auto packState = badge->lifetime().make_state<
 		std::unique_ptr<Ui::Text::CustomEmoji>>();
 	const auto alt = QString::fromUtf8(credits ? "⭐️" : "👑");
@@ -909,7 +943,7 @@ void AddPremiumStar(
 			*packState = Mogram::Settings::AltIconEmoji(
 				alt,
 				[=] { badge->update(); },
-				24);
+				badgeSide);
 			badge->update();
 		}
 	};

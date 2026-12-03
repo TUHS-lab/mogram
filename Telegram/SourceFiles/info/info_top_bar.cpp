@@ -7,27 +7,29 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/info_top_bar.h"
 #include "ui/painter.h"
+#include "mogram/appearance/mogram_appearance.h"
 #include "mogram/ui/mogram_glass.h"
 
-#include "dialogs/ui/dialogs_stories_list.h"
-#include "lang/lang_keys.h"
-#include "info/info_wrap_widget.h"
-#include "info/info_controller.h"
-#include "info/profile/info_profile_values.h"
-#include "storage/storage_shared_media.h"
 #include "boxes/delete_messages_box.h"
 #include "boxes/peer_list_controllers.h"
+#include "data/data_channel.h"
+#include "data/data_session.h"
+#include "data/data_user.h"
+#include "dialogs/ui/dialogs_stories_list.h"
+#include "info/profile/info_profile_values.h"
+#include "info/info_controller.h"
+#include "info/info_wrap_widget.h"
+#include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "storage/storage_shared_media.h"
+#include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/labels.h"
-#include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/shadow.h"
 #include "ui/wrap/fade_wrap.h"
 #include "ui/wrap/padding_wrap.h"
 #include "ui/search_field_controller.h"
-#include "data/data_session.h"
-#include "data/data_channel.h"
-#include "data/data_user.h"
+
 #include "styles/style_dialogs.h"
 #include "styles/style_info.h"
 
@@ -209,10 +211,12 @@ Ui::FadeWrap<Ui::RpWidget> *TopBar::pushButton(
 	weak->setDuration(st::infoTopBarDuration);
 	// Mogram: подложки под кнопками рисует TopBar, поэтому он должен
 	// перерисовываться вместе с кнопкой (показ, появление, смена вида).
-	weak->shownValue(
-	) | rpl::on_next([=] {
-		update();
-	}, weak->lifetime());
+	if (Mogram::Appearance::UseMaterial3()) {
+		weak->shownValue(
+		) | rpl::on_next([=] {
+			update();
+		}, weak->lifetime());
+	}
 	registerToggleControlCallback(weak, [=] {
 		return !selectionMode()
 			&& !_searchModeEnabled;
@@ -403,9 +407,15 @@ void TopBar::updateControlsGeometry(int newWidth) {
 void TopBar::updateDefaultControlsGeometry(int newWidth) {
 	// Mogram: иконки справа стоят с равным шагом, каждая в своём круге.
 	auto right = 0;
+	const auto material = Mogram::Appearance::UseMaterial3();
 	auto centerX = newWidth - 32;
 	for (auto &button : _buttons) {
 		if (!button) {
+			continue;
+		}
+		if (!material) {
+			button->moveToRight(right, 0, newWidth);
+			right += button->width();
 			continue;
 		}
 		auto offset = button->width() / 2;
@@ -526,22 +536,15 @@ void TopBar::updateStoriesGeometry(int newWidth) {
 
 void TopBar::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
+	const auto material = Mogram::Appearance::UseMaterial3();
 
-	auto highlight = _a_highlight.value(_highlight ? 1. : 0.);
-	if (_highlight && !_a_highlight.animating()) {
-		_highlight = false;
-		startHighlightAnimation();
-	}
 	if (!_roundRect) {
-		const auto brush = anim::brush(_st.bg, _st.highlightBg, highlight);
-		p.fillRect(e->rect(), brush);
-	} else if (highlight > 0.) {
-		p.setPen(Qt::NoPen);
-		p.setBrush(anim::brush(_st.bg, _st.highlightBg, highlight));
-		p.drawRoundedRect(
-			rect() + style::margins(0, 0, 0, _st.radius * 2),
-			_st.radius,
-			_st.radius);
+		p.fillRect(e->rect(), _st.bg);
+	} else if (!material) {
+		_roundRect->paintSomeRounded(
+			p,
+			rect(),
+			RectPart::TopLeft | RectPart::TopRight);
 	} else {
 		// Mogram: верхние углы шапки скруглены, как у окна (радиус больше высоты шапки).
 		auto hq = PainterHighQualityEnabler(p);
@@ -551,6 +554,9 @@ void TopBar::paintEvent(QPaintEvent *e) {
 			rect() + style::margins(0, 0, 0, _st.radius * 2),
 			_st.radius,
 			_st.radius);
+	}
+	if (!material) {
+		return;
 	}
 	// Mogram: каждая кнопка справа на своей круглой стеклянной подложке.
 	for (const auto &button : _buttons) {
@@ -599,19 +605,6 @@ void TopBar::paintEvent(QPaintEvent *e) {
 		}
 	}
 	p.setOpacity(1.);
-}
-
-void TopBar::highlight() {
-	_highlight = true;
-	startHighlightAnimation();
-}
-
-void TopBar::startHighlightAnimation() {
-	_a_highlight.start(
-		[this] { update(); },
-		_highlight ? 0. : 1.,
-		_highlight ? 1. : 0.,
-		_st.highlightDuration);
 }
 
 void TopBar::updateControlsVisibility(anim::type animated) {
@@ -947,14 +940,6 @@ bool TopBar::storiesTitle() const {
 
 bool TopBar::searchMode() const {
 	return _searchModeAvailable && _searchModeEnabled;
-}
-
-void TopBar::performForward() {
-	_selectionActionRequests.fire(SelectionAction::Forward);
-}
-
-void TopBar::performDelete() {
-	_selectionActionRequests.fire(SelectionAction::Delete);
 }
 
 } // namespace Info

@@ -7,7 +7,13 @@
 #include "mogram/lang/mogram_lang.h"
 
 #include "mogram/settings/mogram_settings.h"
+#include "mogram/ui/mogram_icon_theme.h"
 #include "mogram/music/mogram_motion.h"
+#include "mogram/music/mogram_music_presence.h"
+#include "core/application.h"
+#include "settings/sections/settings_chat.h"
+#include "ui/mogram_style.h"
+#include "ui/widgets/chat_filters_tabs_slider.h"
 #include "ui/style/style_core.h"
 #include "ui/style/style_core_palette.h"
 #include "styles/palette.h"
@@ -29,6 +35,7 @@ constexpr auto kOutColor = "bubbles.out_color";
 constexpr auto kInColor = "bubbles.in_color";
 constexpr auto kOutText = "bubbles.out_text";
 constexpr auto kInText = "bubbles.in_text";
+const auto kInterfaceStyle = u"look.interface_style"_q;
 
 rpl::lifetime Lifetime;
 bool Applying = false;
@@ -380,7 +387,72 @@ int SelectionLimit() {
 	return S::Bool(u"chats.select_3000"_q) ? 3000 : 100;
 }
 
+bool UseMaterial3() {
+	return Ui::MogramStyle::UseMaterial3();
+}
+
 void RegisterSettings() {
+	auto folderHighlights = QStringList();
+	for (const auto style : Ui::kChatsFiltersHighlights) {
+		folderHighlights.push_back(Ui::ChatsFiltersHighlightLabel(style));
+	}
+	S::Register({
+		.key = Ui::kChatsFiltersHighlightKey,
+		.title = QString::fromUtf8(Lang::Tr("Выделение папок сверху")),
+		.kind = S::Kind::Choice,
+		.defaultValue = int(Ui::ChatsFiltersHighlight::Underline),
+		.choices = std::move(folderHighlights),
+		.hidden = true,
+	});
+	const auto iconThemeKey = u"look.icon_theme"_q;
+	S::Register({
+		.key = iconThemeKey,
+		.section = QString::fromUtf8(Lang::Tr("Оформление")),
+		.title = QString::fromUtf8(Lang::Tr("Иконки интерфейса")),
+		.description = QString::fromUtf8(Lang::Tr("Стиль значков в чатах, меню и настройках.")),
+		.kind = S::Kind::Choice,
+		.defaultValue = int(IconTheme::IosTelegram),
+		.choices = {
+			u"iOSTelegram"_q,
+			u"Material Symbols Sharp"_q,
+			u"Lucide Rounded"_q,
+		},
+		.requiresRestart = true,
+		.category = u"look"_q,
+		.sectionIcon = u"palette"_q,
+	});
+	qputenv("MOGRAM_ICON_THEME", QByteArray::number(S::Int(iconThemeKey)));
+
+	S::Register({
+		.key = u"look.interface_font"_q,
+		.section = QString::fromUtf8(Lang::Tr("Оформление")),
+		.title = QString::fromUtf8(Lang::Tr("Шрифт интерфейса")),
+		.description = QString::fromUtf8(Lang::Tr(
+			"Шрифт меню, настроек и текста чатов меняется после перезапуска.")),
+		.kind = S::Kind::String,
+		.defaultValue = QString(),
+		.category = u"look"_q,
+		.sectionIcon = u"palette"_q,
+		.action = [] {
+			if (const auto window = Core::App().activeWindow()) {
+				::Settings::ShowInterfaceFontBox(window);
+			}
+		},
+	});
+	S::Register({
+		.key = kInterfaceStyle,
+		.section = QString::fromUtf8(Lang::Tr("Оформление")),
+		.title = QString::fromUtf8(Lang::Tr("Стиль интерфейса")),
+		.description = QString::fromUtf8(Lang::Tr("Применяется после перезапуска.")),
+		.kind = S::Kind::Choice,
+		.defaultValue = 0,
+		.choices = { u"Material 3"_q, u"Telegram Desktop"_q },
+		.requiresRestart = true,
+		.category = u"look"_q,
+		.sectionIcon = u"hide"_q,
+	});
+	Ui::MogramStyle::SetMaterial3(S::Int(kInterfaceStyle) == 0);
+
 	const auto section = QString::fromUtf8(Mogram::Lang::Tr("Пузыри сообщений"));
 	const auto add = [&](S::Entry entry) {
 		entry.section = section;
@@ -485,8 +557,42 @@ void RegisterSettings() {
 		.defaultValue = true,
 	});
 	playerEntry({
+		.key = Music::Presence::kShowKey,
+		.title = QString::fromUtf8(Lang::Tr("Показывать активность прослушивания")),
+		.description = QString::fromUtf8(Lang::Tr("Передаёт @mokagent ID пользователей из открытого профиля, шапки чата, видимых строк списка чатов и видимых аватаров у сообщений, чтобы проверить активность прослушивания.")),
+		.kind = S::Kind::Bool,
+		.defaultValue = false,
+	});
+	playerEntry({
+		.key = Music::Presence::kShareKey,
+		.title = QString::fromUtf8(Lang::Tr("Показывать, что я слушаю")),
+		.description = QString::fromUtf8(Lang::Tr("Для всех аккаунтов на этом устройстве. Название трека, исполнитель, название проигрываемого альбома и публичный идентификатор трека SoundCloud видны всем, кто запрашивает статус у @mokagent.")),
+		.kind = S::Kind::Bool,
+		.defaultValue = false,
+	});
+	playerEntry({
+		.key = u"player.hide_trending"_q,
+		.title = QString::fromUtf8(Mogram::Lang::Tr("Скрыть Trending на главной")),
+		.kind = S::Kind::Bool,
+		.defaultValue = false,
+	});
+	playerEntry({
+		.key = u"player.hide_youtube_fallback"_q,
+		.title = QString::fromUtf8(Lang::Tr("Скрывать треки из YouTube Music")),
+		.description = QString::fromUtf8(Lang::Tr("Для раздела «Популярное» на странице исполнителя.")),
+		.kind = S::Kind::Bool,
+		.defaultValue = false,
+	});
+	playerEntry({
 		.key = u"music.hint_sticker"_q,
 		.title = u"music.hint_sticker"_q,
+		.kind = S::Kind::String,
+		.defaultValue = QString(),
+		.hidden = true,
+	});
+	playerEntry({
+		.key = u"music.missing_lyrics_sticker"_q,
+		.title = u"music.missing_lyrics_sticker"_q,
 		.kind = S::Kind::String,
 		.defaultValue = QString(),
 		.hidden = true,
@@ -498,6 +604,39 @@ void RegisterSettings() {
 		.kind = S::Kind::Bool,
 		.defaultValue = true,
 		.hidden = true,
+	});
+	playerEntry({
+		.key = u"lyrics.provider"_q,
+		.title = QString::fromUtf8(Mogram::Lang::Tr("Источник текста песни")),
+		.kind = S::Kind::Choice,
+		.defaultValue = 0,
+		.choices = {
+			QString::fromUtf8(Mogram::Lang::Tr("Автоматический выбор")),
+			u"LRCLIB"_q,
+			u"LRCMux"_q,
+			u"NetEase"_q,
+			u"KuGou"_q,
+			u"Genius"_q,
+		},
+	});
+	playerEntry({
+		.key = u"lyrics.offsets"_q,
+		.title = u"lyrics.offsets"_q,
+		.kind = S::Kind::String,
+		.defaultValue = QString(),
+		.hidden = true,
+	});
+	playerEntry({
+		.key = u"lyrics.subtitle"_q,
+		.title = QString::fromUtf8(Mogram::Lang::Tr("Подстрочник песни")),
+		.description = QString::fromUtf8(Mogram::Lang::Tr("Показывается, когда источник прислал перевод или транслитерацию.")),
+		.kind = S::Kind::Choice,
+		.defaultValue = 0,
+		.choices = {
+			QString::fromUtf8(Mogram::Lang::Tr("Только оригинал")),
+			QString::fromUtf8(Mogram::Lang::Tr("Перевод от источника")),
+			QString::fromUtf8(Mogram::Lang::Tr("Транслитерация")),
+		},
 	});
 	playerEntry({
 		.key = u"lyrics.plasma"_q,

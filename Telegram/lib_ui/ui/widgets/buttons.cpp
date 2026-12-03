@@ -5,8 +5,8 @@
 // https://github.com/desktop-app/legal/blob/master/LEGAL
 //
 #include "ui/widgets/buttons.h"
-#include "ui/style/style_core_scale.h"
 
+#include "ui/mogram_style.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/effects/cross_animation.h"
 #include "ui/effects/numbers_animation.h"
@@ -48,13 +48,19 @@ protected:
 
 };
 
+[[nodiscard]] int DefaultButtonRadius() {
+	return MogramStyle::UseMaterial3()
+		? std::max(st::buttonRadius, 16)
+		: st::buttonRadius;
+}
+
 class SimpleRoundButton final : public SimpleRippleButton {
 public:
 	using SimpleRippleButton::SimpleRippleButton;
 
 protected:
 	QImage prepareRippleMask() const override final {
-		return RippleAnimation::RoundRectMask(size(), std::max(st::buttonRadius, 16));
+		return RippleAnimation::RoundRectMask(size(), DefaultButtonRadius());
 	}
 
 };
@@ -304,8 +310,8 @@ RoundButton::RoundButton(
 : RippleButton(parent, st.ripple)
 , _textFull(std::move(text) | rpl::map(Text::WithEntities))
 , _st(st)
-, _roundRect(st.radius ? st.radius : std::max(st::buttonRadius, 16), _st.textBg)
-, _roundRectOver(st.radius ? st.radius : std::max(st::buttonRadius, 16), _st.textBgOver)
+, _roundRect(st.radius ? st.radius : DefaultButtonRadius(), _st.textBg)
+, _roundRectOver(st.radius ? st.radius : DefaultButtonRadius(), _st.textBgOver)
 , _fullRadius(st.fullRadius) {
 	_textFull.value(
 	) | rpl::on_next([=](const TextWithEntities &text) {
@@ -415,7 +421,7 @@ void RoundButton::resizeToText(const TextWithEntities &text) {
 	if (_transform == RoundButtonTextTransform::ToUpper) {
 		_text.setMarkedText(
 			_st.style,
-			{ text.text.toUpper(), text.entities },
+			{ Text::Upper(text.text), text.entities },
 			kMarkupTextOptions,
 			_context);
 	} else {
@@ -507,7 +513,7 @@ void RoundButton::paintEvent(QPaintEvent *e) {
 			PainterHighQualityEnabler hq(p);
 			p.setPen(_penOverride ? *_penOverride : Qt::NoPen);
 			p.setBrush(*_brushOverride);
-			const auto radius = _st.radius ? _st.radius : std::max(st::buttonRadius, 16);
+			const auto radius = _st.radius ? _st.radius : DefaultButtonRadius();
 			p.drawRoundedRect(fill, radius, radius);
 		} else {
 			rect.paint(p, fill);
@@ -607,7 +613,7 @@ QImage RoundButton::prepareRippleMask() const {
 	}
 	return RippleAnimation::RoundRectMask(
 		rounded.size(),
-		_st.radius ? _st.radius : std::max(st::buttonRadius, 16));
+		_st.radius ? _st.radius : DefaultButtonRadius());
 }
 
 QPoint RoundButton::prepareRippleStartPosition() const {
@@ -647,11 +653,6 @@ float64 IconButton::iconOverOpacity() const {
 }
 
 void IconButton::paintEvent(QPaintEvent *e) {
-	// Mogram: после смены страницы кнопка могла остаться «под курсором»
-	// без события ухода: сбрасываем зависшее наведение.
-	if (isOver() && !rect().contains(mapFromGlobal(QCursor::pos()))) {
-		clearState();
-	}
 	Painter p(this);
 
 	paintRipple(p, _st.rippleAreaPosition, _rippleColorOverride ? &(*_rippleColorOverride)->c : nullptr);
@@ -680,17 +681,6 @@ void IconButton::paintEvent(QPaintEvent *e) {
 	}
 	if (position.y() < 0) {
 		position.setY((height() - icon->height()) / 2);
-	}
-	// Mogram: микро-анимация, значок плавно «подрастает» при наведении.
-	if (overIconOpacity > 0. && property("mog-pop").toBool()) {
-		const auto pop = 1. + 0.09 * overIconOpacity;
-		const auto center = QPointF(
-			position.x() + icon->width() / 2.,
-			position.y() + icon->height() / 2.);
-		p.setRenderHint(QPainter::SmoothPixmapTransform);
-		p.translate(center);
-		p.scale(pop, pop);
-		p.translate(-center);
 	}
 	if (_iconColorOverride) {
 		icon->paint(p, position, width(), *_iconColorOverride);
@@ -938,6 +928,9 @@ SettingsButton *SettingsButton::toggleOn(
 		accessibilityStateChanged({ .checked = true });
 	}, lifetime());
 	_toggle->finishAnimating();
+	if (_allowTextLines != 1) {
+		resizeToWidth(widthNoMargins());
+	}
 	return this;
 }
 
@@ -983,6 +976,18 @@ void SettingsButton::setPaddingOverride(style::margins padding) {
 	resizeToWidth(widthNoMargins());
 }
 
+void SettingsButton::setAllowTextLines(int lines) {
+	const auto wrapChanged = ((_allowTextLines == 1) != (lines == 1));
+	_allowTextLines = lines;
+	if (wrapChanged) {
+		// An export of _text would lose colorized parts and custom objects.
+		auto source = _textSource;
+		setText(std::move(source));
+	}
+	resizeToWidth(widthNoMargins());
+	update();
+}
+
 const style::SettingsButton &SettingsButton::st() const {
 	return _st;
 }
@@ -1007,49 +1012,33 @@ void SettingsButton::paintEvent(QPaintEvent *e) {
 	}
 }
 
-// Mogram: подсветка строки и волна клика скруглены и отступают от краёв карточки,
-// поэтому их углы никогда не упираются в углы самой карточки.
-namespace {
-
-[[nodiscard]] QRect SettingsHoverRect(const QRect &outer) {
-	// Плашка наведения занимает всю ширину строки: карточка вокруг неё
-	// имеет небольшое поле, поэтому края плашки и карточки идут параллельно.
-	const auto side = 0;
-	const auto vertical = style::ConvertScale(1);
-	return outer.adjusted(side, vertical, -side, -vertical);
-}
-
-[[nodiscard]] int SettingsHoverRadius(const QRect &inner) {
-	return std::min(inner.height() / 2, style::ConvertScale(17));
-}
-
-} // namespace
-
+// Mogram: подсветка строки и волна клика скруглены, как в карточках.
 QImage SettingsButton::prepareRippleMask() const {
-	const auto inner = SettingsHoverRect(rect());
-	const auto radius = SettingsHoverRadius(inner);
-	return RippleAnimation::MaskByDrawer(size(), false, [&](QPainter &p) {
-		p.drawRoundedRect(inner, radius, radius);
-	});
+	if (!MogramStyle::UseMaterial3()) {
+		return RippleButton::prepareRippleMask();
+	}
+	return RippleAnimation::RoundRectMask(
+		size(),
+		std::min(height() / 2, 20));
 }
 
 void SettingsButton::paintBg(Painter &p, const QRect &rect, bool over) const {
+	if (!MogramStyle::UseMaterial3()) {
+		p.fillRect(rect, over ? _st.textBgOver : _st.textBg);
+		return;
+	}
 	// Mogram: строка без своей заливки, фон даёт карточка или окно.
 	if (over) {
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
 		p.setBrush(_st.textBgOver);
-		const auto inner = SettingsHoverRect(this->rect());
-		const auto radius = SettingsHoverRadius(inner);
-		p.drawRoundedRect(inner, radius, radius);
+		const auto radius = std::min(height() / 2, 20);
+		p.drawRoundedRect(QRectF(this->rect()), radius, radius);
 	}
 }
 
 void SettingsButton::paintText(Painter &p, bool over, int outerw) const {
-	auto available = outerw - _padding.left() - _padding.right();
-	if (_toggle) {
-		available -= (width() - toggleRect().x());
-	}
+	const auto available = textAvailableWidth(outerw);
 	if (available <= 0) {
 		return;
 	}
@@ -1063,7 +1052,15 @@ void SettingsButton::paintText(Painter &p, bool over, int outerw) const {
 		_padding.left(),
 		_padding.top(),
 		available,
-		outerw);
+		outerw,
+		_allowTextLines);
+}
+
+int SettingsButton::textAvailableWidth(int outerw) const {
+	return outerw
+		- _padding.left()
+		- _padding.right()
+		- (_toggle ? (_st.toggleSkip + _toggle->getSize().width()) : 0);
 }
 
 void SettingsButton::paintToggle(Painter &p, int outerw) const {
@@ -1087,7 +1084,17 @@ QRect SettingsButton::maybeToggleRect() const {
 }
 
 int SettingsButton::resizeGetHeight(int newWidth) {
-	return _padding.top() + _st.height + _padding.bottom();
+	const auto single = _padding.top() + _st.height + _padding.bottom();
+	const auto available = textAvailableWidth(newWidth);
+	if (_allowTextLines == 1 || available <= 0 || _text.isEmpty()) {
+		return single;
+	}
+	const auto height = _text.countDimensions(Text::SimpleGeometry(
+		available,
+		_allowTextLines,
+		0,
+		false)).height;
+	return std::max(single, single - _text.lineHeight() + height);
 }
 
 void SettingsButton::onStateChanged(
@@ -1107,8 +1114,16 @@ void SettingsButton::onStateChanged(
 }
 
 void SettingsButton::setText(TextWithEntities &&text) {
-	_text.setMarkedText(_st.style, text, kMarkupTextOptions, _context);
+	const auto minResizeWidth = (_allowTextLines == 1) ? kQFixedMax : 1;
+	if (_text.minResizeWidth() != minResizeWidth) {
+		_text = Text::String(minResizeWidth);
+	}
+	_textSource = std::move(text);
+	_text.setMarkedText(_st.style, _textSource, kMarkupTextOptions, _context);
 	accessibilityNameChanged();
+	if (_allowTextLines != 1) {
+		resizeToWidth(widthNoMargins());
+	}
 	update();
 }
 

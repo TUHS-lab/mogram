@@ -4,6 +4,7 @@
 // mogram-id: fec14fab
 // Mogram: магазин плагинов (подписанный каталог в репозитории mogram-plugins).
 #include "mogram/plugins/mogram_plugin_store.h"
+#include "mogram/appearance/mogram_appearance.h"
 #include "mogram/plugins/mogram_plugin_sources.h"
 #include "mogram/lang/mogram_lang.h"
 
@@ -459,9 +460,10 @@ void StoreBox(
 	const auto pinned = box->setPinnedToTopContent(
 		object_ptr<Ui::VerticalLayout>(box));
 
-	const auto header = pinned->add(
-		object_ptr<Ui::FixedHeightWidget>(pinned, S(48)),
-		QMargins(S(16), S(16), S(16), 0));
+	const auto headerHeight = S(40);
+	const auto header = content->add(
+		object_ptr<Ui::FixedHeightWidget>(content, headerHeight),
+		QMargins(S(14), S(10), S(14), 0));
 	const auto close = MakeHeaderButton(
 		header,
 		true,
@@ -471,9 +473,11 @@ void StoreBox(
 		U(Mogram::Lang::Tr("Магазин плагинов")),
 		st::boxTitle);
 	header->widthValue() | rpl::on_next([=](int width) {
-		close->moveToLeft(0, 0);
+		close->moveToLeft(0, (headerHeight - close->height()) / 2);
 		title->resizeToNaturalWidth(std::max(0, width - S(112)));
-		title->moveToLeft((width - title->width()) / 2, (S(48) - title->height()) / 2);
+		title->moveToLeft(
+			(width - title->width()) / 2,
+			(headerHeight - title->height()) / 2);
 	}, header->lifetime());
 	static const auto storeAction = [] {
 		auto result = st::defaultLightButton;
@@ -483,11 +487,28 @@ void StoreBox(
 		result.fullRadius = true;
 		return result;
 	}();
-	const auto sources = pinned->add(object_ptr<Ui::RoundButton>(pinned,
-		rpl::single(U(Mogram::Lang::Tr("Источники плагинов"))), storeAction),
-		QMargins(S(14), S(12), S(14), S(12)),
-		style::al_right);
+	static const auto sourcesStyle = [] {
+		auto result = BoxParts::PillLight();
+		result.height = S(44);
+		result.textTop = S(12);
+		result.radius = S(22);
+		return result;
+	}();
+	const auto &sourcesButtonStyle = Appearance::UseMaterial3()
+		? sourcesStyle
+		: st::defaultBoxButton;
+	const auto sourcesRow = content->add(
+		object_ptr<Ui::FixedHeightWidget>(content, sourcesButtonStyle.height),
+		QMargins(S(14), S(12), S(14), 0));
+	const auto sources = Ui::CreateChild<Ui::RoundButton>(
+		sourcesRow,
+		rpl::single(U(Mogram::Lang::Tr("Источники плагинов"))),
+		sourcesButtonStyle);
 	sources->setTextTransform(Ui::RoundButtonTextTransform::NoTransform);
+	sourcesRow->widthValue() | rpl::on_next([=](int width) {
+		sources->setFullWidth(width);
+		sources->moveToLeft(0, 0);
+	}, sourcesRow->lifetime());
 	sources->setClickedCallback([=] {
 		if (const auto strong = weak.get()) {
 			strong->show(Box(SourcesBox, strong, changed));
@@ -672,7 +693,9 @@ void StoreBox(
 			const auto button = Ui::CreateChild<Ui::RoundButton>(actions,
 				rpl::single(U(Mogram::Lang::Tr(installed.isEmpty()
 					? "Установить" : (current ? "Установлен" : "Обновить")))),
-				current ? storeAction : installStyle);
+				Appearance::UseMaterial3()
+					? (current ? storeAction : installStyle)
+					: (current ? st::defaultBoxButton : st::defaultActiveButton));
 			button->setTextTransform(Ui::RoundButtonTextTransform::NoTransform);
 			button->setDisabled(current);
 			const auto installs = Ui::CreateChild<Ui::FlatLabel>(actions,

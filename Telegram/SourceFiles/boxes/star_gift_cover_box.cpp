@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lottie/lottie_common.h"
 #include "lottie/lottie_single_player.h"
 #include "main/main_session.h"
+#include "mogram/appearance/mogram_appearance.h"
 #include "ui/effects/premium_stars_colored.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/effects/unique_gift_message_bubble.h"
@@ -1302,6 +1303,9 @@ QImage UniqueGiftCoverWidget::prepareBackdrop(
 		backdrop.gradient = CreateTopBgGradient(
 			gradientSize,
 			backdrop.colors);
+		if (!Mogram::Appearance::UseMaterial3()) {
+			return backdrop.gradient;
+		}
 		// Mogram: низ фона плавно переходит в цвет окна.
 		auto p = QPainter(&backdrop.gradient);
 		p.setCompositionMode(QPainter::CompositionMode_DestinationIn);
@@ -1506,10 +1510,6 @@ bool UniqueGiftCoverWidget::paintGift(
 
 QColor UniqueGiftCoverWidget::backgroundColor() const {
 	return _state->released.bg;
-}
-
-QColor UniqueGiftCoverWidget::foregroundColor() const {
-	return _state->released.fg;
 }
 
 void UniqueGiftCoverWidget::paintSpinnerAnimation(

@@ -7,12 +7,20 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/boxes/peer_qr_box.h"
 
+#include "base/call_delayed.h"
 #include "base/timer.h"
 #include "base/unixtime.h"
 #include "base/weak_qptr.h"
 #include "boxes/share_box.h"
 #include "core/application.h"
+#include "core/file_utilities.h"
+#include "data/data_emoji_statuses.h"
+#include "data/data_file_origin.h"
 #include "data/data_peer.h"
+#include "data/data_photo_media.h"
+#include "data/data_session.h"
+#include "data/stickers/data_custom_emoji.h"
+#include "info/profile/info_profile_badge.h"
 #include "info/profile/info_profile_free_codes.h"
 #include "info/profile/info_profile_qr_emoji.h"
 #include "info/profile/info_profile_qr_gifts.h"
@@ -20,7 +28,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/profile/info_profile_share_theme.h"
 #include "info/profile/info_profile_values.h"
 #include "lang/lang_keys.h"
+#include "main/main_session.h"
+#include "mogram/appearance/mogram_appearance.h"
+#include "mogram/lang/mogram_lang.h"
+#include "mogram/music/mogram_player_style.h"
+#include "mogram/settings/mogram_settings.h"
+#include "mogram/ui/mogram_box_parts.h"
+#include "mogram/ui/mogram_profile_gif.h"
 #include "settings/settings_common.h"
+#include "ui/empty_userpic.h"
+#include "ui/image/image.h"
+#include "ui/image/image_opaque_bounds.h"
 #include "ui/effects/peer_qr_colors_panel.h"
 #include "ui/effects/peer_qr_gifts_panel.h"
 #include "ui/effects/peer_qr_panel.h"
@@ -36,16 +54,27 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/labels.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/painter.h"
+#include "ui/text/text.h"
+#include "ui/text/custom_emoji_instance.h"
+#include "ui/text/text_custom_emoji.h"
 #include "ui/ui_utility.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+
 #include "styles/style_boxes.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 
 #include <QtCore/QDateTime>
+#include <QtCore/QDir>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
 #include <QtCore/QMimeData>
+#include <QtCore/QSaveFile>
+#include <QtCore/QStandardPaths>
+#include <QtGui/QClipboard>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QtEvents>
 
@@ -55,6 +84,8 @@ namespace {
 constexpr auto kToastDuration = crl::time(2800);
 constexpr auto kShareCutoff = crl::time(3000);
 constexpr auto kMaxEmojiPicks = 6;
+constexpr auto kProfileImageRatio = 4;
+constexpr auto kProfileEmojiRatio = 8;
 
 enum class FreeMode {
 	Fee,
@@ -105,6 +136,7 @@ struct AppearanceState {
 	std::optional<PeerQrSwatch> chosen;
 	std::optional<PeerQrThemeKey> saving;
 	std::optional<PeerQrSwatch> pending;
+	Fn<void(QColor)> recolorProfileCard;
 	bool canSave = false;
 	bool panelShown = false;
 	bool shown = false;
@@ -131,6 +163,7 @@ struct ImageSnapshot {
 	QColor ink;
 	std::vector<QImage> stills;
 	QPointF offset;
+	qint64 profileCardKey = 0;
 };
 
 struct BoxState {
@@ -150,7 +183,362 @@ struct BoxState {
 	FreeCodesState free;
 	AppearanceState appearance;
 	bool rendering = false;
+	bool profileExport = false;
+	QImage profileCard;
+	Fn<bool()> profileAssetsReady;
+	Fn<void()> pendingProfileRender;
+	uint32 profileRenderRequest = 0;
 };
+
+struct ProfileTitleMarks {
+	std::unique_ptr<Text::CustomEmoji> support;
+	std::unique_ptr<Text::CustomEmoji> status;
+	std::unique_ptr<Text::CustomEmoji> statusBody;
+	QImage supportFrame;
+	QImage statusFrame;
+	QImage statusBodyFrame;
+};
+
+struct ProfileEmojiResolution {
+	ProfileEmojiResolution()
+	: previous(std::exchange(CustomEmoji::ShotScale(), kProfileEmojiRatio)) {
+	}
+	~ProfileEmojiResolution() {
+		CustomEmoji::ShotScale() = previous;
+	}
+	const int previous;
+};
+
+void PaintProfileMark(
+		QPainter &p,
+		not_null<Text::CustomEmoji*> emoji,
+		QPoint position,
+		QColor color) {
+	emoji->paint(p, {
+		.textColor = color,
+		.now = crl::now(),
+		.position = position,
+		.paused = true,
+		.internal = { .forceFirstFrame = true },
+	});
+}
+
+[[nodiscard]] QImage ProfileMarkFrame(not_null<Text::CustomEmoji*> emoji) {
+	const auto scale = ProfileEmojiResolution();
+	const auto side = emoji->width();
+	const auto padding = 2 * side;
+	auto frame = QImage(QSize(side + 2 * padding, side + 2 * padding)
+		* kProfileImageRatio,
+		QImage::Format_ARGB32_Premultiplied);
+	frame.setDevicePixelRatio(kProfileImageRatio);
+	frame.fill(Qt::transparent);
+	auto p = QPainter(&frame);
+	auto hq = PainterHighQualityEnabler(p);
+	PaintProfileMark(p, emoji, QPoint(padding, padding), Qt::white);
+	p.end();
+	return frame;
+}
+
+[[nodiscard]] QRectF ProfileMarkBounds(
+		const QImage &frame,
+		int side) {
+	if (frame.isNull() || side <= 0) {
+		return QRectF(0, 0, side, side);
+	}
+	const auto ratio = kProfileImageRatio;
+	const auto padding = 2 * side;
+	const auto bounds = OpaqueBounds(frame);
+	return bounds.isEmpty()
+		? QRectF(0, 0, side, side)
+		: QRectF(
+			QPointF(bounds.topLeft()) / ratio - QPointF(padding, padding),
+			QSizeF(bounds.size()) / ratio);
+}
+
+[[nodiscard]] int ProfileNameInkWidth(
+		const Text::String &name,
+		int available,
+		int lineHeight) {
+	const auto ratio = kProfileImageRatio;
+	const auto padding = style::ConvertScale(4);
+	auto image = QImage(
+		QSize(available + 2 * padding, lineHeight + 2 * padding) * ratio,
+		QImage::Format_ARGB32_Premultiplied);
+	image.setDevicePixelRatio(ratio);
+	image.fill(Qt::transparent);
+	auto p = Painter(&image);
+	p.setPen(Qt::white);
+	name.drawElided(p, padding, padding, available);
+	p.end();
+	const auto bounds = OpaqueBounds(image);
+	return bounds.isEmpty()
+		? 0
+		: int(std::ceil((bounds.right() + 1) / double(ratio))) - padding;
+}
+
+[[nodiscard]] QString ProfileExportText(const char *text) {
+	return QString::fromUtf8(Mogram::Lang::Tr(text));
+}
+
+[[nodiscard]] QString ProfileLookKey(not_null<PeerData*> peer) {
+	return QString::number(peer->session().userPeerId().value)
+		+ u":"_q + QString::number(peer->id.value);
+}
+
+[[nodiscard]] QJsonObject ProfileLooks() {
+	static const auto registered = [] {
+		Mogram::Settings::Register({
+			.key = u"profile_export.looks"_q,
+			.kind = Mogram::Settings::Kind::String,
+			.defaultValue = QString(),
+			.hidden = true,
+		});
+		return true;
+	}();
+	(void)registered;
+	return QJsonDocument::fromJson(Mogram::Settings::String(
+		u"profile_export.looks"_q).toUtf8()).object();
+}
+
+[[nodiscard]] std::optional<PeerQrSwatch> LoadProfileLook(
+		not_null<PeerData*> peer) {
+	const auto stored = ProfileLooks().value(ProfileLookKey(peer)).toObject();
+	auto look = PeerQrSwatch();
+	auto &appearance = look.appearance;
+	appearance.center = QColor(stored.value(u"center"_q).toString());
+	appearance.edge = QColor(stored.value(u"edge"_q).toString());
+	if (!appearance.center.isValid() || !appearance.edge.isValid()) {
+		return std::nullopt;
+	}
+	for (const auto &value : stored.value(u"emoji"_q).toArray()) {
+		if (appearance.emoji.size() == kMaxEmojiPicks) {
+			break;
+		}
+		if (const auto emoji = value.toString(); !emoji.isEmpty()) {
+			appearance.emoji.push_back(emoji);
+		}
+	}
+	look.key.emoji = appearance.emoji;
+	look.key.id = stored.value(u"palette"_q).toInt();
+	const auto gift = stored.value(u"gift"_q).toObject();
+	appearance.gift = {
+		.id = gift.value(u"id"_q).toString().toULongLong(),
+		.model = gift.value(u"model"_q).toString(),
+		.pattern = gift.value(u"pattern"_q).toString(),
+		.patternColor = QColor(gift.value(u"color"_q).toString()),
+	};
+	look.key.gift = appearance.gift.id;
+	look.key.type = appearance.gift
+		? PeerQrThemeKey::Type::Gift
+		: (look.key.id ? PeerQrThemeKey::Type::Backdrop
+			: PeerQrThemeKey::Type::Default);
+	return look;
+}
+
+void SaveProfileLook(
+		not_null<PeerData*> peer,
+		const std::optional<PeerQrSwatch> &look) {
+	if (!look) {
+		return;
+	}
+	auto looks = ProfileLooks();
+	auto emojis = QJsonArray();
+	for (const auto &emoji : look->appearance.emoji) {
+		emojis.append(emoji);
+	}
+	const auto &gift = look->appearance.gift;
+	looks.insert(ProfileLookKey(peer), QJsonObject{
+		{ u"palette"_q, look->key.id },
+		{ u"center"_q, look->appearance.center.name(QColor::HexArgb) },
+		{ u"edge"_q, look->appearance.edge.name(QColor::HexArgb) },
+		{ u"emoji"_q, emojis },
+		{ u"gift"_q, QJsonObject{
+			{ u"id"_q, QString::number(gift.id) },
+			{ u"model"_q, gift.model },
+			{ u"pattern"_q, gift.pattern },
+			{ u"color"_q, gift.patternColor.name(QColor::HexArgb) },
+		} },
+	});
+	Mogram::Settings::SetString(u"profile_export.looks"_q,
+		QString::fromUtf8(QJsonDocument(looks).toJson(QJsonDocument::Compact)));
+}
+
+// Mogram: the identity card uses the player's type roles and spacing.
+[[nodiscard]] QImage ProfileExportCard(
+		not_null<PeerData*> peer,
+		PeerUserpicView &view,
+		const QImage *photo,
+		const ProfileTitleMarks &marks,
+		QColor backdrop,
+		int width) {
+	using namespace Mogram::Music::PlayerStyle;
+	const auto inset = style::ConvertScale(kSpace24);
+	const auto gap = style::ConvertScale(kSpace16);
+	const auto smallGap = style::ConvertScale(kSpace4);
+	const auto avatar = style::ConvertScale(96);
+	const auto title = kTrackTitle.font();
+	const auto subtitle = kTrackArtist.font();
+	const auto bioFont = kCompactArtist.font();
+	const auto bio = peer->about().trimmed();
+	const auto handle = peer->username().isEmpty()
+		? QString()
+		: u"@"_q + peer->username();
+	const auto textWidth = width - 2 * inset;
+	constexpr auto wrap = Qt::TextWordWrap | Qt::TextWrapAnywhere;
+	const auto bioHeight = bio.isEmpty() ? 0 : QFontMetrics(bioFont->f)
+		.boundingRect(QRect(0, 0, textWidth, 0), wrap, bio).height();
+	const auto cover = QRect(0, 0, width, width);
+	const auto handleHeight = handle.isEmpty()
+		? 0
+		: smallGap + kTrackArtist.lineHeight();
+	const auto detailsTop = cover.bottom() + 1 - style::ConvertScale(10)
+		- kTrackTitle.lineHeight() - handleHeight;
+	const auto titleEnd = detailsTop + kTrackTitle.lineHeight();
+	const auto bioTop = width + gap;
+	const auto height = bioHeight ? bioTop + bioHeight + gap : width;
+	constexpr auto ratio = kProfileImageRatio;
+	const auto emojiResolution = ProfileEmojiResolution();
+	auto result = QImage(QSize(width, height) * ratio,
+		QImage::Format_ARGB32_Premultiplied);
+	result.setDevicePixelRatio(ratio);
+	result.fill(Qt::transparent);
+	auto p = Painter(&result);
+	auto hq = PainterHighQualityEnabler(p);
+	Mogram::BoxParts::PaintCard(p, QRect(0, 0, width, height));
+	p.save();
+	auto clip = QPainterPath();
+	const auto radius = Mogram::BoxParts::CardRadius();
+	clip.addRoundedRect(QRectF(0, 0, width, height), radius, radius);
+	p.setClipPath(clip);
+	const auto lightBackdrop = backdrop.lightnessF() >= 0.5;
+	if (bioHeight && backdrop.isValid()) {
+		const auto footer = QColor::fromHslF(
+			backdrop.hslHueF(),
+			std::min<float64>(backdrop.hslSaturationF(), 0.58),
+			lightBackdrop ? 0.84 : 0.24);
+		p.fillRect(QRect(0, width, width, height - width), footer);
+	}
+	if (photo) {
+		const auto side = std::min(photo->width(), photo->height());
+		const auto source = QRect(
+			(photo->width() - side) / 2,
+			(photo->height() - side) / 2,
+			side,
+			side);
+		p.drawImage(cover, *photo, source);
+		const auto accent = backdrop.isValid() ? backdrop : st::windowBg->c;
+		auto veil = QColor::fromHslF(
+			accent.hslHueF(),
+			std::min<float64>(accent.hslSaturationF(), 0.64),
+			0.13);
+		const auto feather = style::ConvertScale(44);
+		const auto shadeTop = std::max(detailsTop - feather, 0);
+		const auto shadeBounds = QRect(0, shadeTop, width, width - shadeTop);
+		auto shade = QLinearGradient(
+			QPointF(0, shadeTop),
+			QPointF(0, width));
+		constexpr auto stops = 32;
+		const auto peak = -std::expm1(-12.);
+		for (auto i = 0; i <= stops; ++i) {
+			const auto progress = i / float64(stops);
+			const auto depth = progress * progress;
+			// Mogram: keep the fade continuous above and below the name.
+			const auto opacity = 0.66 * (-std::expm1(-12. * depth) / peak)
+				+ 0.34 * depth;
+			veil.setAlpha(int(std::round(234. * opacity)));
+			shade.setColorAt(progress, veil);
+		}
+		p.fillRect(shadeBounds, shade);
+	} else {
+		p.fillRect(cover, st::windowBgOver);
+		const auto avatarLeft = (width - avatar) / 2;
+		const auto avatarTop = (detailsTop - avatar) / 2;
+		p.save();
+		p.scale(1. / ratio, 1. / ratio);
+		peer->paintUserpic(p, view, avatarLeft * ratio, avatarTop * ratio,
+			avatar * ratio, true);
+		p.restore();
+	}
+	auto nameStyle = st::defaultTextStyle;
+	nameStyle.font = title;
+	auto name = Text::String();
+	name.setText(nameStyle, peer->name());
+	const auto supportWidth = marks.support ? marks.support->width() : 0;
+	const auto statusWidth = marks.status ? marks.status->width() : 0;
+	const auto supportInk = ProfileMarkBounds(marks.supportFrame, supportWidth);
+	const auto statusInk = ProfileMarkBounds(marks.statusFrame, statusWidth);
+	// Mogram: collectible sparkles extend beyond the visible status itself.
+	const auto statusCore = ProfileMarkBounds(
+		marks.statusBody ? marks.statusBodyFrame : marks.statusFrame,
+		statusWidth);
+	const auto supportGap = style::ConvertScale(6);
+	const auto statusGap = style::ConvertScale(3);
+	const auto supportLeft = inset - style::ConvertScale(3);
+	const auto nameX = supportWidth
+		? supportLeft + int(std::ceil(supportInk.width())) + supportGap
+		: inset;
+	const auto available = std::max(1, width - inset - nameX
+		- (statusWidth
+			? statusGap + int(std::ceil(statusInk.right() - statusCore.left()))
+			: 0));
+	const auto titleColor = photo ? QColor(Qt::white) : st::windowFg->c;
+	const auto middle = detailsTop + kTrackTitle.lineHeight() / 2;
+	const auto paintMark = [&](Text::CustomEmoji *emoji, int x, int size) {
+		if (emoji) {
+			PaintProfileMark(p, emoji, QPoint(x, middle - size / 2), titleColor);
+		}
+	};
+	paintMark(marks.support.get(),
+		supportLeft - int(std::round(supportInk.left())), supportWidth);
+	if (marks.status) {
+		const auto inkWidth = ProfileNameInkWidth(
+			name, available, kTrackTitle.lineHeight());
+		paintMark(marks.status.get(),
+			nameX + inkWidth + statusGap - int(std::round(statusCore.left())),
+			statusWidth);
+	}
+	p.setPen(titleColor);
+	name.drawElided(p, nameX, middle - title->height / 2, available);
+	if (!handle.isEmpty()) {
+		p.setFont(subtitle->f);
+		p.setPen(photo ? QColor(255, 255, 255, 215) : st::windowSubTextFg->c);
+		p.drawText(QRect(inset, titleEnd + smallGap, textWidth,
+			kTrackArtist.lineHeight()), Qt::AlignVCenter | Qt::AlignLeading,
+			QFontMetrics(subtitle->f).elidedText(handle, Qt::ElideRight, textWidth));
+	}
+	p.restore();
+	if (bioHeight) {
+		p.setFont(bioFont->f);
+		p.setPen(backdrop.isValid()
+			? (lightBackdrop ? QColor(37, 31, 35) : QColor(239, 233, 237))
+			: st::windowSubTextFg->c);
+		p.drawText(QRect(inset, bioTop, textWidth, bioHeight), wrap, bio);
+	}
+	p.end();
+	return result;
+}
+
+// Mogram: PNG quick-save and GIF Save As use the same filename convention.
+[[nodiscard]] QString ProfileExportName() {
+	return u"mogram_profile_"_q
+		+ QDateTime::currentDateTime().toString(u"yyyyMMdd_HHmmss_zzz"_q);
+}
+
+void SaveProfileExport(not_null<GenericBox*> box, const QImage &image) {
+	auto directory = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+	if (directory.isEmpty()) {
+		directory = QDir::homePath();
+	}
+	const auto path = QDir(directory).filePath(ProfileExportName() + u".png"_q);
+	auto file = QSaveFile(path);
+	const auto saved = QDir().mkpath(directory)
+		&& file.open(QIODevice::WriteOnly)
+		&& image.save(&file, "PNG")
+		&& file.commit();
+	box->uiShow()->showToast(saved
+		? ProfileExportText("Сохранено: ") + path
+		: ProfileExportText("Не получилось сохранить"));
+}
 
 class PeerQrButton final : public IconButton {
 public:
@@ -336,7 +724,15 @@ void AboutAction::paintEvent(QPaintEvent *e) {
 	if (selected && _st.itemBgOver->c.alpha() < 255) {
 		p.fillRect(0, 0, width(), _height, _st.itemBg);
 	}
-	Ui::Menu::PaintItemBackground(p, QRect(0, 0, width(), _height), _st, selected);
+	if (Mogram::Appearance::UseMaterial3()) {
+		Ui::Menu::PaintItemBackground(
+			p,
+			QRect(0, 0, width(), _height),
+			_st,
+			selected);
+	} else {
+		p.fillRect(0, 0, width(), _height, selected ? _st.itemBgOver : _st.itemBg);
+	}
 	paintRipple(p, 0, 0);
 	if (_icon) {
 		_icon->paint(
@@ -545,7 +941,9 @@ void ShowExpiringToast(
 [[nodiscard]] bool RefuseImage(
 		not_null<QWidget*> parent,
 		not_null<BoxState*> state) {
-	if (state->free.requesting) {
+	if (state->profileExport) {
+		return false;
+	} else if (state->free.requesting) {
 		return true;
 	} else if (state->link.isEmpty()) {
 		ShowFreeToast(parent, state, {
@@ -596,13 +994,36 @@ void TrackShareBox(
 		not_null<PeerQrSurface*> surface,
 		not_null<BoxState*> state,
 		const ImageSnapshot &snapshot) {
-	return !snapshot.link.isEmpty()
+	return (state->profileExport || !snapshot.link.isEmpty())
 		&& snapshot.link == state->link
 		&& snapshot.kind == state->kind
 		&& snapshot.mode == state->free.mode
 		&& snapshot.generation == state->free.generation
 		&& snapshot.expiry.expires == EffectiveExpiry(state).expires
-		&& snapshot.appearance == surface->appearance();
+		&& snapshot.appearance == surface->appearance()
+		&& snapshot.profileCardKey == state->profileCard.cacheKey();
+}
+
+// Mogram: both formats wait for profile badges before capturing them.
+void WaitForProfileAssets(
+		not_null<GenericBox*> box,
+		not_null<BoxState*> state,
+		not_null<PeerQrButton*> button,
+		Fn<void()> resume) {
+	const auto request = ++state->profileRenderRequest;
+	button->setBusy(true);
+	state->pendingProfileRender = [=, resume = std::move(resume)] {
+		button->setBusy(false);
+		resume();
+	};
+	base::call_delayed(6000, box, [=] {
+		if (state->profileRenderRequest == request
+			&& base::take(state->pendingProfileRender)) {
+			button->setBusy(false);
+			box->uiShow()->showToast(
+				ProfileExportText("Не удалось загрузить эмодзи"));
+		}
+	});
 }
 
 void RenderCardImage(
@@ -611,7 +1032,15 @@ void RenderCardImage(
 		not_null<BoxState*> state,
 		not_null<PeerQrButton*> button,
 		Fn<void(QImage, const ImageSnapshot&)> done) {
-	if (state->rendering || RefuseImage(surface, state)) {
+	if (state->rendering
+		|| state->pendingProfileRender
+		|| RefuseImage(surface, state)) {
+		return;
+	}
+	if (state->profileAssetsReady && !state->profileAssetsReady()) {
+		WaitForProfileAssets(box, state, button, [=, done = std::move(done)] {
+			RenderCardImage(box, surface, state, button, done);
+		});
 		return;
 	}
 	auto args = surface->prepareImage();
@@ -627,6 +1056,7 @@ void RenderCardImage(
 		.ink = args.colors.ink,
 		.stills = args.emoji.stills,
 		.offset = args.layerOffset,
+		.profileCardKey = state->profileCard.cacheKey(),
 	};
 	snapshot.stills.push_back(args.gift.model);
 	snapshot.stills.push_back(args.gift.symbol);
@@ -667,6 +1097,49 @@ void RenderCardImage(
 			done(image, state->imageSnapshot);
 		});
 	});
+}
+
+// Mogram: record the selected profile look, not the surrounding dialog.
+void RenderProfileGif(
+		not_null<GenericBox*> box,
+		not_null<PeerQrSurface*> surface,
+		not_null<BoxState*> state,
+		not_null<PeerQrButton*> button,
+		Fn<void(QByteArray)> done) {
+	if (state->rendering || state->pendingProfileRender) {
+		return;
+	} else if (state->profileAssetsReady && !state->profileAssetsReady()) {
+		WaitForProfileAssets(box, state, button, [=, done = std::move(done)] {
+			RenderProfileGif(box, surface, state, button, done);
+		});
+		return;
+	}
+	auto render = surface->prepareProfileGif();
+	if (!render) {
+		done({});
+		return;
+	}
+	const auto appearance = surface->appearance();
+	const auto cardKey = state->profileCard.cacheKey();
+	const auto current = [=] {
+		return surface->appearance() == appearance
+			&& state->profileCard.cacheKey() == cardKey;
+	};
+	state->rendering = true;
+	button->setBusy(true);
+	Mogram::RecordProfileGif(
+		box.get(),
+		[current, render = std::move(render)](QImage &frame) {
+			return current() && render(frame);
+		},
+		!anim::Disabled() && (!appearance.emoji.empty() || appearance.gift),
+		[=, done = std::move(done)](QByteArray bytes) {
+			state->rendering = false;
+			button->setBusy(false);
+			if (current()) {
+				done(std::move(bytes));
+			}
+		});
 }
 
 void SetupFreeCodes(
@@ -925,7 +1398,8 @@ void SetupFreeCodes(
 [[nodiscard]] OpenLayout ComputeOpenLayout(
 		QSize outer,
 		QSize card,
-		int panelHeight) {
+		int panelHeight,
+		std::optional<int> profileTop) {
 	const auto margin = st::peerQrPanelMargin;
 	const auto width = outer.width() - 2 * margin;
 	const auto panel = QRect(
@@ -936,14 +1410,17 @@ void SetupFreeCodes(
 	const auto pillTop = panel.y()
 		- st::peerQrPanelSkip
 		- st::peerQrPillHeight;
-	const auto bottom = pillTop - st::peerQrPillSkip;
+	const auto bottom = profileTop
+		? panel.y() - style::ConvertScale(12)
+		: pillTop - st::peerQrPillSkip;
 	const auto edge = st::peerQrButtonSkip;
 	const auto &close = st::peerQrClose;
 	const auto scaleFor = [&](int top) {
 		return std::clamp((bottom - top) / float64(card.height()), 0., 1.);
 	};
-	auto scale = scaleFor(edge);
-	if ((outer.width() + card.width() * scale) / 2. + st::peerQrPanelSkip
+	auto scale = scaleFor(profileTop.value_or(edge));
+	if (!profileTop
+		&& (outer.width() + card.width() * scale) / 2. + st::peerQrPanelSkip
 		> outer.width() - edge - close.width) {
 		scale = scaleFor(edge + close.height + st::peerQrPanelSkip);
 	}
@@ -951,10 +1428,26 @@ void SetupFreeCodes(
 		.panel = panel,
 		.card = QPointF(
 			(outer.width() - card.width() * scale) / 2.,
-			bottom - card.height() * scale),
+			profileTop
+				? std::max(float64(*profileTop), bottom - card.height() * scale)
+				: bottom - card.height() * scale),
 		.scale = scale,
 		.pillTop = pillTop,
 	};
+}
+
+[[nodiscard]] QRectF ExtendCardReach(
+		QRectF reach,
+		const OpenLayout &open,
+		QSize card) {
+	const auto center = QRectF(open.card, QSizeF(card) * open.scale).center();
+	return QRectF(
+		QPointF(
+			std::min(reach.left(), center.x()),
+			std::min(reach.top(), center.y())),
+		QPointF(
+			std::max(reach.right(), center.x()),
+			std::max(reach.bottom(), center.y())));
 }
 
 [[nodiscard]] const PeerQrSwatch *FindSwatch(
@@ -1053,6 +1546,9 @@ void ShowSwatch(
 			? PeerQrDefaultAppearance()
 			: swatch.appearance),
 		animated);
+	if (appearance->recolorProfileCard) {
+		appearance->recolorProfileCard(surface->appearance().center);
+	}
 	const auto &key = swatch.key;
 	auto selected = std::optional<PeerQrThemeKey>();
 	auto selectedGift = std::optional<PeerQrThemeKey>();
@@ -1278,7 +1774,8 @@ void SetupGiftsPanel(
 		not_null<PeerData*> peer,
 		Window::SessionController *controller,
 		not_null<PeerQrButton*> button,
-		Fn<void(not_null<PeerQrPanel*>)> openPanel) {
+		Fn<void(not_null<PeerQrPanel*>)> openPanel,
+		bool profileExport) {
 	const auto container = AddPanel(surface);
 	const auto gifts = CreateChild<PeerQrGiftsPanel>(
 		container,
@@ -1300,8 +1797,9 @@ void SetupGiftsPanel(
 	}, gifts->lifetime());
 
 	const auto refresh = box->lifetime().make_state<Fn<void()>>();
-	Info::Profile::QrThemeCanSaveValue(
-		peer
+	(profileExport
+		? rpl::single(true)
+		: Info::Profile::QrThemeCanSaveValue(peer)
 	) | rpl::filter([](bool can) {
 		return can;
 	}) | rpl::take(1) | rpl::on_next([=] {
@@ -1391,7 +1889,9 @@ void SetupAppearance(
 			appearance->picker->setShown(false);
 		}
 		panel->toggle(false, anim::type::normal);
-		SaveAppearance(box, surface, appearance, peer);
+		if (!state->profileExport) {
+			SaveAppearance(box, surface, appearance, peer);
+		}
 	};
 	colorsButton->setClickedCallback([=] {
 		openPanel(container);
@@ -1424,7 +1924,8 @@ void SetupAppearance(
 			withEmoji ? 2 : 1,
 			st::peerQrGift,
 			tr::lng_qr_box_gifts(tr::now)),
-		openPanel);
+		openPanel,
+		state->profileExport);
 	surface->setCovered([=] { return CoveredByPanels(appearance); });
 
 	// the controls fade above the panels' glass, never under it
@@ -1434,6 +1935,12 @@ void SetupAppearance(
 		share->raise();
 	}
 
+	if (state->profileExport) {
+		if (const auto stored = LoadProfileLook(peer)) {
+			appearance->chosen = *stored;
+			ApplyServedTheme(surface, appearance, *stored, anim::type::instant);
+		}
+	}
 	Info::Profile::QrServedThemeValue(
 		peer
 	) | rpl::on_next([=](Info::Profile::QrServedTheme &&theme) {
@@ -1451,7 +1958,10 @@ void SetupAppearance(
 		}
 	}, box->lifetime());
 
-	Info::Profile::QrThemeCanSaveValue(peer) | rpl::on_next([=](bool can) {
+	(state->profileExport
+		? rpl::single(true)
+		: Info::Profile::QrThemeCanSaveValue(peer)
+	) | rpl::on_next([=](bool can) {
 		appearance->canSave = can;
 		if (!can) {
 			closePanel();
@@ -1493,31 +2003,130 @@ void SetupAppearance(
 		}, box->lifetime());
 	}
 
-	box->boxClosing() | rpl::on_next([=] {
-		SaveAppearance(box, surface, appearance, peer);
-	}, box->lifetime());
+	if (state->profileExport) {
+		box->boxClosing() | rpl::on_next([=] {
+			SaveProfileLook(peer, appearance->chosen);
+		}, box->lifetime());
+	} else {
+		box->boxClosing() | rpl::on_next([=] {
+			SaveAppearance(box, surface, appearance, peer);
+		}, box->lifetime());
+	}
 }
 
 } // namespace
 
-void FillPeerQrBox(
+static void FillPeerQrBoxImpl(
 		not_null<Ui::GenericBox*> box,
 		PeerData *peer,
 		std::optional<QString> customLink,
 		rpl::producer<QString> about,
-		rpl::producer<QString> title) {
+		rpl::producer<QString> title,
+		bool profileExport) {
 	box->setStyle(st::peerQrBox);
+	if (profileExport && Mogram::Appearance::UseMaterial3()) {
+		Mogram::BoxParts::RoundLayer(box);
+	}
 	box->setWidth(st::peerQrBoxWidth);
 	box->setNoContentMargin(true);
 	box->setCustomCornersFilling(RectPart::FullTop | RectPart::FullBottom);
 	box->verticalLayout()->resizeToWidth(st::peerQrBoxWidth);
 
 	const auto peerBox = peer && !customLink;
-	const auto ownBox = peerBox && peer->isSelf();
+	const auto ownBox = peerBox && peer->isSelf() && !profileExport;
 	const auto state = box->lifetime().make_state<BoxState>();
+	state->profileExport = profileExport;
+	state->appearance.canSave = profileExport;
 	const auto surface = box->addRow(
 		object_ptr<PeerQrSurface>(box, PeerQrDefaultAppearance()),
 		style::margins());
+	if (profileExport) {
+		const auto view = box->lifetime().make_state<PeerUserpicView>(
+			peer->createUserpicView());
+		const auto photoId = peer->userpicPhotoId();
+		const auto full = (photoId && !peer->userpicPhotoUnknown())
+			? peer->owner().photo(photoId)->createMediaView()
+			: std::shared_ptr<Data::PhotoMedia>();
+		if (full) {
+			full->wanted(Data::PhotoSize::Large, peer->userpicPhotoOrigin());
+		}
+		const auto photoKey = box->lifetime().make_state<qint64>(-1);
+		const auto marks = box->lifetime().make_state<ProfileTitleMarks>();
+		state->profileAssetsReady = [=] {
+			const auto resolved = [](const auto &emoji) {
+				return !emoji || emoji->ready();
+			};
+			return resolved(marks->support) && resolved(marks->status);
+		};
+		const auto backdrop = box->lifetime().make_state<QColor>();
+		const auto refreshCard = [=](bool force) {
+			const auto loaded = full ? full->image(Data::PhotoSize::Large) : nullptr;
+			const auto original = loaded ? loaded->original() : QImage();
+			const auto photo = original.isNull()
+				? peer->userpicCloudImage(*view)
+				: &original;
+			const auto key = photo ? photo->cacheKey() : 0;
+			if (force || *photoKey != key) {
+				*photoKey = key;
+				state->profileCard = ProfileExportCard(
+					peer, *view, photo, *marks, *backdrop, st::peerQrCardWidth);
+				surface->setProfileCard(state->profileCard);
+			}
+		};
+		state->appearance.recolorProfileCard = [=](QColor color) {
+			if (*backdrop != color) {
+				*backdrop = color;
+				refreshCard(true);
+			}
+		};
+		refreshCard(false);
+		peer->session().downloaderTaskFinished(
+		) | rpl::on_next([=] { refreshCard(false); }, box->lifetime());
+		rpl::combine(
+			Info::Profile::BotVerifyBadgeForPeer(peer),
+			Info::Profile::ShownEmojiStatusIdValue(peer)
+		) | rpl::on_next([=](
+				Info::Profile::Badge::Content support,
+				EmojiStatusId status) {
+			const auto create = [=](EmojiStatusId id, auto member, auto frame) {
+				marks->*frame = QImage();
+				if (!id) {
+					(marks->*member).reset();
+					return;
+				}
+				const auto scale = ProfileEmojiResolution();
+				marks->*member = peer->owner().customEmojiManager().create(
+					Data::EmojiStatusCustomId(id),
+					crl::guard(box, [=] {
+						PostponeCall(box, [=] {
+							const auto &emoji = marks->*member;
+							if (emoji && emoji->ready()) {
+								auto image = ProfileMarkFrame(emoji.get());
+								if (image != marks->*frame) {
+									marks->*frame = std::move(image);
+									refreshCard(true);
+								}
+							}
+							if (state->pendingProfileRender && state->profileAssetsReady()) {
+								base::take(state->pendingProfileRender)();
+							}
+						});
+					}),
+					Data::CustomEmojiSizeTag::Large);
+				if (const auto &emoji = marks->*member) {
+					marks->*frame = ProfileMarkFrame(emoji.get());
+				}
+			};
+			create(support.emojiStatusId,
+				&ProfileTitleMarks::support, &ProfileTitleMarks::supportFrame);
+			create(status,
+				&ProfileTitleMarks::status, &ProfileTitleMarks::statusFrame);
+			create(
+				EmojiStatusId{ status.collectible ? status.collectible->documentId : 0 },
+				&ProfileTitleMarks::statusBody, &ProfileTitleMarks::statusBodyFrame);
+			refreshCard(true);
+		}, box->lifetime());
+	}
 	surface->touchPresses(
 	) | rpl::on_next([=](not_null<QTouchEvent*> e) {
 		// stops a kinetic scroll left running by an earlier touch
@@ -1549,9 +2158,35 @@ void FillPeerQrBox(
 			st::peerQrShare,
 			tr::lng_group_invite_context_share(tr::now)).get()
 		: nullptr;
-	const auto titleLabel = title
-		? AddLabel(surface, st::peerQrTitle).get()
+	// Mogram: give the profile preview title a stable surface over animated artwork.
+	const auto titlePlate = (profileExport && title)
+		? CreateChild<RpWidget>(surface)
 		: nullptr;
+	if (titlePlate) {
+		titlePlate->setAttribute(Qt::WA_TransparentForMouseEvents);
+		titlePlate->paintOn([=](QPainter &p) {
+			auto hq = PainterHighQualityEnabler(p);
+			p.setPen(Qt::NoPen);
+			p.setBrush(st::windowBg);
+			const auto radius = Mogram::Appearance::UseMaterial3()
+				? titlePlate->height() / 2.
+				: float64(st::boxRadius);
+			p.drawRoundedRect(titlePlate->rect(), radius, radius);
+		});
+	}
+	const auto titleLabel = title
+		? (titlePlate
+			? CreateChild<FlatLabel>(surface, st::peerQrTitle)
+			: AddLabel(surface, st::peerQrTitle).get())
+		: nullptr;
+	if (titlePlate) {
+		const auto updateTitlePalette = [=] {
+			titleLabel->setTextColorOverride(st::windowFg->c);
+			titlePlate->update();
+		};
+		updateTitlePalette();
+		style::PaletteChanged() | rpl::on_next(updateTitlePalette, titlePlate->lifetime());
+	}
 	const auto aboutLabel = about
 		? AddLabel(surface, st::peerQrAbout).get()
 		: nullptr;
@@ -1594,8 +2229,19 @@ void FillPeerQrBox(
 		) | rpl::on_next([=](PeerQrGiftSource &&source) {
 			surface->setGiftSource(std::move(source));
 		}, box->lifetime());
-		SetupAppearance(box, surface, state, peer, controller, copy, share);
-		if (!ownBox) {
+		if (!profileExport || peer->isSelf()) {
+			SetupAppearance(box, surface, state, peer, controller, copy, share);
+		} else {
+			Info::Profile::QrServedThemeValue(peer) | rpl::on_next([=](
+					Info::Profile::QrServedTheme &&theme) {
+				const auto look = theme.swatch.appearance.empty()
+					? PeerQrDefaultAppearance()
+					: std::move(theme.swatch.appearance);
+				surface->setAppearance(look, anim::type::normal);
+				state->appearance.recolorProfileCard(look.center);
+			}, box->lifetime());
+		}
+		if (!ownBox && !profileExport) {
 			Info::Profile::UsernameValue(
 				peer,
 				true
@@ -1633,7 +2279,7 @@ void FillPeerQrBox(
 			}
 			state->temporaryOnly = contact;
 		}, box->lifetime());
-	} else {
+	} else if (!profileExport) {
 		QrLinkValue(
 			peer,
 			customLink
@@ -1658,10 +2304,12 @@ void FillPeerQrBox(
 			(width - cardWidth) / 2,
 			skip + close->height() + st::peerQrCardSkip,
 			cardWidth,
-			PeerQrCardHeight(cardWidth, peerBox));
+			profileExport
+				? state->profileCard.height() * cardWidth / state->profileCard.width()
+				: PeerQrCardHeight(cardWidth, peerBox));
 		auto bottom = card.y() + card.height();
 		auto pillTop = float64(bottom + st::peerQrPillSkip);
-		if (peerBox) {
+		if (peerBox && !profileExport) {
 			bottom += st::peerQrPillSkip + st::peerQrPillHeight;
 		}
 		if (aboutLabel && !aboutLabel->isHidden()) {
@@ -1680,31 +2328,43 @@ void FillPeerQrBox(
 			share->moveToRight(skip, rowTop, width);
 		}
 		if (titleLabel) {
-			const auto left = st::boxTitlePosition.x();
+			const auto pad = titlePlate ? style::ConvertScale(12) : 0;
+			const auto left = titlePlate ? skip + pad : st::boxTitlePosition.x();
 			titleLabel->resizeToNaturalWidth(
-				width - left - close->width() - 2 * skip);
+				std::max(width - left - close->width() - 2 * skip - pad, 0));
 			titleLabel->moveToLeft(
 				left,
 				skip + (close->height() - titleLabel->height()) / 2,
 				width);
+			if (titlePlate) {
+				const auto vertical = style::ConvertScale(6);
+				titlePlate->setGeometry(titleLabel->geometry().adjusted(-pad, -vertical, pad, vertical));
+			}
 		}
-		surface->setCardGeometry(card);
-		surface->resize(width, height);
+		const auto rest = QRectF(card).center();
+		auto reach = QRectF(rest, rest);
 		if (const auto island = state->appearance.island) {
 			const auto &appearance = state->appearance;
 			const auto outer = QSize(width, height);
 			const auto panelWidth = width - 2 * st::peerQrPanelMargin;
+			const auto top = profileExport
+				? std::make_optional(card.top())
+				: std::nullopt;
 			const auto table = ComputeOpenLayout(
 				outer,
 				card.size(),
-				PeerQrColorsPanel::HeightForWidth(panelWidth));
+				PeerQrColorsPanel::HeightForWidth(panelWidth),
+				top);
 			const auto gifts = appearance.gifts;
 			const auto giftsOpen = gifts
 				? ComputeOpenLayout(
 					outer,
 					card.size(),
-					gifts->openHeight(panelWidth))
+					gifts->openHeight(panelWidth),
+					top)
 				: table;
+			reach = ExtendCardReach(reach, table, card.size());
+			reach = ExtendCardReach(reach, giftsOpen, card.size());
 			const auto &open = appearance.giftsActive ? giftsOpen : table;
 			const auto progress = appearance.progress;
 			const auto lerp = [&](float64 from, float64 till) {
@@ -1726,6 +2386,8 @@ void FillPeerQrBox(
 				lerp(1., open.scale));
 			pillTop = lerp(pillTop, open.pillTop);
 		}
+		surface->setCardGeometry(card, reach);
+		surface->resize(width, height);
 		if (const auto pill = state->free.pill) {
 			pill->setPillPosition(width / 2, int(std::round(pillTop)));
 		}
@@ -1778,7 +2440,7 @@ void FillPeerQrBox(
 			|| RefuseImage(surface, state)
 			|| RefuseExpiring(surface, state, snapshot.expiry);
 	};
-	copy->setClickedCallback([=] {
+	const auto copyImage = [=] {
 		if (RefuseImage(surface, state)) {
 			return;
 		}
@@ -1793,14 +2455,33 @@ void FillPeerQrBox(
 			const auto show = box->uiShow();
 			QGuiApplication::clipboard()->setMimeData(mime.release());
 			show->showToast({
-				.text = { tr::lng_group_invite_qr_copied(tr::now) },
+				.text = { profileExport
+					? ProfileExportText("Картинка скопирована")
+					: tr::lng_group_invite_qr_copied(tr::now) },
 				.iconLottie = u"toast/copy"_q,
 				.iconLottieSize = st::toastLottieIconSize,
 			});
 		});
+	};
+	copy->setClickedCallback([=] {
+		if (!profileExport) {
+			copyImage();
+			return;
+		}
+		const auto menu = Ui::CreateChild<Ui::PopupMenu>(copy);
+		menu->addAction(ProfileExportText("Копировать картинку"), copyImage);
+		menu->addAction(ProfileExportText("Копировать как GIF"), [=] {
+			RenderProfileGif(box, surface, state, copy, [=](QByteArray gif) {
+				const auto copied = !gif.isEmpty() && Mogram::CopyProfileGif(gif);
+				box->uiShow()->showToast(copied
+					? ProfileExportText("GIF скопирован")
+					: ProfileExportText("Не удалось скопировать GIF"));
+			});
+		});
+		menu->popup(copy->mapToGlobal(QPoint(0, copy->height())));
 	});
 	if (share) {
-		share->setClickedCallback([=] {
+		const auto shareImage = [=](bool save) {
 			if (RefuseImage(surface, state)) {
 				return;
 			}
@@ -1808,6 +2489,10 @@ void FillPeerQrBox(
 						QImage image,
 						const ImageSnapshot &snapshot) {
 				if (dropRendered(snapshot)) {
+					return;
+				}
+				if (save) {
+					SaveProfileExport(box, image);
 					return;
 				}
 				if (const auto strong = weakController.get()) {
@@ -1826,6 +2511,45 @@ void FillPeerQrBox(
 					}
 				}
 			});
+		};
+		share->setClickedCallback([=] {
+			if (!profileExport) {
+				shareImage(false);
+				return;
+			}
+			const auto menu = Ui::CreateChild<Ui::PopupMenu>(share);
+			menu->addAction(
+				tr::lng_group_invite_context_share(tr::now),
+				[=] { shareImage(false); });
+			menu->addAction(
+				ProfileExportText("Сохранить"),
+				[=] { shareImage(true); });
+			menu->addAction(ProfileExportText("Сохранить как GIF"), [=] {
+				if (state->rendering || state->pendingProfileRender) {
+					return;
+				}
+				FileDialog::GetWritePath(
+					QPointer<QWidget>(box.get()),
+					ProfileExportText("Сохранить как GIF"),
+					ProfileExportText("Изображение GIF (*.gif)"),
+					ProfileExportName() + u".gif"_q,
+					crl::guard(box, [=](QString path) {
+						if (path.isEmpty()) {
+							return;
+						}
+						RenderProfileGif(box, surface, state, share, [=](QByteArray gif) {
+							auto file = QSaveFile(path);
+							const auto saved = !gif.isEmpty()
+								&& file.open(QIODevice::WriteOnly)
+								&& file.write(gif) == gif.size()
+								&& file.commit();
+							box->uiShow()->showToast(saved
+								? ProfileExportText("Сохранено: ") + path
+								: ProfileExportText("Не получилось сохранить"));
+						});
+					}));
+			});
+			menu->popup(share->mapToGlobal(QPoint(0, share->height())));
 		});
 	}
 	box->lifetime().add([=] {
@@ -1848,13 +2572,34 @@ void FillPeerQrBox(
 			ApplyServedTheme(surface, &appearance, *pending, anim::type::normal);
 		}
 		const auto strong = weakController.get();
-		if (share && strong) {
+		if (share && strong && !profileExport) {
 			strong->checkHighlightControl(
 				u"self-qr-code/share"_q,
 				share,
 				{ .rippleShape = true, .scroll = false });
 		}
 	}, box->lifetime());
+}
+
+void FillPeerQrBox(
+		not_null<Ui::GenericBox*> box,
+		PeerData *peer,
+		std::optional<QString> customLink,
+		rpl::producer<QString> about,
+		rpl::producer<QString> title) {
+	FillPeerQrBoxImpl(
+		box, peer, std::move(customLink), std::move(about), std::move(title), false);
+}
+
+void ShowProfileShareBox(
+		std::shared_ptr<Ui::Show> show,
+		not_null<PeerData*> peer) {
+	show->show(Box(FillPeerQrBoxImpl,
+		peer.get(),
+		std::nullopt,
+		nullptr,
+		rpl::single(ProfileExportText("Скриншот профиля")),
+		true));
 }
 
 void DefaultShowFillPeerQrBoxCallback(

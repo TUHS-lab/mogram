@@ -5,7 +5,14 @@
     <file alias="art/bg_initial.jpg">../../art/bg_initial.jpg</file>
     <file alias="art/business_logo.png">../../art/business_logo.png</file>
     <file alias="art/affiliate_logo.png">../../art/affiliate_logo.png</file>
+    <file alias="art/mog_avatar_preview.jpg">../../art/mog_avatar_preview.jpg</file>
     <file alias="art/mogram_music_hint.png">../../art/mogram_music_hint.png</file>
+    <file alias="art/tyanka_waffle_rect.png">../../art/tyanka_waffle_rect.png</file>
+    <file alias="art/tyanka_waffle_round.png">../../art/tyanka_waffle_round.png</file>
+    <file alias="art/tyanka_waffle_heart.png">../../art/tyanka_waffle_heart.png</file>
+    <file alias="art/tyanka_waffle_belgian.png">../../art/tyanka_waffle_belgian.png</file>
+    <!-- Mogram: supplied golden frame for message screenshots. -->
+    <file alias="art/mogram_ramka.jpg">../../art/mogram_ramka.jpg</file>
     <file alias="art/mog_support_ozon.png">../../art/mog_support_ozon.png</file>
     <file alias="art/mog_support_cryptobot.png">../../art/mog_support_cryptobot.png</file>
     <file alias="art/mog_support_xrocket.png">../../art/mog_support_xrocket.png</file>
@@ -75,6 +82,8 @@
     <file alias="topic_icons/gray.svg">../../art/topic_icons/gray.svg</file>
     <file alias="topic_icons/general.svg">../../art/topic_icons/general.svg</file>
     <file alias="links_subscription.svg">../../icons/info/edit/links_subscription.svg</file>
+    <file alias="links_subscription_arc.svg">../../icons/info/edit/links_subscription_arc.svg</file>
+    <file alias="links_subscription_dashes.svg">../../icons/info/edit/links_subscription_dashes.svg</file>
     <file alias="plane_white.svg">../../icons/plane_white.svg</file>
     <file alias="passkey_qr_center.svg">../../icons/passkey_qr_center.svg</file>
     <file alias="dice/dice1.svg">../../art/dice/dice1.svg</file>

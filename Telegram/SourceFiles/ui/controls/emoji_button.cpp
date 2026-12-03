@@ -7,9 +7,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/controls/emoji_button.h"
 
+#include "mogram/ui/mogram_icon_theme.h"
 #include "ui/effects/radial_animation.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/painter.h"
+
 #include "styles/style_chat_helpers.h"
 
 namespace Ui {
@@ -50,6 +52,14 @@ void EmojiButton::paintEvent(QPaintEvent *e) {
 		p.setOpacity(1. - loadingState.shown);
 		icon->paint(p, position, width());
 		p.setOpacity(1.);
+	}
+
+	// Mogram: the themed smile already includes its outline.
+	if (Mogram::IconTheme::Active() != Mogram::IconTheme::IosTelegram) {
+		if (loadingState.shown <= 0.) {
+			return;
+		}
+		p.setOpacity(loadingState.shown);
 	}
 
 	const auto color = (_colorOverride

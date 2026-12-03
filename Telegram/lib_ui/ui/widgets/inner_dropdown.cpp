@@ -6,6 +6,7 @@
 //
 #include "ui/widgets/inner_dropdown.h"
 
+#include "ui/mogram_style.h"
 #include "ui/widgets/scroll_area.h"
 #include "ui/widgets/shadow.h"
 #include "ui/effects/panel_animation.h"
@@ -13,13 +14,22 @@
 #include "ui/ui_utility.h"
 
 namespace Ui {
+namespace {
+
+[[nodiscard]] int DropdownRadius() {
+	return MogramStyle::UseMaterial3()
+		? st::innerDropdownRadius
+		: style::ConvertScale(8);
+}
+
+} // namespace
 
 InnerDropdown::InnerDropdown(
 	QWidget *parent,
 	const style::InnerDropdown &st)
 : RpWidget(parent)
 , _st(st)
-, _roundRect(st::innerDropdownRadius, _st.bg)
+, _roundRect(DropdownRadius(), _st.bg)
 , _boxShadow(_st.animation.shadow)
 , _hideTimer([=] { hideAnimated(); })
 , _scroll(this, _st.scroll) {
@@ -126,7 +136,7 @@ void InnerDropdown::paintEvent(QPaintEvent *e) {
 	} else {
 		if (!_cache.isNull()) _cache = QPixmap();
 		const auto inner = rect().marginsRemoved(_st.padding);
-		_boxShadow.paint(p, inner, st::innerDropdownRadius);
+		_boxShadow.paint(p, inner, DropdownRadius());
 		_roundRect.paint(p, inner);
 	}
 }
@@ -334,9 +344,12 @@ void InnerDropdown::startShowAnimation() {
 		const auto pixelRatio = style::DevicePixelRatio();
 		_showAnimation = std::make_unique<PanelAnimation>(_st.animation, _origin);
 		auto inner = rect().marginsRemoved(_st.padding);
-		_showAnimation->setFinalImage(std::move(cache), QRect(inner.topLeft() * pixelRatio, inner.size() * pixelRatio), st::innerDropdownRadius);
-		_showAnimation->setCornerMasks(
-			Images::CornersMask(st::innerDropdownRadius));
+		const auto radius = DropdownRadius();
+		_showAnimation->setFinalImage(
+			std::move(cache),
+			QRect(inner.topLeft() * pixelRatio, inner.size() * pixelRatio),
+			radius);
+		_showAnimation->setCornerMasks(Images::CornersMask(radius));
 		_showAnimation->start();
 	}
 	hideChildren();

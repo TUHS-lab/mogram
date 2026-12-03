@@ -1,0 +1,5 @@
+Material Symbols Sharp by Google, Apache License 2.0.
+https://github.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7
+Lucide icons, ISC and MIT notices as listed in LICENSE-LUCIDE.txt.
+https://github.com/lucide-icons/lucide/b4f90bf3dc1d90f5a9dfa6acf26842a9c7fe728a
+Lucide smile.svg from 0.468.0: https://github.com/lucide-icons/lucide/tree/f12b0de177fbc2a6795e99be065887e72b237123

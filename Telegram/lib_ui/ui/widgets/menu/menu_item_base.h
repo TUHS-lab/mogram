@@ -8,6 +8,7 @@
 
 #include "base/qt_connection.h"
 #include <QtGui/QPainter>
+#include "ui/mogram_style.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/menu/menu.h"
 #include "ui/widgets/menu/menu_common.h"
@@ -96,6 +97,13 @@ inline void PaintItemBackground(
 		const QRect &rect,
 		const style::Menu &st,
 		bool selected) {
+	if (!MogramStyle::UseMaterial3()) {
+		if (selected && st.itemBgOver->c.alpha() < 255) {
+			p.fillRect(rect, st.itemBg);
+		}
+		p.fillRect(rect, selected ? st.itemBgOver : st.itemBg);
+		return;
+	}
 	if (!selected) {
 		return;
 	}

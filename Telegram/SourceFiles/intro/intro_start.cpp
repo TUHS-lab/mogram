@@ -12,10 +12,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mogram/lang/mogram_lang.h"
 #include "intro/intro_qr.h"
 #include "intro/intro_phone.h"
-#include "ui/widgets/buttons.h"
-#include "ui/widgets/labels.h"
+#include "intro/intro_qr.h"
+#include "lang/lang_keys.h"
 #include "main/main_account.h"
 #include "main/main_app_config.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/labels.h"
 
 namespace Intro {
 namespace details {

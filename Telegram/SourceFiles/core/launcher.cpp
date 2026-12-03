@@ -23,6 +23,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QLoggingCategory>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QLibraryInfo>
+#ifdef Q_OS_WIN
+#include <QtCore/QSaveFile>
+#endif // Q_OS_WIN
 
 extern "C" {
 #include <libavutil/log.h>
@@ -49,9 +52,20 @@ base::options::toggle OptionFreeType({
 	.id = kOptionFreeType,
 	.name = "FreeType font engine",
 	.description = "Use the font engine from Linux instead of the system one.",
+#ifdef Q_OS_WIN
+	// Mogram: FreeType avoids colored edges from Windows subpixel smoothing.
+	.defaultValue = true,
+#endif // Q_OS_WIN
 	.scope = base::options::windows | base::options::macos,
 	.restartRequired = true,
 });
+
+#ifdef Q_OS_WIN
+// Mogram: a small startup setting written atomically before relaunch.
+[[nodiscard]] QString WindowsFontEnginePath() {
+	return cWorkingDir() + u"tdata/mog_font_engine"_q;
+}
+#endif // Q_OS_WIN
 
 class FilteredCommandLineArguments {
 public:
@@ -80,18 +94,22 @@ FilteredCommandLineArguments::FilteredCommandLineArguments(
 	}
 
 #ifdef Q_OS_WIN
-	// WHY: as in Qt 5, GDI draws at dpr 1 following the system smoothing,
-	// and unlike DirectWrite it doesn't keep every font file mapped.
-	pushArgument("-platform");
-	pushArgument((OptionFreeType.value() || OptionHighDpiDownscale.value())
-		? "windows:fontengine=freetype"
-		: "windows:fontengine=gdi");
-#elif defined Q_OS_MAC
+	const auto engine = ReadWindowsFontEngine();
+	if (engine == u"gdi"_q) {
+		pushArgument("-platform");
+		pushArgument("windows:fontengine=gdi");
+	} else if (engine == u"freetype"_q
+		|| OptionFreeType.value()
+		|| OptionHighDpiDownscale.value()) {
+		pushArgument("-platform");
+		pushArgument("windows:fontengine=freetype");
+	}
+#elif defined Q_OS_MACOS // Q_OS_WIN
 	if (OptionFreeType.value() || OptionHighDpiDownscale.value()) {
 		pushArgument("-platform");
 		pushArgument("cocoa:fontengine=freetype");
 	}
-#endif // Q_OS_WIN || Q_OS_MAC
+#endif // Q_OS_WIN || Q_OS_MACOS
 
 	pushArgument(nullptr);
 }
@@ -127,7 +145,7 @@ void ComputeDebugMode() {
 	auto file = QFile(debugModeSettingPath);
 	if (file.exists() && file.open(QIODevice::ReadOnly)) {
 		Logs::SetDebugEnabled(file.read(1) != "0");
-#if defined _DEBUG && !defined Q_OS_MAC
+#if defined _DEBUG && !defined Q_OS_MACOS
 	} else {
 		Logs::SetDebugEnabled(true);
 #endif
@@ -313,6 +331,29 @@ base::options::toggle OptionFractionalScalingEnabled({
 });
 
 } // namespace
+
+#ifdef Q_OS_WIN
+// Mogram: only recognize the modes exposed by the font picker.
+QString ReadWindowsFontEngine() {
+	auto file = QFile(WindowsFontEnginePath());
+	if (!file.open(QIODevice::ReadOnly)) {
+		return {};
+	}
+	const auto value = file.read(32).trimmed();
+	return (value == "gdi" || value == "freetype")
+		? QString::fromLatin1(value)
+		: QString();
+}
+
+bool WriteWindowsFontEngine(const QString &engine) {
+	Expects(engine.isEmpty() || engine == u"gdi"_q || engine == u"freetype"_q);
+	auto file = QSaveFile(WindowsFontEnginePath());
+	const auto value = engine.isEmpty() ? QByteArray("auto") : engine.toLatin1();
+	return file.open(QIODevice::WriteOnly)
+		&& (file.write(value) == value.size())
+		&& file.commit();
+}
+#endif // Q_OS_WIN
 
 const char kOptionFractionalScalingEnabled[] = "fractional-scaling-enabled";
 const char kOptionHighDpiDownscale[] = "high-dpi-downscale";

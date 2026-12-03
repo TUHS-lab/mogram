@@ -177,7 +177,7 @@ jobs:
         run: |
           cd out/Release
           mkdir artifact
-          mv {Telegram,Updater} artifact/
+          mv {Telegram,Updater,TelegramHelpers} artifact/
       - uses: actions/upload-artifact@v7
         if: env.UPLOAD_ARTIFACT == 'true'
         name: Upload artifact.

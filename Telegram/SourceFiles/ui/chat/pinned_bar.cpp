@@ -7,12 +7,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/chat/pinned_bar.h"
 
+#include "mogram/appearance/mogram_appearance.h"
+
 #include "ui/chat/message_bar.h"
 #include "ui/effects/spoiler_mess.h"
 #include "ui/widgets/shadow.h"
 #include "ui/painter.h"
 #include "ui/widgets/buttons.h"
+#include "ui/widgets/shadow.h"
 #include "ui/wrap/fade_wrap.h"
+
 #include "styles/style_chat_helpers.h"
 #include "styles/style_window.h"
 #include "styles/palette.h"
@@ -30,53 +34,54 @@ PinnedBar::PinnedBar(
 , _customEmojiPaused(std::move(customEmojiPaused)) {
 	_wrap.hide(anim::type::instant);
 	_shadow->hide();
-	// Mogram: соседние плашки ищут эту по свойству на самой обёртке.
-	_wrap.setProperty("mog-strip", true);
-	// Шапка чата подбирает цвет уголков по этой плашке: перерисовываем её
-	// при появлении, скрытии и смене положения.
-	_wrap.geometryValue(
-	) | rpl::on_next([=](QRect) {
-		if (const auto parent = _wrap.parentWidget()) {
-			parent->update();
-			if (const auto outer = parent->parentWidget()) {
-				outer->update();
-			}
-		}
-	}, lifetime());
-
-
+	// Mogram: publish the strip surface on the wrapper in the chat layout.
+	const auto material = Mogram::Appearance::UseMaterial3();
+	if (material) {
+		const auto updateStripPalette = [=] {
+			_wrap.setProperty("mog-strip-background", st::topBarBg->c.darker(135));
+			_wrap.entity()->update();
+		};
+		updateStripPalette();
+		style::PaletteChanged() | rpl::on_next(updateStripPalette, lifetime());
+	}
 
 	_wrap.entity()->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
 		// Mogram: закреп как полоса музыки в профиле: плашка со скруглёнными нижними углами.
 		auto p = QPainter(_wrap.entity());
+		if (!material) {
+			p.fillRect(clip, st::topBarBg);
+			return;
+		}
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
-		p.setBrush(st::topBarBg->c.darker(135));
+		p.setBrush(_wrap.property("mog-strip-background").value<QColor>());
 		const auto bar = _wrap.entity();
-		bar->setProperty("mog-strip", true);
 		// Если ниже стоит ещё одна плашка (перевод), в углах виден её цвет.
-		auto below = false;
+		auto below = QColor();
 		if (const auto parent = _wrap.parentWidget()) {
 			for (const auto child : parent->children()) {
 				const auto w = qobject_cast<QWidget*>(child);
-				if (w && w != &_wrap && w->property("mog-strip").toBool()
-					&& w->isVisible()
-					&& w->y() >= _wrap.y() + _wrap.height() - 2) {
-					below = true;
+				if (w && w != &_wrap && w->isVisible() && w->height() > 0
+					&& std::abs(w->y() - _wrap.y() - _wrap.height()) <= st::lineWidth) {
+					below = w->property("mog-strip-background").value<QColor>();
+					if (below.isValid()) {
+						break;
+					}
 				}
 			}
 		}
-		if (below) {
+		const auto radius = style::ConvertScale(22);
+		if (below.isValid()) {
 			// Под скруглёнными углами виден цвет плашки перевода.
 			p.fillRect(
-				QRect(0, bar->height() - 22, bar->width(), 22),
-				st::topBarBg->c.darker(175));
+				QRect(0, bar->height() - radius, bar->width(), radius),
+				below);
 		}
 		p.drawRoundedRect(
-			QRectF(bar->rect()).adjusted(0, -22, 0, 0),
-			22,
-			22);
+			QRectF(bar->rect()).adjusted(0, -radius, 0, 0),
+			radius,
+			radius);
 	}, lifetime());
 
 	if (customEmojiPausedChanges) {
@@ -127,13 +132,13 @@ void PinnedBar::setContent(rpl::producer<Ui::MessageBarContent> content) {
 	}) | rpl::on_next_done([=](bool hidden) {
 		_shouldBeShown = !hidden;
 		if (!_forceHidden) {
-			_wrap.toggle(_shouldBeShown, anim::type::instant); // Mogram: без анимации
+			_wrap.toggle(_shouldBeShown, anim::type::normal);
 		} else if (!_shouldBeShown) {
 			_bar = nullptr;
 		}
 	}, [=] {
 		_forceHidden = true;
-		_wrap.toggle(false, anim::type::instant);
+		_wrap.toggle(false, anim::type::normal);
 	}, _contentLifetime);
 }
 
@@ -145,7 +150,7 @@ void PinnedBar::setRightButton(object_ptr<Ui::RpWidget> button) {
 		) | rpl::filter(!rpl::mappers::_1) | rpl::on_next([=] {
 			_right.previousButtonLifetime.destroy();
 		});
-		previous->hide(anim::type::instant);
+		previous->hide(anim::type::normal);
 		_right.previousButtonLifetime.make_state<Unique>(Unique{ previous });
 	}
 	_right.button.create(_wrap.entity(), std::move(button));
@@ -153,7 +158,7 @@ void PinnedBar::setRightButton(object_ptr<Ui::RpWidget> button) {
 		_right.button->setParent(_wrap.entity());
 		if (hasPrevious) {
 			_right.button->setDuration(st::defaultMessageBar.duration);
-			_right.button->show(anim::type::instant);
+			_right.button->show(anim::type::normal);
 		} else {
 			_right.button->setDuration(0);
 			_right.button->show(anim::type::instant);

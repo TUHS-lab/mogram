@@ -6,40 +6,40 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/info_content_widget.h"
+#include "mogram/appearance/mogram_appearance.h"
 #include "ui/painter.h"
 
 #include "api/api_who_reacted.h"
 #include "boxes/peer_list_box.h"
-#include "data/data_chat.h"
 #include "data/data_channel.h"
-#include "data/data_session.h"
-#include "data/data_forum_topic.h"
+#include "data/data_chat.h"
 #include "data/data_forum.h"
+#include "data/data_forum_topic.h"
 #include "data/data_saved_messages.h"
+#include "data/data_session.h"
 #include "data/data_user.h"
-#include "info/profile/info_profile_widget.h"
-#include "info/media/info_media_widget.h"
 #include "info/common_groups/info_common_groups_widget.h"
+#include "info/media/info_media_widget.h"
 #include "info/peer_gifts/info_peer_gifts_common.h"
+#include "info/profile/info_profile_widget.h"
 #include "info/saved/info_saved_music_common.h"
 #include "info/stories/info_stories_common.h"
+#include "info/info_controller.h"
 #include "info/info_layer_widget.h"
 #include "info/info_section_widget.h"
-#include "info/info_controller.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "menu/menu_send.h"
 #include "ui/controls/swipe_handler.h"
-#include "ui/widgets/scroll_area.h"
 #include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/scroll_area.h"
 #include "ui/wrap/padding_wrap.h"
 #include "ui/search_field_controller.h"
 #include "ui/ui_utility.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
-#include "styles/style_info.h"
 
-#include <QtGui/QPainterPath>
+#include "styles/style_info.h"
 #include "styles/style_profile.h"
 #include "styles/style_dialogs.h"
 
@@ -93,10 +93,13 @@ ContentWidget::ContentWidget(
 		if (value != Wrap::Layer) {
 			applyAdditionalScroll(0);
 		}
-		// Mogram: у окна один фон сверху, посередине и снизу.
-		_bg = st::dialogsBg;
+		const auto material = Mogram::Appearance::UseMaterial3();
+		_bg = (value == Wrap::Layer
+			&& (!material || _controller->section().type() != Section::Type::Profile))
+			? st::boxBg
+			: (material ? st::dialogsBg : st::profileBg);
 		// Mogram: в окне углы скруглены, так что подложка не может быть квадратной.
-		setAttribute(Qt::WA_OpaquePaintEvent, value != Wrap::Layer);
+		setAttribute(Qt::WA_OpaquePaintEvent, !material || value != Wrap::Layer);
 		update();
 	}, lifetime());
 	if (_controller->section().type() != Section::Type::Profile) {
@@ -114,9 +117,6 @@ ContentWidget::ContentWidget(
 		_scrollBottomSkip.changes()
 	) | rpl::on_next([this] {
 		updateControlsGeometry();
-		if (_innerWrap && _overlapTopSkip) {
-			updateInnerPadding();
-		}
 	}, lifetime());
 
 	_scroll->scrollTopChanges(
@@ -125,140 +125,6 @@ ContentWidget::ContentWidget(
 			_scrollTopRestore = std::nullopt;
 		}
 	}, lifetime());
-
-	// Mogram: у краёв прокручиваемого окна мягкий переход в фон: сверху, когда
-	// есть что прокрутить вверх, снизу, когда есть что прокрутить вниз.
-	{
-		const auto makeFade = [=](bool top) {
-			const auto fade = Ui::CreateChild<Ui::RpWidget>(this);
-			fade->setAttribute(Qt::WA_TransparentForMouseEvents);
-			fade->paintRequest(
-			) | rpl::on_next([=] {
-				auto p = QPainter(fade);
-				// Нижний переход не торчит квадратом за скруглёнными
-				// нижними углами слоя (подложка слоя ниже на 10 пикселей).
-				if (!top && _controller->wrap() == Wrap::Layer) {
-					const auto radius = style::ConvertScale(28);
-					const auto extra = style::ConvertScale(14);
-					auto path = QPainterPath();
-					path.addRoundedRect(
-						QRectF(
-							0,
-							-2 * radius,
-							fade->width(),
-							fade->height() + extra + 2 * radius),
-						radius,
-						radius);
-					p.setRenderHint(QPainter::Antialiasing);
-					p.setClipPath(path);
-				}
-				auto gradient = QLinearGradient(0, 0, 0, fade->height());
-				for (auto i = 0; i <= 8; ++i) {
-					const auto t = i / 8.;
-					const auto eased = t * t * (3. - 2. * t);
-					// Под шапкой профиля переход в цвет шапки, иначе в цвет окна.
-					const auto profile = (_controller->section().type()
-						== Section::Type::Profile);
-					auto color = (top && profile)
-						? st::boxDividerBg->c
-						: st::dialogsBg->c;
-					color.setAlphaF(top ? (1. - eased) : (0.72 * eased));
-					gradient.setColorAt(t, color);
-				}
-				p.fillRect(fade->rect(), gradient);
-				// Карточки внизу заканчиваются скруглёнными углами, а не
-				// острыми: снаружи воображаемой карточки (поля 10 пикселей,
-				// радиус как у карточек) доливаем цвет окна.
-				// Mogram: рамка из карточных уголков только у профиля; в списках
-				// медиа (видео, фото) плитки идут до низа без широкой рамки.
-				if (!top && _controller->section().type() == Section::Type::Profile) {
-					const auto side = 10;
-					const auto radius = style::ConvertScale(25);
-					auto outside = QPainterPath();
-					outside.addRect(QRectF(fade->rect()));
-					auto card = QPainterPath();
-					card.addRoundedRect(
-						QRectF(
-							side,
-							-4 * radius,
-							fade->width() - 2 * side,
-							fade->height() + 4 * radius),
-						radius,
-						radius);
-					// Только внутри слоя: за его скруглёнными углами ничего.
-					auto inner = QPainterPath();
-					if (_controller->wrap() == Wrap::Layer) {
-						const auto layerRadius = style::ConvertScale(14);
-						inner.addRoundedRect(
-							QRectF(
-								0,
-								-4 * layerRadius,
-								fade->width(),
-								fade->height()
-									+ style::ConvertScale(14)
-									+ 4 * layerRadius),
-							layerRadius,
-							layerRadius);
-					} else {
-						inner.addRect(QRectF(fade->rect()));
-					}
-					p.setRenderHint(QPainter::Antialiasing);
-					p.fillPath(
-						outside.subtracted(card).intersected(inner),
-						st::dialogsBg);
-				}
-			}, fade->lifetime());
-			fade->hide();
-			return fade;
-		};
-		const auto topFade = makeFade(true);
-		const auto bottomFade = makeFade(false);
-		const auto place = [=] {
-			const auto layer = (_controller->wrap() == Wrap::Layer);
-			const auto height = style::ConvertScale(16);
-			// Высота перехода не меньше радиуса карточки, чтобы скругление было целым.
-			const auto bottomHeight = style::ConvertScale(20);
-			const auto g = _scroll->geometry();
-			const auto profile = (_controller->section().type()
-				== Section::Type::Profile);
-			// У профиля переход уже шапки: он повторяет её скруглённые края,
-			// а не торчит квадратом за уголками.
-			const auto inset = profile ? style::ConvertScale(20) : 0;
-			topFade->setGeometry(
-				g.x() + inset,
-				g.y(),
-				g.width() - 2 * inset,
-				height);
-			const auto margin = style::ConvertScale(6);
-			// Под шапкой профиля тени нет.
-			// Верхний переход: когда содержимое ушло под шапку окна.
-			topFade->setVisible(
-				layer && !profile && (_scroll->scrollTop() > margin));
-			// Переход лежит под шапкой, чтобы не закрывать её.
-			if (_fadeUnder) {
-				topFade->stackUnder(_fadeUnder.data());
-			} else {
-				topFade->raise();
-			}
-			bottomFade->setGeometry(
-				g.x(),
-				g.y() + g.height() - bottomHeight,
-				g.width(),
-				bottomHeight);
-			// Снизу переход только если действительно есть что прокручивать.
-			bottomFade->setVisible(
-				(layer || (_controller->wrap() == Wrap::Side))
-				&& ((_scroll->scrollTopMax() - _scroll->scrollTop())
-					> style::ConvertScale(40)));
-			bottomFade->raise();
-		};
-		rpl::merge(
-			_scroll->scrollTopChanges() | rpl::to_empty,
-			_scroll->heightValue() | rpl::to_empty,
-			_scroll->scrollTopValue() | rpl::to_empty
-		) | rpl::on_next(place, lifetime());
-		_placeFades = place;
-	}
 }
 
 void ContentWidget::resizeEvent(QResizeEvent *e) {
@@ -272,26 +138,9 @@ void ContentWidget::updateControlsGeometry() {
 	_innerWrap->resizeToWidth(width());
 
 	auto scrollGeometry = rect().marginsRemoved(
-		{
-			0,
-			_overlapTopSkip ? 0 : _scrollTopSkip.current(),
-			0,
-			_scrollBottomSkip.current(),
-		});
+		{ 0, _scrollTopSkip.current(), 0, _scrollBottomSkip.current() });
 	if (_scroll->geometry() != scrollGeometry) {
 		_scroll->setGeometry(scrollGeometry);
-	}
-	// Mogram: прокрутка заходит под шапку; её верхние пиксели не видны, но у
-	// скруглённых углов шапки выглядывал серый прямоугольник. Срезаем верх.
-	if (_overlapTopSkip) {
-		const auto cut = std::min(
-			style::ConvertScale(14),
-			_scroll->height());
-		_scroll->setMask(QRegion(
-			0,
-			cut,
-			_scroll->width(),
-			std::max(_scroll->height() - cut, 0)));
 	}
 
 	if (!_scroll->isHidden()) {
@@ -300,22 +149,12 @@ void ContentWidget::updateControlsGeometry() {
 			scrollTop,
 			scrollTop + _scroll->height());
 	}
-	if (_placeFades) {
-		_placeFades();
-	}
 }
 
 std::shared_ptr<ContentMemento> ContentWidget::createMemento() {
 	auto result = doCreateMemento();
 	_controller->saveSearchState(result.get());
 	return result;
-}
-
-void ContentWidget::setFadeUnder(QWidget *widget) {
-	_fadeUnder = widget;
-	if (_placeFades) {
-		_placeFades();
-	}
 }
 
 void ContentWidget::setIsStackBottom(bool isStackBottom) {
@@ -328,24 +167,23 @@ bool ContentWidget::isStackBottom() const {
 
 void ContentWidget::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
-	if (_controller->wrap() == Wrap::Layer) {
+	const auto material = Mogram::Appearance::UseMaterial3();
+	if (material && _controller->wrap() == Wrap::Layer) {
 		// Скруглённая подложка сверху (32), снизу квадратная: низ скругляет слой.
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
 		p.setBrush(_bg);
-		// Подложка скруглена внизу (радиус как у окна); верх прямой под шапкой
-		// окна, иначе в углах зазор, и скруглён, если шапки нет.
-		const auto radius = style::ConvertScale(28);
-		const auto top = (y() > 0) ? -radius : 0;
-		p.drawRoundedRect(
-			QRectF(rect()).adjusted(0, top, 0, 0),
-			radius,
-			radius);
+		if (y() > 0) {
+			// Под шапкой окна верх подложки прямой, иначе в углах зазор.
+			p.fillRect(rect(), _bg);
+		} else {
+			p.drawRoundedRect(QRectF(rect()).adjusted(0, 0, 0, 40), 32, 32);
+		}
 		return;
 	}
 	// Mogram: скруглённая шапка профиля не закрашивает углы подложки.
 	if (_paintPadding.isNull()
-		|| _controller->section().type() == Section::Type::Profile) {
+		|| (material && _controller->section().type() == Section::Type::Profile)) {
 		p.fillRect(e->rect(), _bg);
 	} else {
 		const auto &r = e->rect();
@@ -375,15 +213,17 @@ Ui::RpWidget *ContentWidget::doSetInnerWidget(
 		_scroll->scrollTopValue(),
 		_scroll->heightValue(),
 		_innerWrap->entity()->desiredHeightValue(),
-		tuple(_1, _1 + _2, _3)
+		_innerTopReserve.value(),
+		tuple(_1, _1 + _2, _3, _4)
 	) | rpl::on_next([this](
 			int top,
 			int bottom,
-			int desired) {
+			int desired,
+			int reserve) {
 		_innerDesiredHeight = desired;
 		_innerWrap->setVisibleTopBottom(top, bottom);
 		_scrollTillBottomChanges.fire_copy(
-			std::max(desired + _innerTopReserve + topOverlap() - bottom, 0));
+			std::max(desired + reserve - bottom, 0));
 	}, _innerWrap->lifetime());
 
 	rpl::merge(
@@ -396,16 +236,16 @@ Ui::RpWidget *ContentWidget::doSetInnerWidget(
 	rpl::combine(
 		_scroll->heightValue(),
 		_innerWrap->entity()->heightValue(),
-		_controller->wrapValue()
+		_controller->wrapValue(),
+		_innerTopReserve.value()
 	) | rpl::on_next([=](
 			int scrollHeight,
 			int innerHeight,
-			Wrap wrap) {
+			Wrap wrap,
+			int reserve) {
 		const auto added = (wrap == Wrap::Layer)
 			? 0
-			: std::max(
-				scrollHeight - innerHeight - _innerTopReserve - topOverlap(),
-				0);
+			: std::max(scrollHeight - innerHeight - reserve, 0);
 		if (_addedHeight != added) {
 			_addedHeight = added;
 			updateInnerPadding();
@@ -448,12 +288,10 @@ Ui::RpWidget *ContentWidget::doSetupFlexibleInnerWidget(
 
 int ContentWidget::scrollTillBottom(int forHeight) const {
 	const auto scrollHeight = forHeight
-		- (_overlapTopSkip ? 0 : _scrollTopSkip.current())
+		- _scrollTopSkip.current()
 		- _scrollBottomSkip.current();
 	const auto scrollBottom = _scroll->scrollTop() + scrollHeight;
-	const auto desired = _innerDesiredHeight
-		+ _innerTopReserve
-		+ topOverlap();
+	const auto desired = _innerDesiredHeight + _innerTopReserve.current();
 	return std::max(desired - scrollBottom, 0);
 }
 
@@ -484,16 +322,12 @@ void ContentWidget::applyAdditionalScroll(int additionalScroll) {
 
 void ContentWidget::updateInnerPadding() {
 	const auto addedToBottom = std::max(_additionalScroll, _addedHeight);
-	_innerWrap->setPadding({
-		0,
-		_innerTopReserve + topOverlap(),
-		0,
-		addedToBottom,
-	});
+	const auto reserve = _innerTopReserve.current();
+	_innerWrap->setPadding({ 0, reserve, 0, addedToBottom });
 }
 
 void ContentWidget::setInnerTopReserve(int reserve) {
-	if (_innerTopReserve != reserve) {
+	if (_innerTopReserve.current() != reserve) {
 		_innerTopReserve = reserve;
 		if (_innerWrap) {
 			updateInnerPadding();
@@ -505,7 +339,6 @@ void ContentWidget::setupFlexibleRegularScroll(
 		not_null<Ui::RpWidget*> inner,
 		not_null<Ui::RpWidget*> pinnedToTop,
 		bool abortSnapOnExternalScroll) {
-	_overlapTopSkip = true;
 	SetupFlexibleRegularScroll(
 		_scroll.data(),
 		inner,
@@ -531,11 +364,12 @@ rpl::producer<int> ContentWidget::desiredHeightValue() const {
 	return rpl::combine(
 		_innerWrap->entity()->desiredHeightValue(),
 		_scrollTopSkip.value(),
-		_scrollBottomSkip.value()
+		_scrollBottomSkip.value(),
+		_innerTopReserve.value()
 	//) | rpl::map(_1 + _2 + _3);
-	) | rpl::map([=](int desired, int, int) {
+	) | rpl::map([=](int desired, int, int, int) {
 		return desired
-			+ _innerTopReserve
+			+ _innerTopReserve.current()
 			+ _scrollTopSkip.current()
 			+ _scrollBottomSkip.current();
 	});

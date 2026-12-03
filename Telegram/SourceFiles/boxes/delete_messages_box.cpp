@@ -22,6 +22,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "menu/menu_ttl_validator.h"
+#include "mogram/appearance/mogram_appearance.h"
 #include "mogram/ui/mogram_box_parts.h"
 #include "mogram/effects/mogram_black_hole.h"
 #include "ui/boxes/confirm_box.h"
@@ -31,8 +32,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/checkbox.h"
 #include "ui/widgets/labels.h"
-#include "ui/rect.h"
 #include "ui/wrap/slide_wrap.h"
+#include "ui/rect.h"
+
 #include "styles/style_chat_helpers.h"
 #include "styles/style_layers.h"
 
@@ -87,8 +89,11 @@ crl::time DeleteMessagesBox::layerAnimationDuration() const {
 }
 
 void DeleteMessagesBox::prepare() {
-	Mogram::BoxParts::RoundLayer(this);
-	setStyle(Mogram::BoxParts::PillButtonsBox());
+	const auto material = Mogram::Appearance::UseMaterial3();
+	if (material) {
+		Mogram::BoxParts::RoundLayer(this);
+		setStyle(Mogram::BoxParts::PillButtonsBox());
+	}
 
 	auto details = TextWithEntities();
 	const auto appendDetails = [&](TextWithEntities &&text) {
@@ -266,20 +271,24 @@ void DeleteMessagesBox::prepare() {
 	}
 
 	if (canDelete) {
-		// Mogram: удаление всегда выглядит как опасное действие.
+		const auto &deleteStyle = material
+			? Mogram::BoxParts::PillAttention()
+			: _wipeHistoryPeer
+			? st::attentionBoxButton
+			: st::defaultBoxButton;
 		addButton(
 			deleteText->value(),
 			[=] { deleteAndClear(); },
-			Mogram::BoxParts::PillAttention());
+			deleteStyle);
 		addButton(
 			tr::lng_cancel(),
 			[=] { closeBox(); },
-			Mogram::BoxParts::PillLight());
+			material ? Mogram::BoxParts::PillLight() : st::defaultBoxButton);
 	} else {
 		addButton(
 			tr::lng_about_done(),
 			[=] { closeBox(); },
-			Mogram::BoxParts::PillActive());
+			material ? Mogram::BoxParts::PillActive() : st::defaultBoxButton);
 	}
 
 	const auto &padding = st::boxPadding;
@@ -295,7 +304,7 @@ void DeleteMessagesBox::prepare() {
 		if (_revoke) {
 			fullHeight += st::boxMediumSkip
 				+ _revoke->heightNoMargins()
-				+ style::ConvertScale(kMogCardPad);
+				+ (material ? kMogCardPad : 0);
 		}
 		if (_autoDeleteSettings) {
 			fullHeight += st::boxMediumSkip
@@ -454,7 +463,9 @@ void DeleteMessagesBox::resizeEvent(QResizeEvent *e) {
 	auto top = _text->bottomNoMargins() + st::boxMediumSkip;
 	if (_revoke) {
 		using Mogram::BoxParts::kOuterSide;
-		const auto left = style::ConvertScale(kOuterSide + kMogCardPad);
+		const auto left = Mogram::Appearance::UseMaterial3()
+			? kOuterSide + kMogCardPad
+			: padding.left();
 		const auto availableWidth = width() - 2 * left;
 		_revoke->resizeToNaturalWidth(availableWidth);
 		_revoke->moveToLeft(left, top);
@@ -466,7 +477,8 @@ void DeleteMessagesBox::resizeEvent(QResizeEvent *e) {
 		}
 	}
 	if (_autoDeleteSettings) {
-		top += st::boxMediumSkip - st::boxLittleSkip + style::ConvertScale(kMogCardPad);
+		top += st::boxMediumSkip - st::boxLittleSkip
+			+ (Mogram::Appearance::UseMaterial3() ? kMogCardPad : 0);
 		_autoDeleteSettings->moveToLeft(padding.left(), top);
 	}
 }
@@ -474,7 +486,7 @@ void DeleteMessagesBox::resizeEvent(QResizeEvent *e) {
 void DeleteMessagesBox::paintEvent(QPaintEvent *e) {
 	BoxContent::paintEvent(e);
 
-	if (!_revoke) {
+	if (!_revoke || !Mogram::Appearance::UseMaterial3()) {
 		return;
 	}
 	using Mogram::BoxParts::kOuterSide;

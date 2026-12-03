@@ -9,9 +9,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mogram/lang/mogram_lang.h"
 
 #include "mogram/commands/mogram_commands.h"
+#include "mogram/streamer/mogram_streamer.h"
+#include "mogram/ui/mogram_box_parts.h"
 #include "mogram/ui/mogram_glass.h"
-
-#include "settings/settings_common_session.h"
 
 #include "api/api_cloud_password.h"
 #include "api/api_credits.h"
@@ -20,57 +20,60 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_premium.h"
 #include "api/api_sensitive_content.h"
 #include "apiwrap.h"
-#include "base/call_delayed.h"
 #include "base/platform/base_platform_info.h"
-#include "boxes/language_box.h"
+#include "base/call_delayed.h"
 #include "boxes/keys_legend.h"
+#include "boxes/language_box.h"
 #include "boxes/star_gift_box.h"
 #include "boxes/username_box.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
+#include "core/ui_integration.h"
 #include "data/components/credits.h"
 #include "data/components/promo_suggestions.h"
 #include "data/data_chat_filters.h"
 #include "data/data_cloud_themes.h"
+#include "data/data_peer_values.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
-#include "info/info_memento.h"
 #include "info/profile/info_profile_badge.h"
 #include "info/profile/info_profile_emoji_status_panel.h"
 #include "info/profile/info_profile_phone_menu.h"
 #include "info/profile/info_profile_values.h"
 #include "info/stories/info_stories_widget.h"
+#include "info/info_memento.h"
 #include "lang/lang_cloud_manager.h"
 #include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
-#include "menu/menu_checked_action.h"
 #include "main/main_account.h"
 #include "main/main_app_config.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
-#include "settings/settings_builder.h"
+#include "menu/menu_checked_action.h"
 #include "settings/cloud_password/settings_cloud_password_input.h"
 #include "settings/sections/settings_advanced.h"
 #include "settings/sections/settings_business.h"
 #include "settings/sections/settings_calls.h"
 #include "settings/sections/settings_chat.h"
-#include "settings/settings_codes.h"
-#include "settings/settings_faq_suggestions.h"
 #include "settings/sections/settings_credits.h"
 #include "settings/sections/settings_folders.h"
 #include "settings/sections/settings_information.h"
 #include "settings/sections/settings_notifications.h"
-#include "settings/settings_power_saving.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/sections/settings_privacy_security.h"
+#include "settings/settings_builder.h"
+#include "settings/settings_codes.h"
+#include "settings/settings_common_session.h"
+#include "settings/settings_faq_suggestions.h"
+#include "settings/settings_power_saving.h"
 #include "settings/settings_scale_preview.h"
 #include "storage/localstorage.h"
-#include "ui/basic_click_handlers.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/boxes/peer_qr_box.h"
 #include "ui/controls/userpic_button.h"
+#include "ui/effects/ripple_animation.h"
 #include "ui/layers/generic_box.h"
 #include "ui/painter.h"
 #include "ui/new_badges.h"
@@ -79,28 +82,33 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/text/format_values.h"
 #include "ui/text/text_utilities.h"
 #include "ui/toast/toast.h"
-#include "ui/vertical_list.h"
-#include "ui/widgets/buttons.h"
-#include "ui/effects/ripple_animation.h"
-#include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/menu/menu_item_base.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/wrap/slide_wrap.h"
+#include "ui/basic_click_handlers.h"
+#include "ui/new_badges.h"
+#include "ui/power_saving.h"
+#include "ui/rect.h"
+#include "ui/vertical_list.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+
+#include <QtGui/QClipboard>
+#include <QtGui/QGuiApplication>
+#include <QtGui/QWindow>
+
 #include "styles/style_chat_helpers.h"
 #include "styles/style_info.h"
 #include "styles/style_layers.h"
+#include "mogram/appearance/mogram_appearance.h"
 #include "mogram/plugins/mogram_plugin_install.h"
 #include "mogram/settings/mogram_settings_box.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
 #include "styles/style_window.h"
-
-#include <QtGui/QClipboard>
-#include <QtGui/QGuiApplication>
-#include <QtGui/QWindow>
 
 namespace Settings {
 namespace {
@@ -108,10 +116,6 @@ namespace {
 using namespace Builder;
 
 constexpr auto kSugValidatePhone = "VALIDATE_PHONE_NUMBER"_cs;
-
-// Mogram: шапка настроек по центру, место под ник и юз под аватаркой.
-constexpr auto kCoverExtra = 66;
-constexpr auto kCoverNameTop = 8 + 100 + 6;
 
 class Cover final : public Ui::FixedHeightWidget {
 public:
@@ -126,13 +130,9 @@ public:
 	}
 
 private:
-	void setupChildGeometry();
 	void initViewers();
 	void updatePhoneText();
-	void refreshNameGeometry(int newWidth);
-	void refreshPhoneGeometry(int newWidth);
-	void refreshUsernameGeometry(int newWidth);
-	void refreshQrButtonGeometry(int newWidth);
+	void refreshGeometry(int newWidth);
 
 	const not_null<Window::SessionController*> _controller;
 	const not_null<UserData*> _user;
@@ -142,9 +142,10 @@ private:
 	object_ptr<Ui::UserpicButton> _userpic;
 	object_ptr<Ui::FlatLabel> _name = { nullptr };
 	object_ptr<Ui::FlatLabel> _phone = { nullptr };
-	QString _phoneText;
+	TextWithEntities _phoneText;
 	object_ptr<Ui::FlatLabel> _username = { nullptr };
 	object_ptr<Ui::IconButton> _qrButton = { nullptr };
+	object_ptr<Ui::IconButton> _screenshotButton = { nullptr };
 
 };
 
@@ -154,17 +155,26 @@ Cover::Cover(
 	not_null<UserData*> user)
 : FixedHeightWidget(
 	parent,
-	st::settingsPhotoTop
-		+ st::infoProfileCover.photo.size.height()
-		+ st::settingsPhotoBottom
-		+ kCoverExtra)
+	Mogram::Appearance::UseMaterial3()
+		? (st::infoProfileCover.photo.size.height()
+			+ style::ConvertScale(32))
+		: st::infoProfileCover.height)
 , _controller(controller)
 , _user(user)
 , _badge(
 	this,
 	st::settingsCoverBadge,
 	&user->session(),
-	Info::Profile::BadgeContentForPeer(user),
+	rpl::combine(
+		Data::PeerPremiumValue(user),
+		Info::Profile::ShownEmojiStatusIdValue(user)
+	) | rpl::map([](bool premium, EmojiStatusId status) {
+		using Type = Info::Profile::BadgeType;
+		return Info::Profile::Badge::Content{
+			.badge = (premium || status) ? Type::Premium : Type::None,
+			.emojiStatusId = std::move(status),
+		};
+	}),
 	&_emojiStatusPanel,
 	[=] {
 		return controller->isGifPausedAtLeastFor(
@@ -184,18 +194,17 @@ Cover::Cover(
 , _username(this, st::infoProfileMegagroupCover.status) {
 	_user->updateFull();
 
-	// Mogram: шапка настроек обычной скруглённой карточкой.
-	paintRequest(
-	) | rpl::on_next([=] {
-		auto p = QPainter(this);
-		p.setRenderHint(QPainter::Antialiasing);
-		p.setPen(Qt::NoPen);
-		p.setBrush(st::windowBg);
-		p.drawRoundedRect(
-			QRectF(rect()).marginsRemoved(QMarginsF(10, 4, 10, 4)),
-			22.,
-			22.);
-	}, lifetime());
+	if (Mogram::Appearance::UseMaterial3()) {
+		// Mogram: keep account identity and sharing actions on one surface.
+		paintRequest(
+		) | rpl::on_next([=] {
+			auto p = QPainter(this);
+			const auto side = style::ConvertScale(10);
+			const auto vertical = style::ConvertScale(4);
+			Mogram::BoxParts::PaintCard(p,
+				rect().marginsRemoved(QMargins(side, vertical, side, vertical)));
+		}, lifetime());
+	}
 
 	_name->setSelectable(true);
 	_name->setContextCopyText(tr::lng_profile_copy_fullname(tr::now));
@@ -220,7 +229,6 @@ Cover::Cover(
 	_phone->setContextMenuHook(hook);
 
 	initViewers();
-	setupChildGeometry();
 
 	_userpic->setVideoAllowed(true);
 	_userpic->switchChangePhotoOverlay(_user->isSelf(), [=](
@@ -248,7 +256,7 @@ Cover::Cover(
 			_badge.sizeTag());
 	});
 	_badge.updated() | rpl::on_next([=] {
-		refreshNameGeometry(width());
+		refreshGeometry(width());
 	}, _name->lifetime());
 
 	_qrButton.create(this, st::infoProfileLabeledButtonQr);
@@ -257,39 +265,39 @@ Cover::Cover(
 		Ui::DefaultShowFillPeerQrBoxCallback(show, _user);
 	});
 	_qrButton->show();
-	refreshNameGeometry(width());
-	refreshQrButtonGeometry(width());
+	_screenshotButton.create(this, st::infoProfileLabeledButtonQr);
+	const auto camera = &st::menuIconPhotoSuggest;
+	_screenshotButton->setIconOverride(camera, camera);
+	const auto updateScreenshotColor = [=] {
+		_screenshotButton->setIconColorOverride(st::windowActiveTextFg->c);
+	};
+	updateScreenshotColor();
+	style::PaletteChanged() | rpl::on_next(updateScreenshotColor, lifetime());
+	_screenshotButton->setAccessibleName(
+		QString::fromUtf8(Mogram::Lang::Tr("Скриншот профиля")));
+	_screenshotButton->setClickedCallback([=, show = controller->uiShow()] {
+		Ui::ShowProfileShareBox(show, _user);
+	});
+	_screenshotButton->show();
+	widthValue() | rpl::on_next([=](int newWidth) {
+		refreshGeometry(newWidth);
+	}, lifetime());
 }
 
 Cover::~Cover() = default;
-
-void Cover::setupChildGeometry() {
-	using namespace rpl::mappers;
-	widthValue(
-	) | rpl::on_next([=](int newWidth) {
-		_userpic->moveToLeft(
-			(newWidth - _userpic->width()) / 2,
-			st::settingsPhotoTop + 4,
-			newWidth);
-		refreshNameGeometry(newWidth);
-		refreshPhoneGeometry(newWidth);
-		refreshUsernameGeometry(newWidth);
-		refreshQrButtonGeometry(newWidth);
-	}, lifetime());
-}
 
 void Cover::initViewers() {
 	Info::Profile::NameValue(
 		_user
 	) | rpl::on_next([=](const QString &name) {
 		_name->setText(name);
-		refreshNameGeometry(width());
+		refreshGeometry(width());
 	}, lifetime());
 
 	Info::Profile::PhoneValue(
 		_user
 	) | rpl::on_next([=](const TextWithEntities &value) {
-		_phoneText = value.text;
+		_phoneText = value;
 		updatePhoneText();
 	}, lifetime());
 
@@ -298,89 +306,84 @@ void Cover::initViewers() {
 		updatePhoneText();
 	}, lifetime());
 
-	Info::Profile::UsernameValue(
-		_user
-	) | rpl::on_next([=](const TextWithEntities &value) {
-		_username->setMarkedText(tr::link(value.text.isEmpty()
-			? tr::lng_settings_username_add(tr::now)
-			: value.text));
-		refreshUsernameGeometry(width());
-	}, lifetime());
-
-	_username->overrideLinkClickHandler([=] {
+	// Mogram: copy the displayed tag instead of a profile link.
+	const auto copyUsername = [=] {
 		if (_controller->showFrozenError()) {
 			return;
 		}
 		const auto username = _user->username();
 		if (username.isEmpty()) {
 			_controller->show(Box(UsernamesBox, _user));
-		} else {
-			QGuiApplication::clipboard()->setText(
-				_user->session().createInternalLinkFull(username));
-			_controller->showToast({
-				.text = { tr::lng_username_copied(tr::now) },
-				.iconLottie = u"toast/voip_invite"_q,
-				.iconLottieSize = st::toastLottieIconSize,
-			});
+			return;
 		}
-	});
-}
-
-void Cover::refreshNameGeometry(int newWidth) {
-	const auto nameTop = st::settingsPhotoTop + 4
-		+ _userpic->height() + 8;
-	const auto badgeWidth = _badge.widget() ? _badge.widget()->width() : 0;
-	const auto available = newWidth - 2 * st::infoProfileCover.rightSkip
-		- 2 * (badgeWidth ? (st::infoVerifiedCheckPosition.x() + badgeWidth) : 0);
-	_name->resizeToNaturalWidth(available);
-	_name->moveToLeft((newWidth - _name->width()) / 2, nameTop, newWidth);
-	_badge.move(
-		_name->x() + _name->width(),
-		nameTop,
-		nameTop + _name->height());
-	refreshPhoneGeometry(newWidth);
-	refreshUsernameGeometry(newWidth);
+		if (!Mogram::Streamer::SetClipboard(
+				Mogram::Streamer::Field::Username,
+				'@' + username)) {
+			return;
+		}
+		_controller->showToast({
+			.text = { QString::fromUtf8(Mogram::Lang::Tr(
+				"Имя пользователя скопировано в буфер обмена")) },
+			.iconLottie = u"toast/voip_invite"_q,
+			.iconLottieSize = st::toastLottieIconSize,
+		});
+	};
+	Info::Profile::UsernameValue(
+		_user
+	) | rpl::on_next([=](const TextWithEntities &value) {
+		_username->setMarkedText(Ui::Text::Link(value.text.isEmpty()
+			? tr::marked(tr::lng_settings_username_add(tr::now))
+			: value, 1), Core::TextContext({ .session = &_user->session() }));
+		_username->setLink(1, std::make_shared<LambdaClickHandler>(copyUsername));
+		refreshGeometry(width());
+	}, lifetime());
 }
 
 void Cover::updatePhoneText() {
-	if (_user->session().settings().phoneNumberHidden()) {
-		_phone->setMarkedText(
-			Ui::Text::Wrapped({ _phoneText }, EntityType::Spoiler));
-	} else {
-		_phone->setText(_phoneText);
-	}
-	refreshPhoneGeometry(width());
+	const auto spoiler = _user->session().settings().phoneNumberHidden()
+		&& !Mogram::Streamer::Active(Mogram::Streamer::Field::Phone);
+	_phone->setMarkedText(spoiler
+		? Ui::Text::Wrapped(_phoneText, EntityType::Spoiler)
+		: _phoneText, Core::TextContext({ .session = &_user->session() }));
+	_phone->setVisible(!_phoneText.text.isEmpty());
+	refreshGeometry(width());
 }
 
-void Cover::refreshPhoneGeometry(int newWidth) {
-	const auto top = _name->y() + _name->height() + 2;
-	_phone->resizeToNaturalWidth(newWidth - 2 * st::infoProfileCover.rightSkip);
-	_phone->moveToLeft((newWidth - _phone->width()) / 2, top, newWidth);
-}
-
-void Cover::refreshUsernameGeometry(int newWidth) {
-	const auto top = _phone->y() + _phone->height() + 2;
-	_username->resizeToNaturalWidth(
-		newWidth - 2 * st::infoProfileCover.rightSkip);
-	_username->moveToLeft((newWidth - _username->width()) / 2, top, newWidth);
-	// Mogram: высота шапки считается по реальному содержимому, поэтому ник
-	// не выходит за карточку при любом масштабе интерфейса и размере шрифта.
-	const auto wanted = _username->y()
-		+ _username->height()
-		+ style::ConvertScale(18);
-	if (height() != wanted) {
-		resize(newWidth, wanted);
+void Cover::refreshGeometry(int newWidth) {
+	const auto side = style::ConvertScale(22);
+	const auto gap = style::ConvertScale(12);
+	const auto labelGap = style::ConvertScale(4);
+	const auto buttonTop = style::ConvertScale(12);
+	const auto buttonRight = style::ConvertScale(16);
+	_userpic->moveToLeft(side, (height() - _userpic->height()) / 2, newWidth);
+	const auto left = side + _userpic->width() + gap;
+	auto end = newWidth - buttonRight;
+	if (_qrButton && _screenshotButton) {
+		_qrButton->moveToRight(buttonRight, buttonTop, newWidth);
+		const auto screenshotRight = buttonRight + _qrButton->width() + labelGap;
+		_screenshotButton->moveToRight(screenshotRight, buttonTop, newWidth);
+		end = newWidth - screenshotRight - _screenshotButton->width() - labelGap;
 	}
-}
-
-void Cover::refreshQrButtonGeometry(int newWidth) {
-	if (!_qrButton) {
-		return;
+	const auto badgeWidth = _badge.widget()
+		? _badge.widget()->width() + st::settingsCoverBadge.position.x()
+		: 0;
+	const auto textWidth = std::max(1, end - left);
+	_name->resizeToNaturalWidth(std::max(1, textWidth - badgeWidth));
+	_username->resizeToNaturalWidth(textWidth);
+	_phone->resizeToNaturalWidth(textWidth);
+	const auto showPhone = !_phone->isHidden();
+	const auto usernameOffset = _name->height() - style::ConvertScale(2);
+	const auto total = usernameOffset + _username->height()
+		+ (showPhone ? labelGap + _phone->height() : 0);
+	const auto y = (height() - total) / 2;
+	_name->moveToLeft(left, y, newWidth);
+	_badge.move(left + _name->width(), y, y + _name->height());
+	const auto usernameY = y + usernameOffset;
+	_username->moveToLeft(left, usernameY, newWidth);
+	if (showPhone) {
+		_phone->moveToLeft(
+			left, usernameY + _username->height() + labelGap, newWidth);
 	}
-	const auto buttonTop = st::settingsPhotoTop + 4;
-	const auto buttonRight = st::infoProfileCover.rightSkip;
-	const auto inset = st::infoProfileLabeledButtonQrInset;
-	_qrButton->moveToRight(buttonRight - inset, buttonTop, newWidth);
 }
 
 // Mogram: вкладка «Важное» со способами поддержать разработку.
@@ -443,8 +446,14 @@ void MogramImportant::setupContent() {
 				.title = rpl::single(QString::fromUtf8(way.title)),
 				.onClick = [id = QString::fromLatin1(way.id)] {
 					// Бот предложит уровень поддержки и выставит счёт в этом сервисе.
+					const auto language = ::Lang::Id();
+					const auto russian = language.startsWith(u"ru")
+						|| language.startsWith(u"uk")
+						|| language.startsWith(u"be");
 					UrlClickHandler::Open(
-						u"https://t.me/moggent?start=pay_%1"_q.arg(id));
+						u"https://t.me/mokagent?start=pay_%1_%2"_q.arg(
+							id,
+							russian ? u"ru"_q : u"en"_q));
 				},
 				.keywords = { QString::fromUtf8(way.title).toLower() },
 			});
@@ -544,7 +553,12 @@ void MogramSettings::setupContent() {
 		});
 		builder.addDivider();
 		builder.addSkip();
-		// Mogram: раздел «Важное» вёл на сбор средств оригинального автора, убран.
+		builder.addSectionButton({
+			.title = rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Важное"))),
+			.targetSection = MogramImportant::Id(),
+			.icon = { &st::menuIconReport },
+			.keywords = { u"important"_q, u"support"_q, u"donate"_q, u"ozon"_q, u"cryptobot"_q, u"xrocket"_q },
+		});
 		builder.addButton({
 			.id = u"main/plugins"_q,
 			.title = rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Плагины"))),
@@ -554,15 +568,6 @@ void MogramSettings::setupContent() {
 					Box(Mogram::Plugins::PluginsBox, controller));
 			},
 			.keywords = { u"plugins"_q, u"python"_q },
-		});
-		builder.addButton({
-			.id = u"main/gradient"_q,
-			.title = rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Градиент фона"))),
-			.icon = { &st::menuIconChangeColors },
-			.onClick = [=] {
-				Mogram::Settings::ShowSettingsPage(controller, u"gradient"_q);
-			},
-			.keywords = { u"gradient"_q, u"background"_q, u"wallpaper"_q, u"градиент"_q, u"фон"_q },
 		});
 		builder.addButton({
 			.id = u"main/customize"_q,
@@ -576,7 +581,7 @@ void MogramSettings::setupContent() {
 		builder.addButton({
 			.id = u"main/privacy"_q,
 			.title = rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Приватность"))),
-			.icon = { &st::menuIconStealth },
+			.icon = { &st::menuIconLock },
 			.onClick = [=] {
 				Mogram::Settings::ShowSettingsPage(controller, u"privacy"_q);
 			},
@@ -585,7 +590,7 @@ void MogramSettings::setupContent() {
 		builder.addButton({
 			.id = u"main/security"_q,
 			.title = rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Безопасность"))),
-			.icon = { &st::menuIconLock },
+			.icon = { &st::menuIconPermissions },
 			.onClick = [=] {
 				Mogram::Settings::ShowSettingsPage(controller, u"security"_q);
 			},
@@ -603,7 +608,7 @@ void MogramSettings::setupContent() {
 		builder.addButton({
 			.id = u"main/chats"_q,
 			.title = rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Чаты"))),
-			.icon = { &st::menuIconChats },
+			.icon = { &st::menuIconChatBubble },
 			.onClick = [=] {
 				Mogram::Settings::ShowSettingsPage(controller, u"chats"_q);
 			},
@@ -612,7 +617,7 @@ void MogramSettings::setupContent() {
 		builder.addButton({
 			.id = u"main/music"_q,
 			.title = rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Музыка"))),
-			.icon = { &st::menuIconLike },
+			.icon = { &st::menuIconUnmute },
 			.onClick = [=] {
 				Mogram::Settings::ShowSettingsPage(controller, u"music"_q);
 			},
@@ -622,7 +627,7 @@ void MogramSettings::setupContent() {
 		builder.addButton({
 			.id = u"main/performance"_q,
 			.title = rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Производительность"))),
-			.icon = { &st::menuIconExperimental },
+			.icon = { &st::menuIconPowerUsage },
 			.onClick = [=] {
 				Mogram::Settings::ShowSettingsPage(controller, u"performance"_q);
 			},
@@ -631,7 +636,7 @@ void MogramSettings::setupContent() {
 		builder.addButton({
 			.id = u"main/system"_q,
 			.title = rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Система"))),
-			.icon = { &st::menuIconDevices },
+			.icon = { &st::menuIconPowerUsage },
 			.onClick = [=] {
 				Mogram::Settings::ShowSettingsPage(controller, u"system"_q);
 			},
@@ -640,7 +645,7 @@ void MogramSettings::setupContent() {
 		builder.addButton({
 			.id = u"main/tools"_q,
 			.title = rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Инструменты"))),
-			.icon = { &st::menuIconCustomize },
+			.icon = { &st::menuIconManage },
 			.onClick = [=] {
 				Mogram::Settings::ShowSettingsPage(controller, u"tools"_q);
 			},
@@ -649,7 +654,7 @@ void MogramSettings::setupContent() {
 		builder.addButton({
 			.id = u"main/commands"_q,
 			.title = rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Быстрые команды"))),
-			.icon = { &st::menuIconEdit },
+			.icon = { &st::menuIconChats },
 			.onClick = [=] {
 				Mogram::Settings::ShowCommandsPage(controller);
 			},
@@ -658,6 +663,24 @@ void MogramSettings::setupContent() {
 		builder.addSkip();
 		builder.addDivider();
 		builder.addSkip();
+		builder.addButton({
+			.id = u"main/channel"_q,
+			.title = rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Канал Mogram"))),
+			.icon = { &st::menuIconChannel },
+			.onClick = [=] {
+				UrlClickHandler::Open(u"https://t.me/mogram"_q);
+			},
+			.keywords = { u"channel"_q, u"news"_q },
+		});
+		builder.addButton({
+			.id = u"main/forum"_q,
+			.title = rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Форум Mogram"))),
+			.icon = { &st::menuIconDiscussion },
+			.onClick = [=] {
+				UrlClickHandler::Open(u"https://t.me/mogforum"_q);
+			},
+			.keywords = { u"forum"_q, u"chat"_q },
+		});
 		builder.addSkip();
 	};
 	build(content, buildMethod);
@@ -943,9 +966,7 @@ void BuildHelpSection(SectionBuilder &builder) {
 		.id = u"main/features"_q,
 		.title = tr::lng_settings_features(),
 		.icon = { &st::menuIconEmojiObjects },
-		.onClick = [] {
-			UrlClickHandler::Open(tr::lng_telegram_features_url(tr::now));
-		},
+		.onClick = [=] { OpenFeatures(controller); },
 		.keywords = { u"tips"_q, u"tutorial"_q },
 	});
 
@@ -1025,7 +1046,7 @@ void Main::fillTopBarMenu(const Ui::Menu::MenuCallback &addAction) {
 	const auto window = &controller()->window();
 	const auto logout = addAction({
 		.text = tr::lng_settings_logout(tr::now),
-		.handler = [=] { window->showLogoutConfirmation(); },
+		.handler = [=] { window->showLogoutOptions(); },
 		.icon = &st::menuIconLeaveAttention,
 		.isAttention = true,
 	});
@@ -1216,8 +1237,8 @@ void SetupValidatePhoneNumberSuggestion(
 		st::boxRowPadding);
 	label->setClickHandlerFilter([=, weak = base::make_weak(controller)](
 			const auto &...) {
-		UrlClickHandler::Open(
-			tr::lng_settings_suggestion_phone_number_about_link(tr::now),
+		HiddenUrlClickHandler::OpenTranslated(
+			tr::lng_settings_suggestion_phone_number_about_link,
 			QVariant::fromValue(ClickHandlerContext{
 				.sessionWindow = weak,
 			}));
@@ -1527,14 +1548,26 @@ Type MainId() {
 	return Main::Id();
 }
 
+Type MogramImportantId() {
+	return MogramImportant::Id();
+}
+
 // Mogram: страница «Настройки Mogram» для кнопки поиска в шапке.
 Type MogramSettingsId() {
 	return MogramSettings::Id();
 }
 
 void OpenFaq(base::weak_ptr<Window::SessionController> weak) {
-	UrlClickHandler::Open(
-		tr::lng_settings_faq_link(tr::now),
+	HiddenUrlClickHandler::OpenTranslated(
+		tr::lng_settings_faq_link,
+		QVariant::fromValue(ClickHandlerContext{
+			.sessionWindow = weak,
+		}));
+}
+
+void OpenFeatures(base::weak_ptr<Window::SessionController> weak) {
+	HiddenUrlClickHandler::OpenTranslated(
+		tr::lng_telegram_features_url,
 		QVariant::fromValue(ClickHandlerContext{
 			.sessionWindow = weak,
 		}));

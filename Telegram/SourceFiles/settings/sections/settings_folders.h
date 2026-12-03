@@ -16,5 +16,6 @@ class SessionController;
 namespace Settings {
 
 [[nodiscard]] Type FoldersId();
+void ShowFolderHighlightBox(not_null<Window::SessionController*> controller);
 
 } // namespace Settings

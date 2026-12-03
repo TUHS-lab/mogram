@@ -7,9 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "info/statistics/info_statistics_tag.h"
 #include "info/info_flexible_scroll.h"
 #include "info/info_wrap_widget.h"
-#include "info/statistics/info_statistics_tag.h"
 #include "ui/controls/swipe_handler.h"
 #include "ui/controls/swipe_handler_data.h"
 
@@ -212,8 +212,6 @@ protected:
 
 	void setScrollTopSkip(int scrollTopSkip);
 	void setScrollBottomSkip(int scrollBottomSkip);
-	// Mogram: верхний мягкий переход лежит под этим виджетом (шапкой).
-	void setFadeUnder(QWidget *widget);
 	void setInnerTopReserve(int reserve);
 	void setupFlexibleRegularScroll(
 		not_null<Ui::RpWidget*> inner,
@@ -224,12 +222,7 @@ protected:
 	void scrollTo(const Ui::ScrollToRequest &request);
 	[[nodiscard]] rpl::producer<int> scrollTopValue() const;
 	[[nodiscard]] int innerTopReserve() const {
-		return _innerTopReserve;
-	}
-	[[nodiscard]] int topOverlap() const {
-		return _overlapTopSkip
-			? std::max(_scrollTopSkip.current(), 0)
-			: 0;
+		return _innerTopReserve.current();
 	}
 
 	void setPaintPadding(const style::margins &padding);
@@ -256,18 +249,13 @@ private:
 	style::color _bg;
 	rpl::variable<int> _scrollTopSkip = -1;
 	rpl::variable<int> _scrollBottomSkip = 0;
-	Fn<void()> _placeFades;
-	QPointer<QWidget> _fadeUnder;
 	rpl::event_stream<int> _scrollTillBottomChanges;
 	object_ptr<Ui::ScrollArea> _scroll;
 	Ui::PaddingWrap<Ui::RpWidget> *_innerWrap = nullptr;
 	base::unique_qptr<Ui::RpWidget> _searchWrap = nullptr;
 	QPointer<Ui::InputField> _searchField;
 	int _innerDesiredHeight = 0;
-	int _innerTopReserve = 0;
-	// Mogram: прокрутка идёт на всю высоту под шапкой профиля: содержимое
-	// заезжает под скруглённые края шапки, а не обрезается по её низу.
-	bool _overlapTopSkip = false;
+	rpl::variable<int> _innerTopReserve = 0;
 	int _additionalScroll = 0;
 	int _addedHeight = 0;
 	int _maxVisibleHeight = 0;

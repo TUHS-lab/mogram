@@ -4,7 +4,8 @@
 // mogram-id: 277d403b
 // Mogram: окно «Кастомизация», строится из реестра настроек.
 // Вид как у настроек iOS: разделы всегда раскрыты, над группой строк серая
-// заглавная надпись, под группой сноска. Сверху чипы быстрого перехода.
+// заглавная надпись. Чипы в шапке фильтруют группы по категории.
+#include "mogram/appearance/mogram_appearance.h"
 #include "mogram/pet/mogram_pet.h"
 #include "mogram/plugins/mogram_plugin_store.h"
 #include "mogram/plugins/mogram_plugin_install.h"
@@ -13,6 +14,7 @@
 #include "ui/widgets/scroll_area.h"
 #include "ui/widgets/color_editor.h"
 #include "mogram/ui/mogram_box_parts.h"
+#include "mogram/ui/mogram_icon_theme.h"
 #include "mogram/misc/mogram_misc.h"
 #include "ui/widgets/menu/menu_action.h"
 #include "ui/widgets/menu/menu_common.h"
@@ -25,6 +27,7 @@
 #include "history/history_inner_widget.h"
 #include "history/history_widget.h"
 
+#include <QtWidgets/QGraphicsOpacityEffect>
 #include <QtWidgets/QApplication>
 
 #include "mogram/settings/mogram_settings.h"
@@ -138,15 +141,17 @@ namespace {
 }
 
 // Строка выбора иконки приложения: слева круглая миниатюра варианта.
-class AppIconMenuItem final : public Ui::Menu::Action {
+class ChoicePreviewMenuItem final : public Ui::Menu::Action {
 public:
-	AppIconMenuItem(
+	ChoicePreviewMenuItem(
 		not_null<Ui::Menu::Menu*> menu,
 		const style::Menu &st,
 		not_null<QAction*> action,
-		QImage image)
+		QImage image,
+		bool round = true)
 	: Action(menu, st, action, nullptr, nullptr)
-	, _image(std::move(image)) {
+	, _image(std::move(image))
+	, _round(round) {
 	}
 
 private:
@@ -163,10 +168,12 @@ private:
 			(height() - size) / 2,
 			size,
 			size);
-		auto path = QPainterPath();
-		path.addEllipse(thumb);
 		p.save();
-		p.setClipPath(path);
+		if (_round) {
+			auto path = QPainterPath();
+			path.addEllipse(thumb);
+			p.setClipPath(path);
+		}
 		p.drawImage(thumb, _image);
 		p.restore();
 		p.setFont(menu.itemStyle.font);
@@ -179,10 +186,30 @@ private:
 	}
 
 	QImage _image;
+	bool _round = true;
 
 };
 
-
+[[nodiscard]] QImage IconPackPreview(int index) {
+	if (index == IconTheme::IosTelegram) {
+		return QImage(u":/gui/art/logo_telegram_userpic.png"_q);
+	}
+	const auto ratio = style::DevicePixelRatio();
+	const auto side = style::ConvertScale(26) * ratio;
+	const auto mask = IconTheme::Render(
+		(index == IconTheme::Sharp)
+			? u":/mog-icons/sharp/settings.svg"_q
+			: u":/mog-icons/rounded/settings.svg"_q,
+		QSize(side, side),
+		ratio,
+		style::ConvertScale(18) * ratio);
+	if (mask.isNull()) {
+		return {};
+	}
+	auto result = QImage(mask.size(), QImage::Format_ARGB32_Premultiplied);
+	style::colorizeImage(mask, st::windowFg->c, &result);
+	return result;
+}
 
 QString PendingQuery;
 
@@ -234,7 +261,7 @@ struct Category {
 
 [[nodiscard]] QString CategoryOf(const Entry &entry) {
 	if (!entry.category.isEmpty()) {
-		return entry.category;
+		return QLatin1String(Categories()[CategoryIndex(entry.category)].id);
 	}
 	return entry.key.startsWith(u"plugin."_q)
 		? u"plugins"_q
@@ -471,30 +498,8 @@ struct Category {
 
 // Прозрачный фон окна и скруглённая подложка, как в окне «Плагины».
 void RoundedNoButtons(not_null<Ui::GenericBox*> box) {
-	static const auto clear = style::owned_color(QColor(0, 0, 0, 0));
-	static const auto noButtons = [] {
-		auto result = st::defaultBox;
-		result.buttonPadding = style::margins();
-		result.buttonHeight = 0;
-		// Поля сверху и снизу, чтобы окно не упиралось в край экрана.
-		result.margin = style::margins(0, style::ConvertScale(24), 0, style::ConvertScale(24));
-		result.bg = clear.color();
-		return result;
-	}();
-	box->setStyle(noButtons);
-	box->paintOn([=](QPainter &p) {
-		auto hq = PainterHighQualityEnabler(p);
-		p.setPen(Qt::NoPen);
-		p.setBrush(st::boxBg);
-		p.drawRoundedRect(box->rect(), style::ConvertScale(28), style::ConvertScale(28));
-	});
-	box->setWidth(kBoxWidth());
-	box->setNoContentMargin(true);
-	// Mogram: внизу окна пустая полоса внутри подложки, содержимое не
-	// доходит до скруглённых углов и плавно гаснет над ней.
-	box->setPinnedToBottomContent(object_ptr<Ui::FixedHeightWidget>(
-		box,
-		style::ConvertScale(28)));
+	BoxParts::StyleCustomBox(box);
+	box->setWidth(kBoxWidth);
 }
 
 // Стили подписей без минимальной ширины: иначе текст обрезается.
@@ -531,32 +536,10 @@ void RoundedNoButtons(not_null<Ui::GenericBox*> box) {
 		not_null<QWidget*> parent,
 		bool back,
 		Fn<void()> callback) {
-	const auto button = Ui::CreateChild<Ui::AbstractButton>(parent.get());
-	button->resize(36, 36);
-	button->setPointerCursor(true);
-	button->paintRequest(
-	) | rpl::on_next([=] {
-		auto p = QPainter(button);
-		auto hq = PainterHighQualityEnabler(p);
-		p.setPen(Qt::NoPen);
-		p.setBrush(st::windowBg);
-		p.drawEllipse(button->rect());
-		p.scale(0.75, 0.75);
-		auto pen = QPen(st::windowFg->c, 2.2);
-		pen.setCapStyle(Qt::RoundCap);
-		pen.setJoinStyle(Qt::RoundJoin);
-		p.setPen(pen);
-		p.setBrush(Qt::NoBrush);
-		if (back) {
-			p.drawLine(QPointF(17, 17), QPointF(31, 31));
-			p.drawLine(QPointF(31, 17), QPointF(17, 31));
-		} else {
-			p.drawEllipse(QPointF(22.5, 22.5), 7.5, 7.5);
-			p.drawLine(QPointF(28, 28), QPointF(34, 34));
-		}
-	}, button->lifetime());
-	button->setClickedCallback(std::move(callback));
-	return button;
+	return BoxParts::MakeRoundButton(
+		parent,
+		back ? BoxParts::RoundIcon::Close : BoxParts::RoundIcon::Search,
+		std::move(callback));
 }
 
 // Кнопка сброса с плавным появлением: значок или текстовая ссылка.
@@ -714,6 +697,70 @@ void MakeTransparent(not_null<Ui::RpWidget*> widget) {
 }
 
 // Значки из набора эмодзи iOSTelegram: ищем документ по обычному эмодзи.
+constexpr auto kSettingsIconTag = Data::CustomEmojiSizeTag::SettingsIcon;
+
+[[nodiscard]] int PackFrameSize() {
+	return Data::FrameSizeFromTag(kSettingsIconTag) / style::DevicePixelRatio();
+}
+
+class PackIconEmoji final : public Ui::Text::CustomEmoji {
+public:
+	PackIconEmoji(std::unique_ptr<CustomEmoji> emoji, int size)
+	: _emoji(std::move(emoji))
+	, _size(size) {
+	}
+
+	int width() override {
+		return _size;
+	}
+
+	QString entityData() override {
+		return _emoji->entityData();
+	}
+
+	void paint(QPainter &p, const Context &context) override {
+		const auto native = PackFrameSize();
+		const auto scale = _size / float64(native);
+		auto translated = context;
+		translated.position = QPoint();
+		translated.size = QSize(native, native);
+		p.save();
+		p.translate(context.position);
+		p.scale(scale, scale);
+		p.setRenderHint(QPainter::SmoothPixmapTransform);
+		_emoji->paint(p, translated);
+		p.restore();
+	}
+
+	void unload() override {
+		_emoji->unload();
+	}
+
+	bool ready() override {
+		return _emoji->ready();
+	}
+
+	bool readyInDefaultState() override {
+		return _emoji->readyInDefaultState();
+	}
+
+private:
+	const std::unique_ptr<CustomEmoji> _emoji;
+	const int _size;
+};
+
+[[nodiscard]] std::unique_ptr<Ui::Text::CustomEmoji> MakePackIconEmoji(
+		not_null<DocumentData*> document,
+		Fn<void()> repaint,
+		int size) {
+	return std::make_unique<PackIconEmoji>(
+		document->owner().customEmojiManager().create(
+			document,
+			std::move(repaint),
+			kSettingsIconTag),
+		size);
+}
+
 class PackIcons final {
 public:
 	static PackIcons &Instance() {
@@ -747,6 +794,9 @@ public:
 		}).fail([=] {
 			_ownRequestId = 0;
 		}).send();
+		if (IconTheme::Active() != IconTheme::IosTelegram) {
+			return;
+		}
 		_requestId = session->api().request(MTPmessages_GetStickerSet(
 			MTP_inputStickerSetShortName(MTP_string(u"iOSTelegram"_q)),
 			MTP_int(0)
@@ -783,14 +833,10 @@ public:
 	[[nodiscard]] std::unique_ptr<Ui::Text::CustomEmoji> makeOwn(
 			Fn<void()> repaint,
 			int size) {
-		if (!_session || !_own) {
+		if (IconTheme::Active() != IconTheme::IosTelegram || !_session || !_own) {
 			return nullptr;
 		}
-		return _session->data().customEmojiManager().create(
-			_own,
-			std::move(repaint),
-			Data::CustomEmojiSizeTag::Normal,
-			size);
+		return MakePackIconEmoji(_own, std::move(repaint), size);
 	}
 	[[nodiscard]] std::unique_ptr<Ui::Text::CustomEmoji> makeOwnHeart(
 			Fn<void()> repaint,
@@ -809,15 +855,10 @@ public:
 			Fn<void()> repaint,
 			int size) {
 		const auto i = _docs.find(Normalize(alt));
-		if (!_session || i == _docs.end()) {
+		if (IconTheme::Active() != IconTheme::IosTelegram || !_session || i == _docs.end()) {
 			return nullptr;
 		}
-		return _session->data().customEmojiManager().create(
-			i->second,
-			std::move(repaint),
-			// Isolated грузит кадры крупнее: значок остаётся чётким после обрезки.
-			Data::CustomEmojiSizeTag::Isolated,
-			size);
+		return MakePackIconEmoji(i->second, std::move(repaint), size);
 	}
 
 private:
@@ -869,13 +910,9 @@ private:
 
 };
 
-// Значок строки: эмодзи из набора, пока не загрузился, обычная плашка.
 struct PackIcon {
 	std::unique_ptr<Ui::Text::CustomEmoji> emoji;
-	// Готовая картинка: у эмодзи из пака разные поля вокруг фигуры, поэтому
-	// их обрезаем по видимой части и растягиваем до одного размера.
-	QImage normalized;
-	bool tried = false;
+	QImage cropped;
 };
 
 constexpr auto kPackEmojiSize = 28;
@@ -889,32 +926,34 @@ void PaintPlate(
 		const QString &alt,
 		PackIcon &pack,
 		not_null<Ui::RpWidget*> widget,
-		bool plate = true,
-		int tile = -1) {
-	// Mogram: набор эмодзи оригинала не используется, рисуются контурные иконки.
-	static_cast<void>(alt);
-	static_cast<void>(name);
-	static_cast<void>(widget);
-	pack.tried = true;
+		bool plate = true) {
+	if (IconTheme::Active() != IconTheme::IosTelegram) {
+		if (plate) {
+			icon.paintInCenter(p, rect, st::windowFg->c);
+		}
+		return;
+	}
+	const auto frameSize = PackFrameSize();
+	if (!pack.emoji) {
+		const auto repaint = [=] { widget->update(); };
+		pack.emoji = !alt.isEmpty()
+			? PackIcons::Instance().makeAlt(alt, repaint, frameSize)
+			: PackIcons::Instance().make(name, repaint, frameSize);
+	}
 	auto hq = PainterHighQualityEnabler(p);
-	if (pack.emoji && pack.normalized.isNull() && pack.emoji->ready()) {
+	if (pack.emoji && pack.cropped.isNull() && pack.emoji->ready()) {
+		// Crop the native frame and resample just once, when drawing to the screen.
 		const auto ratio = style::DevicePixelRatio();
-		// Холст с запасом: у некоторых эмодзи фигура выходит за свою клетку.
-		constexpr auto kMargin = 8;
-		const auto canvas = kPackEmojiSize + 2 * kMargin;
-		// Рисуем вдвое плотнее экрана, чтобы обрезка и сжатие не мылили картинку.
-		const auto scale = ratio * 2;
 		auto image = QImage(
-			QSize(canvas, canvas) * scale,
+			QSize(frameSize, frameSize) * ratio,
 			QImage::Format_ARGB32_Premultiplied);
-		image.setDevicePixelRatio(scale);
+		image.setDevicePixelRatio(ratio);
 		image.fill(Qt::transparent);
 		{
-			auto q = QPainter(&image);
-			pack.emoji->paint(q, {
+			auto framePainter = QPainter(&image);
+			pack.emoji->paint(framePainter, {
 				.textColor = QColor(Qt::white),
 				.now = crl::now(),
-				.position = QPoint(kMargin, kMargin),
 			});
 		}
 		auto bounds = QRect();
@@ -926,63 +965,18 @@ void PaintPlate(
 				}
 			}
 		}
-		if (qEnvironmentVariableIsSet("MOGRAM_DEBUG_CMD")) {
-			if (const auto path = Mogram::Misc::DebugFilePath(
-					u"mog_icon_%1.png"_q.arg(
-						QString::fromLatin1(alt.toUtf8().toHex())));
-				!path.isEmpty()) {
-				image.save(path);
-			}
-		}
-		if (bounds.width() > 4 && bounds.height() > 4) {
-			// Плашки квадратные: если видимая часть заметно не квадрат, кадр
-			// неполный или эмодзи шире клетки, берём всю клетку 28x28.
-			const auto skewed = std::max(bounds.width(), bounds.height())
-				> std::min(bounds.width(), bounds.height()) * 1.12;
-			if (skewed) {
-				bounds = QRect(
-					kMargin * scale,
-					kMargin * scale,
-					kPackEmojiSize * scale,
-					kPackEmojiSize * scale);
-			}
-			const auto side = std::max(bounds.width(), bounds.height());
-			const auto square = QRect(
-				bounds.center().x() - side / 2,
-				bounds.center().y() - side / 2,
-				side,
-				side);
-			auto fitted = QImage(
-				QSize(kPackEmojiSize, kPackEmojiSize) * ratio,
-				image.format());
-			fitted.setDevicePixelRatio(ratio);
-			fitted.fill(Qt::transparent);
-			auto q = QPainter(&fitted);
-			q.setRenderHint(QPainter::SmoothPixmapTransform);
-			q.drawImage(
-				QRect(1, 1, kPackEmojiSize - 2, kPackEmojiSize - 2),
-				image,
-				square);
-			q.end();
-			pack.normalized = std::move(fitted);
+		if (!bounds.isEmpty()) {
+			const auto edges = QMargins(ratio, ratio, ratio, ratio);
+			pack.cropped = image.copy(bounds.marginsAdded(edges).intersected(image.rect()));
 		}
 	}
-	if (!pack.normalized.isNull()) {
-		p.drawImage(
-			QPoint(
-				rect.x() + (rect.width() - kPackEmojiSize) / 2,
-				rect.y() + (rect.height() - kPackEmojiSize) / 2),
-			pack.normalized);
-		return;
-	}
-	if (pack.emoji) {
-		pack.emoji->paint(p, {
-			.textColor = QColor(Qt::white),
-			.now = crl::now(),
-			.position = QPoint(
-				rect.x() + (rect.width() - kPackEmojiSize) / 2,
-				rect.y() + (rect.height() - kPackEmojiSize) / 2),
-		});
+	if (!pack.cropped.isNull()) {
+		const auto desired = style::ConvertScale(kPackEmojiSize);
+		const auto target = pack.cropped.size().scaled(
+			QSize(std::min(desired, rect.width()), std::min(desired, rect.height())),
+			Qt::KeepAspectRatio);
+		p.setRenderHint(QPainter::SmoothPixmapTransform);
+		p.drawImage(style::centerrect(rect, QRect(QPoint(), target)), pack.cropped);
 		return;
 	}
 	if (!plate) {
@@ -1085,9 +1079,12 @@ struct Group {
 			continue;
 		}
 		const auto name = SectionOf(entry);
-		auto i = ranges::find(result, name, &Group::name);
+		const auto category = CategoryOf(entry);
+		auto i = ranges::find_if(result, [&](const Group &group) {
+			return group.name == name && group.category == category;
+		});
 		if (i == result.end()) {
-			result.push_back({ .name = name, .category = CategoryOf(entry) });
+			result.push_back({ .name = name, .category = category });
 			i = result.end() - 1;
 		}
 		if (i->note.isEmpty()) {
@@ -1216,6 +1213,7 @@ void ShowColorBox(const QString &title, const QString &key) {
 		: MakeExample(row, entry.example).get();
 	const auto reset = MakeResetButton(row, QString(), [=] {
 		Reset(key);
+		afterChange();
 	});
 
 	Ui::AbstractButton *toggle = nullptr;
@@ -1248,24 +1246,29 @@ void ShowColorBox(const QString &title, const QString &key) {
 		const auto menu = row->lifetime().make_state<
 			base::unique_qptr<Ui::PopupMenu>>();
 		row->setClickedCallback([=] {
-			// Без значков слева нет пустого места под них: обычный стиль меню.
+			const auto appIcons = (key == u"look.app_icon"_q);
+			const auto iconPacks = (key == u"look.icon_theme"_q);
 			*menu = base::make_unique_q<Ui::PopupMenu>(
 				row,
-				(key == u"look.app_icon"_q)
+				(appIcons || iconPacks)
 					? st::popupMenuWithIcons
 					: CompactChoiceMenuStyle());
 			for (auto i = 0; i != int(entry.choices.size()); ++i) {
 				const auto choose = [=] {
+					if (Int(key) == i) {
+						return;
+					}
 					SetInt(key, i);
 					afterChange();
 				};
-				if (key == u"look.app_icon"_q) {
+				if (appIcons || iconPacks) {
 					const auto raw = (*menu)->menu();
-					(*menu)->addAction(base::make_unique_q<AppIconMenuItem>(
+					(*menu)->addAction(base::make_unique_q<ChoicePreviewMenuItem>(
 						raw,
 						raw->st(),
 						Ui::Menu::CreateAction(raw, entry.choices[i], Fn<void()>(choose)),
-						Mogram::Misc::AppIconImage(i)));
+						appIcons ? Mogram::Misc::AppIconImage(i) : IconPackPreview(i),
+						appIcons));
 					continue;
 				}
 				(*menu)->addAction(entry.choices[i], choose);
@@ -1489,10 +1492,11 @@ void ShowColorBox(const QString &title, const QString &key) {
 			// Волна не выходит за скруглённые углы группы.
 			const auto origin = row->mapTo(card, QPoint());
 			auto path = QPainterPath();
+			const auto radius = BoxParts::SurfaceRadius(kGroupRadius);
 			path.addRoundedRect(
 				QRectF(-origin.x(), -origin.y(), card->width(), card->height()),
-				kGroupRadius(),
-				kGroupRadius());
+				radius,
+				radius);
 			p.save();
 			p.setClipPath(path);
 			row->paintRipple(p, 0, 0);
@@ -1600,10 +1604,11 @@ void AddActionRow(
 		auto p = QPainter(row);
 		const auto origin = row->mapTo(card, QPoint());
 		auto path = QPainterPath();
+		const auto radius = BoxParts::SurfaceRadius(kGroupRadius);
 		path.addRoundedRect(
 			QRectF(-origin.x(), -origin.y(), card->width(), card->height()),
-			kGroupRadius(),
-			kGroupRadius());
+			radius,
+			radius);
 		p.save();
 		p.setClipPath(path);
 		row->paintRipple(p, 0, 0);
@@ -1635,7 +1640,8 @@ void PaintGroupBg(not_null<Ui::RpWidget*> card) {
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
 		p.setBrush(st::windowBg);
-		p.drawRoundedRect(card->rect(), kGroupRadius(), kGroupRadius());
+		const auto radius = BoxParts::SurfaceRadius(kGroupRadius);
+		p.drawRoundedRect(card->rect(), radius, radius);
 	});
 }
 
@@ -1708,7 +1714,7 @@ void AskForRestart() {
 		return u"look"_q;
 	} else if (starts({ "chats.", "fx.", "inline.", "translation.", "documents.", "time.", "bots.", "adblock." })) {
 		return u"chats"_q;
-	} else if (starts({ "misc.stars", "quote." })) {
+	} else if (starts({ "misc.stars", "quote.", "developer." })) {
 		return u"tools"_q;
 	}
 	return u"look"_q;
@@ -1743,16 +1749,9 @@ void CustomizeBox(
 		}
 	};
 
-	// Аккаунт SoundCloud живёт на странице «Музыка»: строка-кнопка входа и
-	// отключение. Статус строки обновляется вместе с аккаунтом.
+	// Use the same SoundCloud card as the Music Library.
 	if (page == u"music"_q) {
 		Mogram::Music::RegisterSoundCloudSettings();
-		auto entries = std::vector<Entry>();
-		for (const auto &entry : Entries()) {
-			if (entry.key.startsWith(u"music.soundcloud_"_q)) {
-				entries.push_back(entry);
-			}
-		}
 		const auto inner = content->add(
 			object_ptr<Ui::VerticalLayout>(content),
 			QMargins(kOuterSide(), 0, kOuterSide(), 0));
@@ -1763,36 +1762,16 @@ void CustomizeBox(
 				HeadLabelStyle()),
 			QMargins(kPad(), 20, kPad(), 6));
 		MakeTransparent(head);
-		const auto card = inner->add(object_ptr<Ui::VerticalLayout>(inner));
-		PaintGroupBg(card);
-		const auto grey = Categories().back().color;
-		auto first = true;
-		for (const auto &entry : entries) {
-			if (!entry.action) {
-				continue;
-			}
-			const auto action = entry.action;
-			AddActionRow(
-				card,
-				entry.key.endsWith(u"_logout"_q)
-					? entry.title
-					: (Mogram::Music::Account::IsLoggedIn()
-						? U(Mogram::Lang::Tr("Аккаунт SoundCloud подключён"))
-						: entry.title),
-				entry.description,
-				entry.key.endsWith(u"_logout"_q)
-					? st::menuIconDelete
-					: st::menuIconProfile,
-				grey,
-				first,
-				[=] {
-					action();
-				},
-				entry.key.endsWith(u"_logout"_q)
-					? QString()
-					: QString::fromUtf8("🔗"));
-			first = false;
-		}
+		const auto &entries = Entries();
+		const auto login = ranges::find(
+			entries, u"music.soundcloud_login"_q, &Entry::key);
+		const auto logout = ranges::find(
+			entries, u"music.soundcloud_logout"_q, &Entry::key);
+		Expects(login != end(entries) && logout != end(entries));
+		Mogram::Music::AddSoundCloudAccountCard(
+			inner,
+			login->action,
+			logout->action);
 		Mogram::Music::Account::Changes(
 		) | rpl::on_next([=] {
 			auto value = QString::fromUtf8(
@@ -1812,10 +1791,7 @@ void CustomizeBox(
 	// Закреплённая шапка: закрыть, название, поиск и ниже чипы разделов.
 	const auto pinned = box->setPinnedToTopContent(
 		object_ptr<Ui::VerticalLayout>(box));
-	const auto header = pinned->add(
-		object_ptr<Ui::RpWidget>(pinned),
-		QMargins(10, 10, 10, (page == u"look"_q) ? 0 : 12));
-	header->resize(header->width(), 40);
+	const auto header = BoxParts::AddHeaderRow(pinned);
 	const auto close = MakeRoundButton(
 		header,
 		true,
@@ -1841,18 +1817,22 @@ void CustomizeBox(
 		return result;
 	}();
 	const auto pill = Ui::CreateChild<Ui::RpWidget>(header);
+	const auto searchOpacity = new QGraphicsOpacityEffect(pill);
+	searchOpacity->setOpacity(1.);
+	pill->setGraphicsEffect(searchOpacity);
+	const auto searchReveal = pill->lifetime().make_state<Ui::Animations::Simple>();
 	pill->paintOn([=](QPainter &p) {
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
 		p.setBrush(st::windowBg);
-		p.drawRoundedRect(pill->rect(), 18, 18);
+		const auto radius = BoxParts::SurfaceRadius(18);
+		p.drawRoundedRect(pill->rect(), radius, radius);
 	});
 	const auto field = Ui::CreateChild<Ui::InputField>(
-		header,
+		pill,
 		fieldStyle,
 		rpl::single(U(Mogram::Lang::Tr("Найти настройку"))));
 	pill->hide();
-	field->hide();
 	header->widthValue() | rpl::on_next([=](int width) {
 		close->move(0, (header->height() - close->height()) / 2);
 		searchButton->move(
@@ -1864,48 +1844,72 @@ void CustomizeBox(
 		const auto left = close->width() + 8;
 		const auto pillWidth = width - left - searchButton->width() - 8;
 		pill->setGeometry(left, (header->height() - 36) / 2, pillWidth, 36);
-		field->resizeToWidth(pillWidth - 28);
-		field->move(
-			left + 14,
-			(header->height() - field->height()) / 2);
+		field->resizeToWidth(std::max(1, pillWidth - 28));
+		field->move(14, (pill->height() - field->height()) / 2);
 	}, header->lifetime());
 
 	const auto chipsWrap = pinned->add(
 		object_ptr<Ui::SlideWrap<Ui::RpWidget>>(
 			pinned,
 			object_ptr<Ui::RpWidget>(pinned),
-			QMargins(10, 8, 10, 8)));
+			QMargins(
+				style::ConvertScale(10),
+				0,
+				style::ConvertScale(10),
+				style::ConvertScale(8))));
 	const auto chips = chipsWrap->entity();
 	chips->resize(chips->width(), kChipHeight());
 	const auto showChips = (page == u"look"_q);
 	chipsWrap->toggle(showChips, anim::type::instant);
 
-	struct ChipState {
-		Ui::Animations::Simple animation;
-		bool active = false;
+	class CategoryButton final : public Ui::AbstractButton {
+	public:
+		using Ui::AbstractButton::AbstractButton;
+
+		void setSelected(bool selected, anim::type animated) {
+			if (_selected == selected) {
+				return;
+			}
+			const auto from = progress();
+			_selected = selected;
+			if (animated == anim::type::normal) {
+				_animation.start([this] { update(); }, from, selected ? 1. : 0., 220);
+			} else {
+				_animation.stop();
+				update();
+			}
+			accessibilityStateChanged({ .selected = true });
+		}
+
+		[[nodiscard]] float64 progress() const {
+			return _animation.value(_selected ? 1. : 0.);
+		}
+
+		[[nodiscard]] Ui::AccessibilityState accessibilityState() const override {
+			auto state = Ui::AbstractButton::accessibilityState();
+			state.selectable = true;
+			state.selected = _selected;
+			return state;
+		}
+
+	private:
+		Ui::Animations::Simple _animation;
+		bool _selected = false;
 	};
 	struct Chip {
-		not_null<Ui::AbstractButton*> button;
-		ChipState *state = nullptr;
+		not_null<CategoryButton*> button;
 		QString text;
-		int section = 0;
+		QString category;
 	};
 	struct State {
 		std::vector<SectionInfo> sections;
 		std::vector<RowInfo> rows;
 		std::vector<Chip> chips;
 		QString query;
-		bool built = false;
-		Fn<void()> apply;
+		QString highlightedQuery;
+		QString category = u"look"_q;
+		Fn<void(anim::type)> apply;
 		Ui::SlideWrap<Ui::FlatLabel> *empty = nullptr;
-		Ui::Animations::Simple scroll;
-		Ui::Animations::Simple fade;
-		// WHY: нажатый чип держим активным до ручной прокрутки:
-		// нижние разделы не доезжают до верха, и по позиции выбрался бы другой.
-		int forcedChip = -1;
-		int forcedTop = 0;
-		bool chipScrolling = false;
-		Fn<void()> syncChips;
 	};
 	const auto state = box->lifetime().make_state<State>();
 	const auto usedIcons = std::make_shared<std::vector<const style::icon*>>();
@@ -1929,6 +1933,7 @@ void CustomizeBox(
 	for (auto s = 0; s != int(groups.size()); ++s) {
 		const auto &group = groups[s];
 		const auto name = group.name;
+		const auto category = group.category;
 		const auto color = Categories()[CategoryIndex(group.category)].color;
 		const auto wrap = content->add(
 			object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
@@ -1952,10 +1957,17 @@ void CustomizeBox(
 			head,
 			U(Mogram::Lang::Tr("Сбросить")),
 			[=] {
+				auto restart = false;
 				for (const auto &entry : Entries()) {
-					if (SectionOf(entry) == name) {
+					if (SectionOf(entry) == name
+						&& CategoryOf(entry) == category
+						&& IsChanged(entry.key)) {
+						restart = restart || entry.requiresRestart;
 						Reset(entry.key);
 					}
+				}
+				if (restart) {
+					AskForRestart();
 				}
 			});
 		head->widthValue() | rpl::on_next([=](int width) {
@@ -2015,15 +2027,10 @@ void CustomizeBox(
 	state->empty->toggle(false, anim::type::instant);
 
 	// Нижний раздел: экспорт, импорт и сброс всего.
-	const auto actionsWrap = content->add(
-		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
-			content,
+	if (page == u"system"_q) {
+		const auto inner = content->add(
 			object_ptr<Ui::VerticalLayout>(content),
-			QMargins(kOuterSide(), 0, kOuterSide(), 0)));
-	// Экспорт, импорт и сброс живут на странице «Система».
-	actionsWrap->toggle(page == u"system"_q, anim::type::instant);
-	{
-		const auto inner = actionsWrap->entity();
+			QMargins(kOuterSide, 0, kOuterSide, 0));
 		const auto head = inner->add(
 			object_ptr<Ui::FlatLabel>(
 				inner,
@@ -2152,11 +2159,10 @@ void CustomizeBox(
 	Ui::AddSkip(content, 22);
 
 	// Показ и скрытие строк и разделов по поиску, зависимостям и сбросам.
-	state->apply = [=] {
+	state->apply = [=](anim::type kindOfAnim) {
 		const auto query = state->query;
-		const auto kindOfAnim = state->built
-			? anim::type::normal
-			: anim::type::instant;
+		const auto updateHighlight = (state->highlightedQuery != query);
+		state->highlightedQuery = query;
 		auto any = false;
 		auto shown = std::vector<bool>(state->sections.size(), false);
 		auto firstDone = std::vector<bool>(state->sections.size(), false);
@@ -2176,18 +2182,22 @@ void CustomizeBox(
 			if (match) {
 				shown[row.section] = true;
 			}
-			row.highlight(query);
+			if (updateHighlight) {
+				row.highlight(query);
+			}
 		}
 		for (auto s = 0; s != int(state->sections.size()); ++s) {
 			auto &section = state->sections[s];
-			const auto show = query.isEmpty() || shown[s];
+			const auto show = query.isEmpty()
+				? (!showChips || section.category == state->category)
+				: shown[s];
 			any = any || show;
 			section.wrap->toggle(show, kindOfAnim);
 			auto changed = false;
 			for (const auto index : section.items) {
 				changed = changed || IsChanged(state->rows[index].key);
 			}
-			section.reset.set(changed, !state->built);
+			section.reset.set(changed, kindOfAnim == anim::type::instant);
 		}
 		state->empty->entity()->setText(query.isEmpty()
 			? U(Mogram::Lang::Tr("Ничего не найдено"))
@@ -2197,127 +2207,113 @@ void CustomizeBox(
 			kindOfAnim);
 	};
 	Changed() | rpl::on_next([=](const QString &) {
-		state->apply();
+		state->apply(anim::type::normal);
 	}, box->lifetime());
-	state->apply();
-	state->built = true;
 
-	// Чипы: быстрый переход к разделам с прокруткой.
+	// Чипы переключают категории без прокрутки между карточками.
+	const auto chipIcons = std::array{
+		&st::menuIconLock,
+		&st::menuIconChatBubble,
+		&st::menuIconPersonal,
+		&st::menuIconPalette,
+		&st::menuIconExperimental,
+		&st::menuIconSettings,
+	};
+	const auto chipIconSize = style::ConvertScale(14);
+	const auto chipIconGap = style::ConvertScale(4);
+	const auto chipInset = style::ConvertScale(8);
+	const auto chipGap = style::ConvertScale(4);
 	auto seen = std::vector<QString>();
-	for (auto s = 0; s != int(state->sections.size()); ++s) {
+	for (auto s = 0; showChips && s != int(state->sections.size()); ++s) {
 		const auto &category = state->sections[s].category;
 		if (ranges::contains(seen, category)) {
 			continue;
 		}
 		seen.push_back(category);
-		const auto text = U(Categories()[CategoryIndex(category)].title);
-		const auto index = int(state->chips.size());
-		const auto button = Ui::CreateChild<Ui::AbstractButton>(chips);
-		const auto chip = button->lifetime().make_state<ChipState>();
+		const auto categoryIndex = CategoryIndex(category);
+		const auto text = U(Categories()[categoryIndex].title);
+		const auto icon = chipIcons[categoryIndex];
+		const auto button = Ui::CreateChild<CategoryButton>(chips);
 		button->setPointerCursor(true);
-		button->resize(40, kChipHeight());
+		button->setIsPageTab(true);
+		button->setAccessibleName(text);
+		button->resize(40, kChipHeight);
 		button->paintRequest(
 		) | rpl::on_next([=] {
 			auto p = QPainter(button);
 			auto hq = PainterHighQualityEnabler(p);
-			const auto t = chip->animation.value(chip->active ? 1. : 0.);
+			const auto t = button->progress();
 			p.setPen(Qt::NoPen);
 			p.setBrush(anim::color(st::windowBg->c, st::windowBgActive->c, t));
-			p.drawRoundedRect(
-				button->rect(),
-				kChipHeight() / 2.,
-				kChipHeight() / 2.);
+			const auto radius = Appearance::UseMaterial3()
+				? kChipHeight / 2.
+				: 0.;
+			p.drawRoundedRect(button->rect(), radius, radius);
+			const auto ink = anim::color(st::windowFg->c, st::windowFgActive->c, t);
+			const auto label = st::normalFont->elided(text, std::max(
+				0, button->width() - chipIconSize - chipIconGap - 2 * chipInset));
+			const auto width = st::normalFont->width(label);
+			const auto left = (button->width() - chipIconSize - chipIconGap - width) / 2;
+			const auto mark = button->myrtlrect(
+				left, (button->height() - chipIconSize) / 2, chipIconSize, chipIconSize);
+			p.drawImage(mark, icon->instance(ink));
 			p.setFont(st::normalFont);
-			p.setPen(anim::color(st::windowFg->c, st::windowFgActive->c, t));
-			p.drawText(button->rect(), Qt::AlignCenter, text);
+			p.setPen(ink);
+			p.drawText(button->myrtlrect(left + chipIconSize + chipIconGap,
+				0, width, button->height()), Qt::AlignCenter, label);
 		}, button->lifetime());
 		button->setClickedCallback([=] {
-			if (!state->query.isEmpty()) {
+			if (state->category == category) {
 				return;
 			}
-			const auto top = std::max(
-				state->sections[s].wrap->y() + 4,
-				0);
-			state->forcedChip = index;
-			state->forcedTop = box->scrollTop();
-			state->syncChips();
-			state->scroll.start([=](float64 value) {
-				state->chipScrolling = true;
-				box->scrollToY(int(base::SafeRound(value)));
-				state->chipScrolling = false;
-				state->forcedTop = box->scrollTop();
-			}, box->scrollTop(), top, 340, anim::easeOutCubic);
+			state->category = category;
+			for (const auto &item : state->chips) {
+				item.button->setSelected(item.category == category, anim::type::normal);
+			}
+			state->apply(anim::type::instant);
+			box->scrollToY(0);
 		});
 		state->chips.push_back({
 			.button = button,
-			.state = chip,
 			.text = text,
-			.section = s,
+			.category = category,
 		});
 	}
+	if (!state->chips.empty()) {
+		const auto chosen = ranges::find(state->chips, state->category, &Chip::category);
+		const auto &initial = (chosen != end(state->chips))
+			? *chosen
+			: state->chips.front();
+		state->category = initial.category;
+		initial.button->setSelected(true, anim::type::instant);
+	}
+	state->apply(anim::type::instant);
 	chips->widthValue() | rpl::on_next([=](int width) {
 		if (state->chips.empty()) {
 			return;
 		}
 		const auto count = int(state->chips.size());
+		const auto available = std::max(0, width - chipGap * (count - 1));
+		const auto desired = [=](const Chip &chip) {
+			return st::normalFont->width(chip.text)
+				+ chipIconSize + chipIconGap + 2 * chipInset;
+		};
 		auto sum = 0;
 		for (const auto &chip : state->chips) {
-			sum += st::normalFont->width(chip.text);
+			sum += desired(chip);
 		}
-		const auto gaps = 6 * (count - 1);
-		const auto pad = std::clamp((width - gaps - sum) / (2 * count), 4, 14);
 		auto x = 0;
+		auto used = 0;
 		for (const auto &chip : state->chips) {
-			const auto w = st::normalFont->width(chip.text) + 2 * pad;
-			chip.button->setGeometry(x, 0, w, kChipHeight());
-			x += w + 6;
+			const auto from = used;
+			used += desired(chip);
+			const auto w = (sum <= available)
+				? (used - from)
+				: (used * available / sum - from * available / sum);
+			chip.button->setGeometryToLeft(x, 0, w, kChipHeight, width);
+			x += w + chipGap;
 		}
 	}, chips->lifetime());
-	state->syncChips = [=] {
-		if (state->chips.empty()) {
-			return;
-		}
-		if (state->forcedChip >= 0
-			&& !state->chipScrolling
-			&& box->scrollTop() != state->forcedTop) {
-			state->forcedChip = -1;
-		}
-		const auto top = box->scrollTop() + 24;
-		auto current = 0;
-		for (auto i = 0; i != int(state->chips.size()); ++i) {
-			if (state->sections[state->chips[i].section].wrap->y() <= top) {
-				current = i;
-			}
-		}
-		if (box->scrollTop() + box->scrollHeight()
-			>= content->height() - 2) {
-			current = int(state->chips.size()) - 1;
-		}
-		if (state->forcedChip >= 0) {
-			current = state->forcedChip;
-		}
-		for (auto i = 0; i != int(state->chips.size()); ++i) {
-			const auto chip = state->chips[i].state;
-			const auto active = (i == current);
-			if (chip->active != active) {
-				chip->active = active;
-				chip->animation.start(
-					[button = state->chips[i].button] { button->update(); },
-					active ? 0. : 1.,
-					active ? 1. : 0.,
-					220);
-			}
-		}
-	};
-	if (!state->chips.empty()) {
-		state->chips.front().state->active = true;
-	}
-	box->scrolls() | rpl::on_next([=] {
-		state->syncChips();
-	}, box->lifetime());
-	content->heightValue() | rpl::on_next([=] {
-		state->syncChips();
-	}, box->lifetime());
 
 	// Поиск: поле вместо заголовка, чипы прячутся.
 	const auto searching = std::make_shared<bool>(false);
@@ -2325,21 +2321,28 @@ void CustomizeBox(
 		state->query = *searching
 			? field->getLastText().trimmed().toLower()
 			: QString();
-		state->apply();
+		state->apply(anim::type::normal);
 	};
 	field->changes() | rpl::on_next(applyFilter, field->lifetime());
 	searchButton->setClickedCallback([=] {
 		*searching = !*searching;
 		headerTitle->setVisible(!*searching);
-		pill->setVisible(*searching);
-		field->setVisible(*searching);
-		field->raise();
-		chipsWrap->toggle(showChips && !*searching, anim::type::normal);
+		searchReveal->stop();
 		if (*searching) {
+			const auto animated = !anim::Disabled();
+			searchOpacity->setOpacity(animated ? 0. : 1.);
+			pill->show();
 			field->setFocusFast();
+			if (animated) {
+				searchReveal->start([=](float64 value) {
+					searchOpacity->setOpacity(value);
+				}, 0., 1., 160, anim::easeOutCubic);
+			}
 		} else {
+			pill->hide();
 			field->setText(QString());
 		}
+		chipsWrap->toggle(showChips && !*searching, anim::type::normal);
 		applyFilter();
 	});
 
@@ -2348,8 +2351,6 @@ void CustomizeBox(
 		*searching = true;
 		headerTitle->hide();
 		pill->show();
-		field->show();
-		field->raise();
 		chipsWrap->toggle(false, anim::type::instant);
 		// Текст ставим уже после показа окна, иначе подсказка поля не гаснет.
 		crl::on_main(box, [=] {
@@ -2358,31 +2359,6 @@ void CustomizeBox(
 			applyFilter();
 		});
 	}
-
-	// Плавное появление окна: закрывающая плёнка постепенно тает.
-	const auto cover = Ui::CreateChild<Ui::RpWidget>(box.get());
-	MakeTransparent(cover);
-	cover->paintOn([=](QPainter &p) {
-		const auto t = state->fade.value(0.);
-		if (t <= 0.001) {
-			return;
-		}
-		auto hq = PainterHighQualityEnabler(p);
-		p.setOpacity(t);
-		p.setPen(Qt::NoPen);
-		p.setBrush(st::boxBg);
-		p.drawRoundedRect(cover->rect(), 28, 28);
-	});
-	box->sizeValue() | rpl::on_next([=](QSize size) {
-		cover->setGeometry(QRect(QPoint(), size));
-		cover->raise();
-	}, cover->lifetime());
-	state->fade.start([=] {
-		cover->update();
-		if (state->fade.value(0.) <= 0.001) {
-			cover->hide();
-		}
-	}, 1., 0., 380, anim::easeOutCubic);
 }
 
 
@@ -2449,10 +2425,7 @@ void ShowSettingsSearch(Window::SessionController *controller) {
 
 		const auto pinned = box->setPinnedToTopContent(
 			object_ptr<Ui::VerticalLayout>(box));
-		const auto header = pinned->add(
-			object_ptr<Ui::RpWidget>(pinned),
-			QMargins(10, 10, 10, 0));
-		header->resize(header->width(), 40);
+		const auto header = BoxParts::AddHeaderRow(pinned);
 		const auto close = MakeRoundButton(
 			header,
 			true,
@@ -2471,7 +2444,7 @@ void ShowSettingsSearch(Window::SessionController *controller) {
 		// Поле в карточке, как в остальных окнах клиента.
 		const auto fieldCard = pinned->add(
 			object_ptr<Ui::VerticalLayout>(pinned),
-			QMargins(s(14), s(10), s(14), s(8)));
+			QMargins(s(14), 0, s(14), s(8)));
 		fieldCard->paintOn([=](QPainter &p) {
 			BoxParts::PaintCard(p, fieldCard->rect());
 		});
@@ -2595,10 +2568,7 @@ void CommandsPage(
 
 	const auto pinned = box->setPinnedToTopContent(
 		object_ptr<Ui::VerticalLayout>(box));
-	const auto header = pinned->add(
-		object_ptr<Ui::RpWidget>(pinned),
-		QMargins(10, 10, 10, 8));
-	header->resize(header->width(), 40);
+	const auto header = BoxParts::AddHeaderRow(pinned);
 	const auto close = MakeRoundButton(
 		header,
 		true,
@@ -3213,6 +3183,8 @@ void StartDebugCommands() {
 			Mogram::Music::DebugLike(cmd.mid(10).toInt());
 		} else if (cmd.startsWith(u"musicplay:"_q)) {
 			Mogram::Music::DebugPlay(cmd.mid(10).toInt());
+		} else if (cmd.startsWith(u"musicyt:"_q)) {
+			Mogram::Music::DebugPlayYouTube(controller, cmd.mid(8));
 		} else if (cmd.startsWith(u"musicsave:"_q)) {
 			Mogram::Music::DebugSaveTrack(cmd.mid(10).toInt());
 		} else if (cmd.startsWith(u"music"_q)) {
@@ -3648,7 +3620,6 @@ namespace {
 		{ &st::menuIconToMainMenu, QString::fromUtf8("➡️") },
 		{ &st::menuIconTradable, QString::fromUtf8("📈") },
 		{ &st::menuIconTransparent, QString::fromUtf8("🔘") },
-		{ &st::menuIconTTLAny, QString::fromUtf8("⏳") },
 		{ &st::menuIconUnarchive, QString::fromUtf8("📁") },
 		{ &st::menuIconUnblock, QString::fromUtf8("✅") },
 		{ &st::menuIconUnfave, QString::fromUtf8("❌") },
@@ -3670,6 +3641,9 @@ namespace {
 } // namespace
 
 bool HasRowIcon(const void *icon) {
+	if (IconTheme::Active() != IconTheme::IosTelegram) {
+		return false;
+	}
 	// Ждём набор только первые секунды после запуска: нет сети, значит рисуем старые.
 	static const auto started = crl::now();
 	// Mogram: чужой набор значков (iOSTelegram) не загружается, значки рисуются
@@ -3739,7 +3713,7 @@ bool PaintPackIcon(
 	}
 	const auto pack = static_cast<PackIcon*>(state.get());
 	PaintPlate(p, rect, QColor(), st::menuIconSettings, QString(), alt, *pack, widget, false);
-	return pack->emoji || !pack->normalized.isNull();
+	return !pack->cropped.isNull();
 }
 
 void ShowSupportBox(Window::SessionController *controller) {
@@ -3809,9 +3783,8 @@ void ShowSupportBox(Window::SessionController *controller) {
 				text,
 				TextLabelStyle());
 			const auto state = std::make_shared<std::shared_ptr<void>>();
-			constexpr auto kIcon = 26;
-			constexpr auto kLeft = 42;
 			row->widthValue() | rpl::on_next([=](int width) {
+				const auto kLeft = style::ConvertScale(42);
 				const auto inner = std::max(width - kLeft, 1);
 				head->resizeToWidth(inner);
 				body->resizeToWidth(inner);
@@ -3823,6 +3796,7 @@ void ShowSupportBox(Window::SessionController *controller) {
 				}
 			}, row->lifetime());
 			row->paintOn([=](QPainter &p) {
+				const auto kIcon = style::ConvertScale(26);
 				PaintPackIcon(p, QRect(0, 1, kIcon, kIcon), alt, *state, row);
 			});
 		};

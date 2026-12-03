@@ -7,36 +7,44 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_filters_menu.h"
 
-#include "menu/menu_mark_as_read.h"
-#include "mainwindow.h"
-#include "window/window_session_controller.h"
-#include "window/window_controller.h"
-#include "window/window_main_menu.h"
-#include "window/window_peer_menu.h"
-#include "window/window_filters_favorite.h"
-#include "main/main_session.h"
+#include "api/api_chat_filters.h"
+#include "apiwrap.h"
 #include "base/event_filter.h"
 #include "base/options.h"
+#include "boxes/filters/edit_filter_box.h"
+#include "boxes/choose_filter_box.h"
+#include "boxes/premium_limits_box.h"
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "core/ui_integration.h"
-#include "data/data_session.h"
 #include "data/data_chat_filters.h"
-#include "data/data_user.h"
 #include "data/data_peer_values.h"
 #include "data/data_premium_limits.h"
+#include "data/data_session.h"
 #include "data/data_unread_value.h"
+#include "data/data_user.h"
 #include "lang/lang_keys.h"
-#include "ui/filter_icons.h"
-#include "ui/wrap/vertical_layout.h"
-#include "ui/wrap/vertical_layout_reorder.h"
-#include "ui/wrap/slide_wrap.h"
+#include "main/main_session.h"
+#include "mainwindow.h"
+#include "menu/menu_mark_as_read.h"
+#include "settings/sections/settings_folders.h"
+#include "storage/storage_media_prepare.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
 #include "ui/widgets/popup_menu.h"
-#include "ui/boxes/confirm_box.h"
+#include "ui/wrap/slide_wrap.h"
+#include "ui/wrap/vertical_layout.h"
+#include "ui/wrap/vertical_layout_reorder.h"
+#include "ui/filter_icons.h"
+#include "ui/filter_title_icon.h"
 #include "ui/power_saving.h"
 #include "ui/screen_reader_mode.h"
 #include "ui/ui_utility.h"
+#include "window/window_controller.h"
+#include "window/window_filters_favorite.h"
+#include "window/window_main_menu.h"
+#include "window/window_peer_menu.h"
+#include "window/window_session_controller.h"
 #include "boxes/filters/edit_filter_box.h"
 #include "boxes/choose_filter_box.h"
 #include "boxes/premium_limits_box.h"
@@ -51,6 +59,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_menu_icons.h"
 
 #include <QtGui/QtEvents>
+
+#include "styles/style_menu_icons.h"
+#include "styles/style_widgets.h"
+#include "styles/style_window.h"
 
 namespace Window {
 namespace {
@@ -148,6 +160,8 @@ void FiltersMenu::setup() {
 	_menu.setAccessibleName(tr::lng_main_menu(tr::now));
 
 	_outer.setAttribute(Qt::WA_OpaquePaintEvent);
+	// Mogram: folders belong behind full-window overlays, even when recreated on resize.
+	_outer.lower();
 	_outer.show();
 
 	// Keep the sidebar's Tab chain in visual order: the main menu button
@@ -169,6 +183,7 @@ void FiltersMenu::setup() {
 		const auto inset = PinnedMenuInset();
 		const auto height = _parent->height() - inset.top - inset.bottom;
 		_outer.setGeometry({ inset.left, inset.top, width, height });
+		_outer.clearMask();
 		_menu.resizeToWidth(width);
 		_menu.move(0, 0);
 		_scroll.setGeometry(
@@ -414,17 +429,32 @@ void FiltersMenu::refresh() {
 
 	auto now = base::flat_map<int, base::unique_qptr<Ui::SideBarButton>>();
 	const auto &currentFilter = _session->activeChatsFilterCurrent();
+	using Mode = Ui::ChatsFiltersTabsMode;
+	const auto withIcons = (tabsMode() != Mode::TextOnly);
+	_titleIconsLifetime.destroy();
 	for (const auto &filter : filters->list()) {
 		const auto nextIsLocked = (now.size() >= premiumFrom);
 		if (nextIsLocked && (currentFilter == filter.id())) {
 			_session->setActiveChatsFilter(FilterId(0));
 		}
+		const auto title = filter.title();
+		const auto titleIcon = (withIcons && filter.id())
+			? Ui::ResolveFilterTitleIcon(
+				&_session->session(),
+				filter,
+				title,
+				&_outer,
+				_titleIconsLifetime,
+				[=] { refresh(); })
+			: Ui::FilterTitleIcon();
 		auto button = prepareButton(
 			_list,
 			filter.id(),
-			filter.title(),
+			title,
 			Ui::ComputeFilterIcon(filter),
-			nextIsLocked);
+			nextIsLocked,
+			false,
+			&titleIcon);
 		now.emplace(filter.id(), std::move(button));
 	}
 	_filters = std::move(now);
@@ -578,11 +608,11 @@ base::unique_qptr<Ui::SideBarButton> FiltersMenu::prepareButton(
 		Data::ChatFilterTitle title,
 		Ui::FilterIcon icon,
 		bool locked,
-		bool toBeginning) {
-	const auto isStatic = title.isStatic;
-	const auto paused = [=] {
-		return On(PowerSaving::kEmojiChat)
-			|| _session->isGifPausedAtLeastFor(Window::GifPauseReason::Any);
+		bool toBeginning,
+		const Ui::FilterTitleIcon *titleIcon) {
+	// Mogram: folder titles only pause when chat emoji are disabled explicitly.
+	const auto paused = [] {
+		return bool(PowerSaving::Current() & PowerSaving::kEmojiChat);
 	};
 	// A real folder (id >= 0), locked or not, is a selectable list item; only
 	// the "Edit" button (id < 0) stays a plain button. Establish this before
@@ -593,11 +623,14 @@ base::unique_qptr<Ui::SideBarButton> FiltersMenu::prepareButton(
 	const auto mode = tabsMode();
 	auto prepared = object_ptr<Ui::SideBarButton>(
 		container,
-		id ? title.text : TextWithEntities{ tr::lng_filters_all(tr::now) },
+		!id
+			? tr::marked(tr::lng_filters_all(tr::now))
+			: titleIcon
+			? Ui::FilterTitleWithoutIcon(title.text, *titleIcon)
+			: title.text,
 		buttonStyle(),
 		Core::TextContext({
 			.session = &_session->session(),
-			.customEmojiLoopLimit = isStatic ? -1 : 0,
 		}),
 		paused);
 	prepared->setLocked(locked);
@@ -609,6 +642,9 @@ base::unique_qptr<Ui::SideBarButton> FiltersMenu::prepareButton(
 		: container->add(std::move(prepared));
 	auto button = base::unique_qptr<Ui::SideBarButton>(std::move(added));
 	const auto raw = button.get();
+	PowerSaving::Changes() | rpl::on_next([=] {
+		raw->update();
+	}, raw->lifetime());
 	const auto nameText = id
 		? title.text.text
 		: tr::lng_filters_all(tr::now);
@@ -616,6 +652,14 @@ base::unique_qptr<Ui::SideBarButton> FiltersMenu::prepareButton(
 		? icon
 		: Ui::FilterIcon::All);
 	raw->setIconOverride(icons.normal, icons.active);
+	if (titleIcon && titleIcon->document) {
+		raw->setIconPainter(
+			Ui::MakeFilterEmojiIcon(
+				raw,
+				*titleIcon,
+				false,
+				paused));
+	}
 	if (id >= 0) {
 		if (locked) {
 			// Surface a locked folder's premium-gated status and what pressing

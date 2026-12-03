@@ -7,14 +7,20 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "mogram/music/mogram_music_presence.h"
+
 #include "ui/rp_widget.h"
 #include "ui/unread_badge.h"
 #include "ui/effects/animations.h"
 #include "base/timer.h"
 #include "base/object_ptr.h"
+#include "base/timer.h"
 #include "base/weak_qptr.h"
 #include "data/data_report.h"
 #include "dialogs/dialogs_key.h"
+#include "ui/effects/animations.h"
+#include "ui/rp_widget.h"
+#include "ui/unread_badge.h"
 
 namespace style {
 struct UserpicButton;
@@ -257,6 +263,7 @@ private:
 	object_ptr<Ui::IconButton> _groupCall;
 	object_ptr<Ui::IconButton> _search;
 	object_ptr<Ui::IconButton> _infoToggle;
+	Ui::IconButton *_tiktok = nullptr; // Mogram.
 	object_ptr<Ui::IconButton> _menuToggle;
 	std::vector<base::unique_qptr<Ui::IconButton>> _pluginButtons;
 	base::unique_qptr<Ui::PopupMenu> _menu;
@@ -269,6 +276,8 @@ private:
 	int _narrowWidth = 0;
 
 	Ui::Text::String _titlePeerText;
+	rpl::variable<Mogram::Music::Presence::Track> _listeningTrack;
+	rpl::lifetime _listeningLifetime;
 	bool _titlePeerTextOnline = false;
 	int _leftTaken = 0;
 	int _rightTaken = 0;
