@@ -381,8 +381,12 @@ void FieldAutocomplete::paintEvent(QPaintEvent *e) {
 	const auto opacity = _opacityAnimation.value(_hiding ? 0. : 1.);
 	if (opacity < 1.) {
 		if (opacity > 0.) {
+			// Mogram: панель выезжает снизу и проявляется. Кадр рисуется
+			// из готового снимка, поэтому анимация почти ничего не стоит.
+			const auto shift = int(base::SafeRound(
+				(1. - opacity) * style::ConvertScale(16)));
 			p.setOpacity(opacity);
-			p.drawPixmap(0, 0, _cache);
+			p.drawPixmap(0, shift, _cache);
 		}
 		return;
 	}
@@ -940,7 +944,8 @@ void FieldAutocomplete::setBoundings(QRect boundings) {
 
 void FieldAutocomplete::recount(bool resetScroll) {
 	const auto oldScrollTop = _scroll->scrollTop();
-	const auto maxHeight = int(4.5 * st::mentionHeight);
+	// Mogram: в панели целое число строк, без обрезанной половины.
+	const auto maxHeight = 5 * st::mentionHeight;
 	const auto commands = RoundedMenu(_type);
 	const auto insetX = commands ? st::commandMenuPadding.left() : 0;
 	const auto insetY = commands ? st::commandMenuPadding.top() : 0;
@@ -1069,7 +1074,8 @@ void FieldAutocomplete::hideAnimated() {
 		[=] { animationCallback(); },
 		1.,
 		0.,
-		st::emojiPanDuration);
+		st::emojiPanDuration,
+		anim::easeOutCubic);
 	setAttribute(Qt::WA_OpaquePaintEvent, false);
 }
 
@@ -1096,7 +1102,8 @@ void FieldAutocomplete::showAnimated() {
 		[=] { animationCallback(); },
 		0.,
 		1.,
-		st::emojiPanDuration);
+		st::emojiPanDuration,
+		anim::easeOutCubic);
 	setAttribute(Qt::WA_OpaquePaintEvent, false);
 }
 
