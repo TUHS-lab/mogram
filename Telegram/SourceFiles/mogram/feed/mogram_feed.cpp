@@ -1612,18 +1612,30 @@ void FeedSection::editCategory(bool create) {
 			}
 			weak->_editor = box;
 			// Mogram: как остальные окна, скруглённый слой и кнопки-плашки.
+			// Всё окно в цвет списка: шапка, поиск и кнопки без полос.
 			BoxParts::RoundLayer(box);
-			box->setStyle(BoxParts::PillButtonsBox());
+			static const auto boxStyle = [] {
+				auto result = BoxParts::PillButtonsBox();
+				result.bg = st::contactsBg;
+				return result;
+			}();
+			box->setStyle(boxStyle);
 			const auto header = Ui::CreateChild<Ui::VerticalLayout>(box.get());
 			header->paintOn([=](QPainter &p) {
-				p.fillRect(header->rect(), st::boxBg);
+				p.fillRect(header->rect(), st::contactsBg);
 			});
 			// Поле названия лежит в карточке, без рамки, как в других окнах.
 			const auto card = header->add(
 				object_ptr<Ui::VerticalLayout>(header),
 				st::feedEditorPadding);
 			card->paintOn([=](QPainter &p) {
-				BoxParts::PaintCard(p, card->rect());
+				auto hq = PainterHighQualityEnabler(p);
+				const auto radius = std::min(
+					BoxParts::CardRadius(),
+					card->height() / 2);
+				p.setPen(Qt::NoPen);
+				p.setBrush(st::boxBg);
+				p.drawRoundedRect(card->rect(), radius, radius);
 			});
 			const auto name = card->add(object_ptr<Ui::InputField>(card,
 				BoxParts::CardField(st::defaultInputField),

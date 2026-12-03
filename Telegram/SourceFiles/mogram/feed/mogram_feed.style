@@ -77,16 +77,16 @@ feedHint: FlatLabel(defaultFlatLabel) {
     style: defaultTextStyle;
 }
 feedPeerList: PeerList(peerListBox) {
-    bg: boxBg;
+    bg: contactsBg;
 }
 feedSearch: MultiSelect(defaultMultiSelect) {
-    bg: boxBg;
+    bg: contactsBg;
     scroll: ScrollArea(defaultSolidScroll) {
-        bg: boxBg;
+        bg: contactsBg;
     }
     field: InputField(defaultMultiSelectSearchField) {
-        textBg: boxBg;
-        textBgActive: boxBg;
+        textBg: contactsBg;
+        textBgActive: contactsBg;
     }
 }
 feedReloadIcon: icon {{ "settings/reload", menuIconColor }};
