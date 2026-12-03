@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_components.h"
 #include "history/history_item.h"
 #include "history/history_view_swipe_back_session.h"
+#include "mogram/ui/mogram_bubble_button.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/widgets/elastic_scroll.h"
 #include "ui/widgets/shadow.h"
@@ -115,7 +116,7 @@ PinnedWidget::PinnedWidget(
 , _scroll(std::make_unique<Ui::ElasticScroll>(
 	this,
 	controller->chatStyle()->value(lifetime(), st::historyScroll)))
-, _clearButton(std::make_unique<Ui::FlatButton>(
+, _clearButton(Mogram::BubbleButton::Make( // Mogram: кнопка баббл.
 	this,
 	QString(),
 	st::historyComposeButton))
@@ -522,9 +523,11 @@ void PinnedWidget::updateControlsGeometry() {
 	_topBar->resizeToWidth(contentWidth);
 	_topBarShadow->resize(contentWidth, st::lineWidth);
 
-	const auto bottom = height() - _clearButton->height();
-	_clearButton->resizeToWidth(width());
-	_clearButton->move(0, bottom);
+	// Mogram: кнопка баббл с отступом от краёв, как панель ввода.
+	const auto skip = Mogram::BubbleButton::Skip();
+	const auto bottom = height() - _clearButton->height() - skip;
+	_clearButton->resizeToWidth(width() - 2 * skip);
+	_clearButton->move(skip, bottom);
 	const auto controlsHeight = 0;
 	auto top = _topBar->height();
 	_translateBar->move(0, top);
@@ -557,9 +560,8 @@ void PinnedWidget::paintEvent(QPaintEvent *e) {
 		return;
 	}
 
-	const auto aboveHeight = _topBar->height();
-	const auto bg = e->rect().intersected(
-		QRect(0, aboveHeight, width(), height() - aboveHeight));
+	// Mogram: фон и под шапкой, там её скруглённые нижние углы.
+	const auto bg = e->rect().intersected(rect());
 	SectionWidget::PaintBackground(controller(), _theme.get(), this, bg);
 }
 

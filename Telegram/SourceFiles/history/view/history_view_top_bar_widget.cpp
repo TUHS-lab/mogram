@@ -610,6 +610,26 @@ void TopBarWidget::paintEvent(QPaintEvent *e) {
 			path.arcTo(QRectF(0, h - 2 * r, 2 * r, 2 * r), 270, -90);
 			path.closeSubpath();
 			p.drawPath(path);
+		} else if (!stripBelow
+				&& !neighbor
+				&& (_activeChat.section == Section::Pinned
+					|| _activeChat.section == Section::Scheduled
+					|| _activeChat.section == Section::Replies
+					|| _activeChat.section == Section::SavedSublist)) {
+			// В разделах без плашки ниже шапка скруглена снизу, под
+			// уголками виден фон чата (раздел рисует его и под шапкой).
+			const auto r = 22.;
+			const auto w = double(width());
+			const auto h = double(st::topBarHeight);
+			auto path = QPainterPath();
+			path.moveTo(0, 0);
+			path.lineTo(w, 0);
+			path.lineTo(w, h - r);
+			path.arcTo(QRectF(w - 2 * r, h - 2 * r, 2 * r, 2 * r), 0, -90);
+			path.lineTo(r, h);
+			path.arcTo(QRectF(0, h - 2 * r, 2 * r, 2 * r), 270, -90);
+			path.closeSubpath();
+			p.drawPath(path);
 		} else if (stripBelow
 				|| neighbor
 				|| (_activeChat.section != Section::History)) {

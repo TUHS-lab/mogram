@@ -4399,8 +4399,14 @@ void ChatWidget::updateControlsGeometry() {
 	auto bottom = height();
 	const auto bottomHeight = _bottom->contentHeight();
 	if (bottomHeight > 0) {
-		_bottom->setGeometry(0, bottom - bottomHeight, width(), bottomHeight);
-		bottom -= bottomHeight;
+		// Mogram: кнопки вместо поля ввода баббл с отступом.
+		const auto skip = style::ConvertScale(10);
+		_bottom->setGeometry(
+			skip,
+			bottom - bottomHeight - skip,
+			width() - 2 * skip,
+			bottomHeight);
+		bottom -= bottomHeight + skip;
 	}
 	if (isChoosingTheme()) {
 		bottom -= _chooseTheme->height();
@@ -4506,9 +4512,8 @@ void ChatWidget::paintEvent(QPaintEvent *e) {
 		return;
 	}
 
-	const auto aboveHeight = _topBar->height();
-	const auto bg = e->rect().intersected(
-		QRect(0, aboveHeight, width(), height() - aboveHeight));
+	// Mogram: фон и под шапкой, там её скруглённые нижние углы.
+	const auto bg = e->rect().intersected(rect());
 	SectionWidget::PaintBackground(controller(), _theme.get(), this, bg);
 
 	if (_suggestOptions && !_bottom->isButtonActive()) {
