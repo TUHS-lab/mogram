@@ -2996,6 +2996,10 @@ PRIVATE
 )
 
 if (APPLE)
+    nice_target_sources(Telegram ${src_loc} PRIVATE
+        mogram/music/mogram_island_mac.h
+        mogram/music/mogram_island_mac.mm
+    )
     nice_target_sources(Telegram ${src_loc}
     PRIVATE
         tray_accounts_menu.cpp
