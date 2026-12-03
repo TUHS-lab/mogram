@@ -211,6 +211,8 @@ PRIVATE
     mogram/ui/mogram_profile_gif.h
     mogram/ui/mogram_box_parts.cpp
     mogram/ui/mogram_box_parts.h
+    mogram/ui/mogram_bubble_button.cpp
+    mogram/ui/mogram_bubble_button.h
     mogram/ui/mogram_report_box.cpp
     mogram/ui/mogram_report_box.h
     mogram/update/mogram_update.cpp

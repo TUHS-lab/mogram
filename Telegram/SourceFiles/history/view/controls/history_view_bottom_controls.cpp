@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/controls/compose_controls_common.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "mogram/ui/mogram_bubble_button.h"
 #include "ui/painter.h"
 #include "ui/ui_utility.h"
 #include "ui/widgets/buttons.h"
@@ -225,23 +226,23 @@ rpl::producer<BottomControlsAction> BottomControls::actionRequests() const {
 
 void BottomControls::setupButtons() {
 	if (_mode == BottomControlsMode::History) {
-		_unblock = std::make_unique<Ui::FlatButton>(
+		_unblock = Mogram::BubbleButton::Make( // Mogram
 			this,
 			tr::lng_unblock_button(tr::now).toUpper(),
 			st::historyUnblock);
-		_botStart = std::make_unique<Ui::FlatButton>(
+		_botStart = Mogram::BubbleButton::Make( // Mogram
 			this,
 			tr::lng_bot_start(tr::now).toUpper(),
 			st::historyComposeButton);
-		_joinChannel = std::make_unique<Ui::FlatButton>(
+		_joinChannel = Mogram::BubbleButton::Make( // Mogram
 			this,
 			tr::lng_profile_join_channel(tr::now).toUpper(),
 			st::historyComposeButton);
-		_muteUnmute = std::make_unique<Ui::FlatButton>(
+		_muteUnmute = Mogram::BubbleButton::Make( // Mogram
 			this,
 			tr::lng_channel_mute(tr::now).toUpper(),
 			st::historyComposeButton);
-		_reportMessages = std::make_unique<Ui::FlatButton>(
+		_reportMessages = Mogram::BubbleButton::Make( // Mogram
 			this,
 			QString(),
 			st::historyComposeButton);
@@ -275,7 +276,7 @@ void BottomControls::setupButtons() {
 	} else if (_mode == BottomControlsMode::Replies
 		&& _peer
 		&& _peer->isChannel()) {
-		_joinGroup = std::make_unique<Ui::FlatButton>(
+		_joinGroup = Mogram::BubbleButton::Make( // Mogram
 			this,
 			QString(),
 			st::historyComposeButton);
@@ -365,7 +366,7 @@ void BottomControls::setupOpenChatButton() {
 		_canSendTexts = true;
 		return;
 	}
-	_openChatButton = std::make_unique<Ui::FlatButton>(
+	_openChatButton = Mogram::BubbleButton::Make( // Mogram
 		this,
 		(_sublist->sublistPeer()->isBroadcast()
 			? tr::lng_saved_open_channel(tr::now)
@@ -396,7 +397,14 @@ void BottomControls::setupAboutHiddenAuthor() {
 		auto p = QPainter(_aboutHiddenAuthor.get());
 		auto rect = _aboutHiddenAuthor->rect();
 
-		p.fillRect(rect, st::historyReplyBg);
+		{
+			// Mogram: плашка баббл, как панель ввода.
+			auto hq = PainterHighQualityEnabler(p);
+			p.setPen(Qt::NoPen);
+			p.setBrush(st::historyReplyBg);
+			const auto radius = Mogram::BubbleButton::Radius(rect.height());
+			p.drawRoundedRect(rect, radius, radius);
+		}
 
 		p.setFont(st::normalFont);
 		p.setPen(st::windowSubTextFg);

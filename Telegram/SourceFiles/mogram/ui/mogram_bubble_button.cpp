@@ -1,0 +1,74 @@
+// This file is part of Mogram, https://github.com/TUHS-lab/mogram
+// (c) 2026 @tuhss (https://t.me/tuhss). GPLv3 with the attribution term
+// of MOGRAM_NOTICE.md (section 7(b)): keep this notice when copying.
+#include "mogram/ui/mogram_bubble_button.h"
+
+#include "ui/effects/ripple_animation.h"
+#include "ui/widgets/buttons.h"
+#include "ui/painter.h"
+#include "styles/style_widgets.h"
+
+namespace Mogram::BubbleButton {
+namespace {
+
+[[nodiscard]] const style::FlatButton &TransparentStyle(
+		const style::FlatButton &st) {
+	static auto cache = base::flat_map<
+		const style::FlatButton*,
+		std::unique_ptr<style::FlatButton>>();
+	auto &result = cache[&st];
+	if (!result) {
+		result = std::make_unique<style::FlatButton>(st);
+		result->bgColor = st::transparent;
+		result->overBgColor = st::transparent;
+	}
+	return *result;
+}
+
+class Button final : public Ui::FlatButton {
+public:
+	Button(QWidget *parent, const QString &text, const style::FlatButton &st)
+	: FlatButton(parent, text, TransparentStyle(st))
+	, _bg(st) {
+	}
+
+protected:
+	void paintEvent(QPaintEvent *e) override {
+		{
+			auto p = QPainter(this);
+			auto hq = PainterHighQualityEnabler(p);
+			p.setPen(Qt::NoPen);
+			p.setBrush(isOver() ? _bg.overBgColor : _bg.bgColor);
+			const auto radius = Radius(height());
+			p.drawRoundedRect(rect(), radius, radius);
+		}
+		FlatButton::paintEvent(e);
+	}
+
+	QImage prepareRippleMask() const override {
+		return Ui::RippleAnimation::RoundRectMask(size(), Radius(height()));
+	}
+
+private:
+	const style::FlatButton &_bg;
+
+};
+
+} // namespace
+
+int Skip() {
+	return style::ConvertScale(10);
+}
+
+int Radius(int height) {
+	return std::min(style::ConvertScale(22), height / 2);
+}
+
+std::unique_ptr<Ui::FlatButton> Make(
+		QWidget *parent,
+		const QString &text,
+		const style::FlatButton &st) {
+	return std::make_unique<Button>(parent, text, st);
+}
+
+} // namespace Mogram::BubbleButton
