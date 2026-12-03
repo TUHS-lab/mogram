@@ -926,7 +926,8 @@ void PaintPlate(
 		const QString &alt,
 		PackIcon &pack,
 		not_null<Ui::RpWidget*> widget,
-		bool plate = true) {
+		bool plate = true,
+		int tile = -1) {
 	if (IconTheme::Active() != IconTheme::IosTelegram) {
 		if (plate) {
 			icon.paintInCenter(p, rect, st::windowFg->c);
