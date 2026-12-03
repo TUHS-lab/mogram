@@ -137,10 +137,7 @@ std::vector<float> DecodePcm(
 		return result;
 	}
 	const auto stream = format->streams[streamIndex];
-	auto codec = FFmpeg::MakeCodecPointer({
-		.parameters = stream->codecpar,
-		.timeBase = stream->time_base,
-	});
+	auto codec = FFmpeg::MakeCodecPointer({ .stream = stream });
 	if (!codec) {
 		return result;
 	}

@@ -1011,6 +1011,17 @@ int RememberedUserDc(uint64 userId) {
 
 namespace Mogram::Bot {
 
+void Ask(
+		not_null<Main::Session*> session,
+		const QString &query,
+		Fn<void(Results)> done,
+		Fn<void()> fail) {
+	// Mogram: своего бота нет, запросы никуда не уходят.
+	if (fail) {
+		fail();
+	}
+}
+
 void Ask(const QString &query, Fn<void(Results)> done, Fn<void()> fail) {
 	// Mogram: своего бота нет. Запросы никуда не уходят, функции бота недоступны.
 	constexpr auto kRemoteBot = false;

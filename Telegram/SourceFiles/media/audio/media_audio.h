@@ -7,13 +7,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "ui/effects/animation_value.h"
-#include "core/file_location.h"
-#include "data/data_audio_msg_id.h"
 #include "base/bytes.h"
 #include "base/timer.h"
+#include "core/file_location.h"
+#include "data/data_audio_msg_id.h"
+#include "ui/effects/animation_value.h"
 
 #include <QtCore/QTimer>
+
+#include <array>
 
 namespace Ui {
 struct PreparedFileInformation;
@@ -134,6 +136,8 @@ struct TrackState {
 	int frequency = kDefaultFrequency;
 	int fileHeaderSize = 0;
 	bool waitingForData = false;
+	// Mogram: normalized PCM energy for bass through high frequencies.
+	std::array<float, 5> visualizerLevels = {};
 };
 
 class Mixer final : public QObject {
@@ -224,6 +228,7 @@ private:
 		void setExternalData(std::unique_ptr<ExternalSoundData> data);
 
 		void updateStatePosition();
+		void updateVisualizerLevel();
 		void updateWithSpeedPosition();
 
 		[[nodiscard]] static int64 SpeedIndependentPosition(

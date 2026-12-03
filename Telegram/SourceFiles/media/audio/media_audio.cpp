@@ -7,20 +7,20 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "media/audio/media_audio.h"
 
-#include "media/audio/media_audio_ffmpeg_loader.h"
-#include "media/audio/media_child_ffmpeg_loader.h"
-#include "media/audio/media_audio_loaders.h"
-#include "media/audio/media_audio_track.h"
-#include "media/media_common.h"
-#include "media/streaming/media_streaming_utility.h"
-#include "webrtc/webrtc_environment.h"
+#include "core/application.h"
+#include "core/core_settings.h"
 #include "data/data_document.h"
 #include "data/data_file_origin.h"
 #include "data/data_session.h"
-#include "core/application.h"
-#include "core/core_settings.h"
 #include "main/main_session.h"
+#include "media/audio/media_audio_ffmpeg_loader.h"
+#include "media/audio/media_audio_loaders.h"
+#include "media/audio/media_audio_track.h"
+#include "media/audio/media_child_ffmpeg_loader.h"
+#include "media/streaming/media_streaming_utility.h"
+#include "media/media_common.h"
 #include "ui/chat/attach/attach_prepare.h"
+#include "webrtc/webrtc_environment.h"
 
 #define AL_ALEXT_PROTOTYPES
 #include <al.h>
@@ -43,8 +43,8 @@ constexpr auto kSuppressRatioSong = 0.05;
 constexpr auto kWaveformCounterBufferSize = 256 * 1024;
 
 QMutex AudioMutex;
-ALCdevice *AudioDevice = nullptr;
-ALCcontext *AudioContext = nullptr;
+auto AudioDevice = (ALCdevice*)nullptr;
+auto AudioContext = (ALCcontext*)nullptr;
 Webrtc::DeviceResolvedId AudioDeviceLastUsedId{
 	.type = Webrtc::DeviceType::Playback
 };
@@ -58,7 +58,7 @@ namespace Media {
 namespace Audio {
 namespace {
 
-Player::Mixer *MixerInstance = nullptr;
+auto MixerInstance = (Player::Mixer*)nullptr;
 
 // Mogram: аудиофильтры плеера на OpenAL EFX (реверб, эхо, бас, «под водой», «телефон»).
 // Эффект висит на общем слоте, сухой тракт каждого источника получает свой фильтр.
@@ -348,8 +348,8 @@ void Start(not_null<Instance*> instance) {
 	qRegisterMetaType<AudioMsgId>();
 	qRegisterMetaType<VoiceWaveform>();
 
-	const auto loglevel = getenv("ALSOFT_LOGLEVEL");
-	LOG(("OpenAL Logging Level: %1").arg(loglevel ? loglevel : "(not set)"));
+	LOG(("OpenAL Logging Level: %1").arg(
+		qEnvironmentVariable("ALSOFT_LOGLEVEL", u"(not set)"_q)));
 
 	MixerInstance = new Player::Mixer(instance);
 }
@@ -640,6 +640,69 @@ void Mixer::Track::setExternalData(
 
 void Mixer::Track::updateStatePosition() {
 	state.position = SpeedIndependentPosition(withSpeed.position, speed);
+	updateVisualizerLevel();
+}
+
+void Mixer::Track::updateVisualizerLevel() {
+	state.visualizerLevels = {};
+	const auto samples = withSpeed.samples[0];
+	const auto &buffer = withSpeed.buffered[0];
+	if (!samples || buffer.isEmpty()) {
+		return;
+	}
+	const auto bytesPerFrame = buffer.size() / samples;
+	if (bytesPerFrame <= 0) {
+		return;
+	}
+	const auto offset = std::clamp(
+		withSpeed.position - withSpeed.bufferedPosition,
+		int64(0),
+		int64(samples - 1));
+	const auto window = std::min<int64>(1024, samples - offset);
+	const auto begin = buffer.constData() + offset * bytesPerFrame;
+	const auto channels = (format == AL_FORMAT_MONO8 || format == AL_FORMAT_MONO16)
+		? 1
+		: 2;
+	const auto sampleAt = [&](int64 frame) {
+		const auto data = begin + frame * bytesPerFrame;
+		if (format == AL_FORMAT_MONO16 || format == AL_FORMAT_STEREO16) {
+			const auto values = reinterpret_cast<const int16*>(data);
+			auto total = 0.;
+			for (auto channel = 0; channel != channels; ++channel) {
+				total += values[channel] / 32768.;
+			}
+			return total / channels;
+		} else if (format == AL_FORMAT_MONO8 || format == AL_FORMAT_STEREO8) {
+			const auto values = reinterpret_cast<const uchar*>(data);
+			auto total = 0.;
+			for (auto channel = 0; channel != channels; ++channel) {
+				total += (values[channel] - 128) / 128.;
+			}
+			return total / channels;
+		}
+		return 0.;
+	};
+	// Mogram: five Goertzel bands are small enough for the playback update
+	// loop and retain the audible separation between bass and treble.
+	static constexpr auto kFrequencies = std::array{ 70., 180., 550., 1800., 5500. };
+	for (auto band = 0; band != int(kFrequencies.size()); ++band) {
+		const auto coefficient = 2. * std::cos(
+			2. * M_PI * kFrequencies[band] / state.frequency);
+		auto previous = 0.;
+		auto current = 0.;
+		for (auto frame = int64(0); frame != window; ++frame) {
+			const auto next = sampleAt(frame) + coefficient * current - previous;
+			previous = current;
+			current = next;
+		}
+		const auto power = std::max(
+			current * current + previous * previous - coefficient * current * previous,
+			0.);
+		state.visualizerLevels[band] = float(std::clamp(
+			std::sqrt(power) * 8. / window,
+			0.,
+			1.));
+	}
 }
 
 void Mixer::Track::updateWithSpeedPosition() {
@@ -1191,7 +1254,8 @@ void Mixer::stop(const AudioMsgId &audio, State state) {
 }
 
 void Mixer::stopAndClear() {
-	Track *current_audio = nullptr, *current_song = nullptr;
+	auto current_audio = (Track*)nullptr;
+	auto current_song = (Track*)nullptr;
 	{
 		QMutexLocker lock(&AudioMutex);
 		if ((current_audio = trackForType(AudioMsgId::Type::Voice))) {

@@ -26,7 +26,6 @@
 #include "ui/resize_area.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/popup_menu.h"
-#include "window/window_columns.h"
 #include "window/window_session_controller.h"
 
 #include <QtCore/QPointer>
@@ -1413,14 +1412,14 @@ public:
 		_resize = Ui::CreateChild<Ui::ResizeArea>(this);
 		_resize->addMoveLeftCallback([=](int globalLeft) {
 			if (const auto parent = parentWidget()) {
-				controller->columns().setThirdColumnWidth(
+				Core::App().settings().setThirdColumnWidth(
 					parent->mapToGlobal(QPoint(parent->width(), 0)).x()
 						- globalLeft);
 			}
 		});
 		_resize->addMoveFinishedCallback([=] {
-			controller->columns().setThirdColumnWidth(std::clamp(
-				controller->columns().thirdColumnWidth(),
+			Core::App().settings().setThirdColumnWidth(std::clamp(
+				Core::App().settings().thirdColumnWidth(),
 				st::columnMinimalWidthThird,
 				st::columnMaximalWidthThird));
 			Core::App().saveSettingsDelayed();
@@ -1447,7 +1446,7 @@ public:
 			}
 			updateGeometryFromAnchor();
 		}, lifetime());
-		controller->columns().thirdColumnWidthChanges(
+		Core::App().settings().thirdColumnWidthChanges(
 		) | rpl::on_next([=](int) {
 			updateGeometryFromAnchor();
 		}, lifetime());
@@ -1801,16 +1800,12 @@ rpl::producer<> LyricsAvailabilityChanges() {
 void ToggleLyricsPanel(
 		not_null<Window::SessionController*> controller,
 		not_null<Ui::RpWidget*> anchor) {
-	if (!Mogram::Settings::Bool(u"lyrics.enabled"_q)
-		&& controller->content()->tiktokColumnShown()) {
-		controller->content()->toggleTikTokColumn();
-	}
 	// Панель стоит на месте третьей колонки: если её нет, открываем (как кнопка
 	// «Информация» в шапке чата) и при закрытии панели закроем обратно.
 	if (!Mogram::Settings::Bool(u"lyrics.enabled"_q)
 		&& !controller->adaptive().isThreeColumn()
 		&& controller->canShowThirdSection()) {
-		controller->columns().setThirdSectionInfoEnabled(true);
+		Core::App().settings().setThirdSectionInfoEnabled(true);
 		Core::App().saveSettingsDelayed();
 		controller->resizeForThirdSection();
 		controller->updateColumnLayout();
