@@ -1857,7 +1857,12 @@ void MainMenu::setupMenu() {
 		)->setClickedCallback([=] {
 			Mogram::Music::ShowMusicBox(controller);
 		});
-		// Mogram: пункт «Лента» убран из боковой панели.
+		addAction(
+			rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Лента"))),
+			{ &st::menuIconTopics }
+		)->setClickedCallback([=] {
+			Mogram::Feed::Show(controller);
+		});
 		addAction(
 			rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Опубликовать историю"))),
 			{ &st::menuIconAdd }
