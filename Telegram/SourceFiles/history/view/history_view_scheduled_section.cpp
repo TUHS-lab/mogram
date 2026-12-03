@@ -173,6 +173,7 @@ ScheduledWidget::ScheduledWidget(
 	_scroll.data(),
 	controller->chatStyle(),
 	static_cast<HistoryView::CornerButtonsDelegate*>(this)) {
+	_composeControls->setMogBubble(); // Mogram
 	controller->chatStyle()->paletteChanged(
 	) | rpl::on_next([=] {
 		_scroll->updateBars();
@@ -1167,7 +1168,8 @@ void ScheduledWidget::resizeEvent(QResizeEvent *e) {
 	if (!width() || !height()) {
 		return;
 	}
-	_composeControls->resizeToWidth(width());
+	// Mogram: панель ввода баббл с отступом от краёв.
+	_composeControls->resizeToWidth(width() - 2 * style::ConvertScale(10));
 	updateControlsGeometry();
 }
 
@@ -1181,7 +1183,8 @@ void ScheduledWidget::updateControlsGeometry() {
 	_topBarShadow->resize(contentWidth, st::lineWidth);
 
 	const auto bottom = height();
-	const auto controlsHeight = _composeControls->heightCurrent();
+	const auto controlsHeight = _composeControls->heightCurrent()
+		+ style::ConvertScale(10); // Mogram: отступ баббла снизу.
 	const auto scrollHeight = bottom - _topBar->height() - controlsHeight;
 	const auto scrollSize = QSize(contentWidth, scrollHeight);
 	if (_scroll->size() != scrollSize) {
@@ -1196,7 +1199,7 @@ void ScheduledWidget::updateControlsGeometry() {
 		}
 		updateInnerVisibleArea();
 	}
-	_composeControls->move(0, bottom - controlsHeight);
+	_composeControls->move(style::ConvertScale(10), bottom - controlsHeight);
 	_composeControls->setAutocompleteBoundingRect(_scroll->geometry());
 
 	_cornerButtons.updatePositions();
