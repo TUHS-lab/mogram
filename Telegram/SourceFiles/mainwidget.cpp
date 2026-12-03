@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwidget.h"
 #include "mogram/tiktok/mogram_tiktok.h"
 #include "mogram/music/mogram_music_ui.h"
+#include "mogram/settings/mogram_settings.h"
 
 #include "api/api_updates.h"
 #include "api/api_views.h"
