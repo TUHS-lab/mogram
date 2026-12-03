@@ -207,6 +207,8 @@ PRIVATE
     mogram/misc/mogram_misc.h
     mogram/saveinator/mogram_saveinator.cpp
     mogram/saveinator/mogram_saveinator.h
+    mogram/ui/mogram_profile_gif.cpp
+    mogram/ui/mogram_profile_gif.h
     mogram/ui/mogram_box_parts.cpp
     mogram/ui/mogram_box_parts.h
     mogram/ui/mogram_report_box.cpp

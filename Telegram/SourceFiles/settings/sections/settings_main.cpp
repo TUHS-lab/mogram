@@ -145,6 +145,7 @@ private:
 	QString _phoneText;
 	object_ptr<Ui::FlatLabel> _username = { nullptr };
 	object_ptr<Ui::IconButton> _qrButton = { nullptr };
+	object_ptr<Ui::IconButton> _screenshotButton = { nullptr };
 
 };
 
@@ -257,6 +258,16 @@ Cover::Cover(
 		Ui::DefaultShowFillPeerQrBoxCallback(show, _user);
 	});
 	_qrButton->show();
+	// Mogram: скриншот профиля рядом с QR, из mokaGram.
+	_screenshotButton.create(this, st::infoProfileLabeledButtonQr);
+	const auto camera = &st::menuIconPhotoSuggest;
+	_screenshotButton->setIconOverride(camera, camera);
+	_screenshotButton->setAccessibleName(
+		QString::fromUtf8(Mogram::Lang::Tr("Скриншот профиля")));
+	_screenshotButton->setClickedCallback([=, show = controller->uiShow()] {
+		Ui::ShowProfileShareBox(show, _user);
+	});
+	_screenshotButton->show();
 	refreshNameGeometry(width());
 	refreshQrButtonGeometry(width());
 }
@@ -381,6 +392,12 @@ void Cover::refreshQrButtonGeometry(int newWidth) {
 	const auto buttonRight = st::infoProfileCover.rightSkip;
 	const auto inset = st::infoProfileLabeledButtonQrInset;
 	_qrButton->moveToRight(buttonRight - inset, buttonTop, newWidth);
+	if (_screenshotButton) {
+		_screenshotButton->moveToRight(
+			buttonRight - inset + _qrButton->width(),
+			buttonTop,
+			newWidth);
+	}
 }
 
 // Mogram: вкладка «Важное» со способами поддержать разработку.

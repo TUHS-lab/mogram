@@ -69,7 +69,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "settings/settings_credits_graphics.h"
 #include "settings/sections/settings_information.h"
 #include "settings/sections/settings_premium.h"
+#include "ui/boxes/peer_qr_box.h"
 #include "ui/boxes/show_or_premium_box.h"
+#include "mogram/lang/mogram_lang.h"
 #include "ui/color_contrast.h"
 #include "ui/controls/stars_rating.h"
 #include "ui/controls/swipe_handler.h"
@@ -3317,6 +3319,15 @@ void TopBar::fillTopBarMenu(
 	const auto sublist = _key.sublist();
 	if (!peer && !topic) {
 		return;
+	}
+	// Mogram: скриншот профиля из mokaGram.
+	if (const auto user = peer ? peer->asUser() : nullptr; user && !user->isBot()) {
+		addAction(
+			QString::fromUtf8(Mogram::Lang::Tr("Скриншот профиля")),
+			[=, show = controller->uiShow()] {
+				Ui::ShowProfileShareBox(show, user);
+			},
+			&st::menuIconPhotoSuggest);
 	}
 
 	Window::FillDialogsEntryMenu(
