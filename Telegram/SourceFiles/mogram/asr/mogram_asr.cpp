@@ -296,13 +296,27 @@ void Recognize(
 		const char *languages,
 		bool music,
 		const auto &cancelled,
-		const auto &consume) {
+		const auto &consume,
+		const QByteArray &lyrics = QByteArray()) {
 	if (pcm.empty() || cancelled()) {
 		return;
 	}
-	const auto create = music ? &tinyasr_music_new : &tinyasr_file_new;
+	// Песни: шире поиск, а известный текст подсказывает модели слова песни.
+	constexpr auto kSongBeam = 8;
+	constexpr auto kLyricsBoost = 1.2f;
 	const auto file = std::unique_ptr<tinyasr_file, decltype(&tinyasr_file_free)>(
-		create(models, pcm.data(), pcm.size(), languages, 4),
+		!music
+			? tinyasr_file_new(models, pcm.data(), pcm.size(), languages, 4)
+			: lyrics.isEmpty()
+			? tinyasr_music_new(models, pcm.data(), pcm.size(), languages, kSongBeam)
+			: tinyasr_music_new_with_text(
+				models,
+				pcm.data(),
+				pcm.size(),
+				languages,
+				kSongBeam,
+				lyrics.constData(),
+				kLyricsBoost),
 		&tinyasr_file_free);
 	std::vector<float>().swap(pcm);
 	if (!file || cancelled()) {
@@ -340,6 +354,7 @@ struct RecordingTask {
 	QByteArray bytes;
 	Core::FileLocation location;
 	QByteArray languages;
+	QByteArray lyrics; // UTF-8, пусто: текста нет
 	std::shared_ptr<RecordingCallbacks> callbacks;
 };
 
@@ -557,7 +572,7 @@ private:
 							}
 						});
 					}
-				});
+				}, task.lyrics);
 		}
 		if (!cancelled()) {
 			crl::on_main([callbacks, words = std::move(words)]() mutable {
@@ -711,6 +726,7 @@ void Engine::transcribeSong(
 		QByteArray bytes,
 		Core::FileLocation location,
 		const char *languages,
+		QString lyrics,
 		base::binary_guard guard,
 		Fn<void(float)> progress,
 		Fn<void(std::vector<TimedWord>)> done) {
@@ -718,6 +734,7 @@ void Engine::transcribeSong(
 		std::move(bytes),
 		std::move(location),
 		languages ? QByteArray(languages) : QByteArray(),
+		lyrics.toUtf8(),
 		std::make_shared<RecordingCallbacks>(
 			std::move(guard), std::move(progress), std::move(done)),
 	});

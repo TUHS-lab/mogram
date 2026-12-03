@@ -87,6 +87,57 @@ constexpr auto kMaxServerTranscriptBytes = 2 * 1024 * 1024;
 		: (cyrillic ? "ru,uk" : nullptr);
 }
 
+// Язык по самому тексту песни надёжнее, чем по названию: латиница это
+// английский, в кириллице решают буквы, которых нет в другом языке.
+[[nodiscard]] const char *LyricsLanguages(
+		const Lyrics &lyrics,
+		const char *fallback) {
+	auto latin = 0;
+	auto cyrillic = 0;
+	auto russian = 0;
+	auto ukrainian = 0;
+	for (const auto &line : lyrics.lines) {
+		for (const auto ch : line.text) {
+			if (!ch.isLetter()) {
+				continue;
+			}
+			const auto lower = ch.toLower();
+			if (ch.script() == QChar::Script_Latin) {
+				++latin;
+			} else if (ch.script() == QChar::Script_Cyrillic) {
+				++cyrillic;
+				russian += QStringView(u"ыэъё").contains(lower) ? 1 : 0;
+				ukrainian += QStringView(u"іїєґ").contains(lower) ? 1 : 0;
+			}
+		}
+	}
+	if (latin + cyrillic < 40) {
+		return fallback;
+	} else if (latin > 4 * cyrillic) {
+		return "en";
+	} else if (cyrillic > 4 * latin) {
+		return (ukrainian > 2 * russian + 2)
+			? "uk"
+			: (russian > 2 * ukrainian + 2)
+			? "ru"
+			: "ru,uk";
+	}
+	return fallback;
+}
+
+// Текст песни для подсказки распознаванию, без пометок вида [Припев].
+[[nodiscard]] QString LyricsPlainText(const Lyrics &lyrics) {
+	auto result = QString();
+	for (const auto &line : lyrics.lines) {
+		const auto label = QStringView(line.text).trimmed();
+		if (label.isEmpty() || (label.startsWith(u'[') && label.endsWith(u']'))) {
+			continue;
+		}
+		result.append(line.text).append(u'\n');
+	}
+	return result;
+}
+
 [[nodiscard]] Lyrics LyricsFromWords(const std::vector<Asr::TimedWord> &words) {
 	auto result = Lyrics();
 	for (const auto &word : words) {
@@ -288,6 +339,7 @@ public:
 		QString key,
 		const AudioMsgId &audio,
 		const char *languages,
+		QString lyrics,
 		bool publicTrack,
 		Fn<void(TranscriptPtr)> done,
 		Fn<void(LyricsSyncProgress)> progress)
@@ -295,6 +347,7 @@ public:
 	, _path(TranscriptPath(_key))
 	, _audio(audio)
 	, _languages(languages)
+	, _lyrics(std::move(lyrics))
 	, _publicTrack(publicTrack)
 	, _timeout([this] { finish({}); }) {
 		_waiting.push_back({ std::move(done), std::move(progress) });
@@ -459,7 +512,7 @@ private:
 		constexpr auto kRemoteServer = false;
 		if (!kRemoteServer || !_publicTrack) {
 			Asr::Engine::Instance().transcribeSong(
-				std::move(bytes), std::move(location), _languages, _guard.make_guard(),
+				std::move(bytes), std::move(location), _languages, _lyrics, _guard.make_guard(),
 				[this](float fraction) {
 					setProgress({ LyricsSyncStage::Recognizing, fraction });
 				},
@@ -569,6 +622,7 @@ private:
 	const QString _path;
 	const AudioMsgId _audio;
 	const char *const _languages;
+	const QString _lyrics; // известный текст песни: подсказка распознаванию
 	const bool _publicTrack;
 	struct Listener {
 		Fn<void(TranscriptPtr)> done;
@@ -624,8 +678,17 @@ void FetchPlaybackLyrics(
 				done(std::move(source));
 				return;
 			}
+			// С известным текстом язык берём из текста, а сам текст
+			// подсказывает распознаванию слова песни.
+			const auto languagesUsed = source.found
+				? LyricsLanguages(source, languages)
+				: languages;
+			const auto lyricsHint = source.found
+				? LyricsPlainText(source)
+				: QString();
 			const auto key = TranscriptKey(
-				audio.audio()->session().uniqueId(), id, duration, languages);
+				audio.audio()->session().uniqueId(), id, duration, languagesUsed)
+				+ (lyricsHint.isEmpty() ? QString() : u"|hint"_q);
 			const auto &cache = TranscriptCache();
 			const auto i = cache.find(key);
 			const auto cached = (i != cache.end()) ? i->second : nullptr;
@@ -700,7 +763,7 @@ void FetchPlaybackLyrics(
 				active->finish({});
 			}
 			active = std::make_unique<Recognition>(
-				key, audio, languages, publicTrack, std::move(useTranscript), report);
+				key, audio, languagesUsed, lyricsHint, publicTrack, std::move(useTranscript), report);
 			active->start();
 		});
 }

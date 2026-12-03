@@ -67,6 +67,7 @@ public:
 		QByteArray bytes,
 		Core::FileLocation location,
 		const char *languages,
+		QString lyrics, // известный текст песни (пусто: нет), подсказка распознаванию
 		base::binary_guard guard,
 		Fn<void(float)> progress,
 		Fn<void(std::vector<TimedWord>)> done);
