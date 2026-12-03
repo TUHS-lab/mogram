@@ -188,6 +188,8 @@ public:
 	void finishAnimating();
 
 	void move(int x, int y);
+	// Mogram: скруглённая панель ввода с прозрачными углами.
+	void setMogBubble();
 	void resizeToWidth(int width);
 	void setAutocompleteBoundingRect(QRect rect);
 	[[nodiscard]] rpl::producer<int> height() const;

@@ -396,7 +396,10 @@ void FieldHeader::init() {
 	) | rpl::on_next([=] {
 		Painter p(this);
 		p.setInactive(_show->paused(Window::GifPauseReason::Any));
-		p.fillRect(rect(), st::historyComposeAreaBg);
+		// Mogram: в баббле фон рисует сама панель, со скруглёнными углами.
+		if (!parentWidget()->property("mogBubble").toBool()) {
+			p.fillRect(rect(), st::historyComposeAreaBg);
+		}
 
 		const auto position = st::historyReplyIconPosition;
 		if (_suggestOptions) {
@@ -5712,7 +5715,24 @@ void ComposeControls::updateAttachBotsMenu() {
 	}, _attachBotsMenu->lifetime());
 }
 
+void ComposeControls::setMogBubble() {
+	_wrap->setProperty("mogBubble", true);
+	_header->update();
+	_wrap->update();
+}
+
 void ComposeControls::paintBackground(QPainter &p, QRect full, QRect clip) {
+	// Mogram: панель ввода баббл, как в обычном чате.
+	if (_wrap->property("mogBubble").toBool()) {
+		auto hq = PainterHighQualityEnabler(p);
+		p.setBrush(_st.bg);
+		p.setPen(Qt::NoPen);
+		const auto radius = std::min(
+			style::ConvertScale(22),
+			full.height() / 2);
+		p.drawRoundedRect(full, radius, radius);
+		return;
+	}
 	if (_backgroundRect) {
 		auto hq = PainterHighQualityEnabler(p);
 		p.setBrush(_st.bg);

@@ -466,6 +466,7 @@ ChatWidget::ChatWidget(
 		_scroll.get(),
 		controller->chatStyle(),
 		static_cast<HistoryView::CornerButtonsDelegate*>(this)) {
+	_composeControls->setMogBubble(); // Mogram
 	controller->chatStyle()->paletteChanged(
 	) | rpl::on_next([=] {
 		_scroll->updateBars();
@@ -4356,7 +4357,8 @@ void ChatWidget::resizeEvent(QResizeEvent *e) {
 	if (!width() || !height()) {
 		return;
 	}
-	_composeControls->resizeToWidth(width());
+	// Mogram: панель ввода баббл с отступом от краёв, как в обычном чате.
+	_composeControls->resizeToWidth(width() - 2 * style::ConvertScale(10));
 	recountChatWidth();
 	updateControlsGeometry();
 }
@@ -4433,7 +4435,8 @@ void ChatWidget::updateControlsGeometry() {
 				st::historyComposeFieldMaxHeight);
 		}
 		if (!bottomHeight) {
-			bottom -= _composeControls->heightCurrent();
+			bottom -= _composeControls->heightCurrent()
+				+ style::ConvertScale(10); // Mogram: отступ баббла снизу.
 		}
 	}
 	const auto composeTop = bottom;
@@ -4459,7 +4462,7 @@ void ChatWidget::updateControlsGeometry() {
 		}
 		updateInnerVisibleArea();
 	}
-	_composeControls->move(0, composeTop);
+	_composeControls->move(style::ConvertScale(10), composeTop); // Mogram
 	_composeControls->setAutocompleteBoundingRect(_scroll->geometry());
 	if (_supportAutocomplete) {
 		_supportAutocomplete->setBoundings(_scroll->geometry());
