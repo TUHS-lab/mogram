@@ -400,8 +400,16 @@ TopBar::TopBar(
 
 	paintRequest(
 	) | rpl::on_next([=](const QRect &r) {
+		// Mogram: шапка поиска со скруглёнными нижними углами, как шапка
+		// чата; под углами виден чат.
 		auto p = QPainter(this);
-		p.fillRect(r, st::dialogsBg);
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(st::dialogsBg);
+		const auto radius = style::ConvertScale(22);
+		const auto full = rect();
+		p.drawRoundedRect(full, radius, radius);
+		p.drawRect(full.x(), full.y(), full.width(), radius);
 	}, lifetime());
 
 	_select->setQueryChangedCallback([=](const QString &) {
