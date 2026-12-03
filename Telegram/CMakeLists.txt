@@ -2794,9 +2794,13 @@ if (WIN32)
 
     target_link_options(Telegram PRIVATE /PDBPAGESIZE:8192)
 
-    # Telegram.exe динамически подключает pythonNNN.dll (плагины): ищем её и в папке приложения,
-    # а не только в System32 (общий флаг 0x800 из cmake_helpers). Последний флаг побеждает.
-    target_link_options(Telegram PRIVATE /DEPENDENTLOADFLAG:0xA00)
+    # Telegram.exe подключает свои DLL (pythonNNN.dll, tinyasr.dll) из папки приложения,
+    # а не только из System32. Общий флаг 0x800 из common_options идёт после флагов
+    # Telegram и перебивает их, поэтому заменяем его прямо там.
+    get_target_property(common_link_options common_options INTERFACE_LINK_OPTIONS)
+    list(TRANSFORM common_link_options REPLACE "^/DEPENDENTLOADFLAG:0x800$"
+        "/DEPENDENTLOADFLAG:$<IF:$<STREQUAL:$<TARGET_PROPERTY:NAME>,Telegram>,0xA00,0x800>")
+    set_property(TARGET common_options PROPERTY INTERFACE_LINK_OPTIONS "${common_link_options}")
 
     # pythonNNN.dll грузим отложенно: если архив распаковали не целиком или exe запустили
     # из архива, клиент всё равно стартует (без плагинов), а не падает «не найден python312.dll».
