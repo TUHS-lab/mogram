@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "mogram/ui/mogram_bubble_button.h"
 #include "ui/effects/show_animation.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/labels.h"
@@ -708,10 +709,12 @@ private:
 
 BottomBar::BottomBar(not_null<Ui::RpWidget*> parent, bool fastShowChooseFrom)
 : Ui::RpWidget(parent)
-, _showList(base::make_unique_q<Ui::FlatButton>(
+// Mogram: кнопка на всю панель тоже баббл, иначе её плоский фон
+// закрывает скруглённую панель.
+, _showList(Mogram::BubbleButton::Make(
 	this,
 	QString(),
-	st::historyComposeButton))
+	st::historyComposeButton).release())
 // Icons are swaped.
 , _previous({ base::make_unique_q<Ui::IconButton>(this, st::calendarNext) })
 , _next({ base::make_unique_q<Ui::IconButton>(this, st::calendarPrevious) })
