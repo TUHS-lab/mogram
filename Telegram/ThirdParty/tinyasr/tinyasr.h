@@ -120,6 +120,9 @@ void tinyasr_session_free(tinyasr_session *s);
 tinyasr_file *tinyasr_file_new(const tinyasr_models *m, const float *pcm, size_t n, const char *langs, uint32_t beam);
 /* Music: overlapping audio windows without VAD cuts; one language per file. Use the same next/free functions. */
 tinyasr_file *tinyasr_music_new(const tinyasr_models *m, const float *pcm, size_t n, const char *langs, uint32_t beam);
+/* A song with its known lyrics (UTF-8, null or empty: none): the decoding prefers the pieces that spell the lyrics'
+   words. boost: bonus in nats (0: none; about 1). */
+tinyasr_file *tinyasr_music_new_with_text(const tinyasr_models *m, const float *pcm, size_t n, const char *langs, uint32_t beam, const char *text, float boost);
 const char *tinyasr_file_lang(const tinyasr_file *f);
 const char *tinyasr_file_next(tinyasr_file *f);
 /* Music: finalize the next batch of windows in chronological order as one JSON array, or NULL at end.

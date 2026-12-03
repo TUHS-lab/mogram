@@ -1648,7 +1648,9 @@ impl Model {
     /// modified_beam_search (icefall beam_search.py): per frame, every hypothesis is extended by its log-softmax over the
     /// language's tokens; the `beam` best (hypothesis, token) pairs survive, blank keeping the text; at most one token
     /// per frame; hypotheses with the same tokens are merged (log-add). Continues from `hyps`.
-    fn beam_rnnt(&self, enc: &[f32], t: usize, lang: usize, hyps: &mut Vec<Hyp>, frame0: u32, beam: usize) {
+    /// `bias`: a ranking bonus per vocabulary id (empty: none). The bonus only orders the hypotheses; the tokens keep
+    /// their real log-probabilities.
+    fn beam_rnnt_biased(&self, enc: &[f32], t: usize, lang: usize, hyps: &mut Vec<Hyp>, frame0: u32, beam: usize, bias: &[f32]) {
         let ep = self.joiner.enc.apply(enc, t);
         let mut ihc = IhCache::default();
         let (out, ids) = &self.joiner.out[lang];
@@ -1663,7 +1665,8 @@ impl Model {
                 let m = logit.iter().cloned().fold(f32::MIN, f32::max);
                 let lse = m + logit.iter().map(|v| exp(v - m)).sum::<f32>().ln();
                 for (k, &v) in logit.iter().enumerate() {
-                    cand.push((hy.logp + v - lse, hi, k, v - lse));
+                    let bonus = bias.get(ids[k] as usize).copied().unwrap_or(0.0);
+                    cand.push((hy.logp + v - lse + bonus, hi, k, v - lse));
                 }
             }
             let n = beam.min(cand.len());
@@ -1692,7 +1695,7 @@ impl Model {
         }
     }
 
-    fn beam_tdt(&self, dur: &Linear, enc: &[f32], t: usize, lang: usize, beam: usize) -> Vec<Token> {
+    fn beam_tdt(&self, dur: &Linear, enc: &[f32], t: usize, lang: usize, beam: usize, bias: &[f32]) -> Vec<Token> {
         let ep = self.joiner.enc.apply(enc, t);
         let mut ihc = IhCache::default();
         let (out, ids) = &self.joiner.out[lang];
@@ -1737,7 +1740,13 @@ impl Model {
                 let ldall = dur.apply(&hrows, nh);
                 let (vn, dn) = (lgall.len() / nh, ldall.len() / nh);
                 for (hi, hy) in cur.iter().enumerate() {
-                    let lt = lsm(&lgall[hi * vn..(hi + 1) * vn]);
+                    let mut lt = lsm(&lgall[hi * vn..(hi + 1) * vn]);
+                    let real = lt.clone();
+                    if !bias.is_empty() {
+                        for (k, v) in lt.iter_mut().enumerate() {
+                            *v += bias.get(ids[k] as usize).copied().unwrap_or(0.0);
+                        }
+                    }
                     let ld = lsm(&ldall[hi * dn..(hi + 1) * dn]);
                     // this hypothesis' best `beam` (token, duration) pairs
                     let mut cand: Vec<(f32, usize, usize)> = Vec::new();
@@ -1759,7 +1768,7 @@ impl Model {
                         let mut nh = hy.clone();
                         nh.logp = score;
                         if id != 0 {
-                            nh.toks.push(Token { id, frame: i as u32, logp: lt[k] });
+                            nh.toks.push(Token { id, frame: i as u32, logp: real[k] });
                             nh.pending = true;
                         }
                         if d == 0 {
@@ -1838,6 +1847,11 @@ impl Model {
     /// Second pass: full-context transcription of a finished segment (16 kHz); beam > 1: beam search of that width
     /// (RNN-T: modified_beam_search; TDT: over tokens and durations), else greedy.
     pub fn full(&self, audio: &[f32], lang: usize, beam: usize) -> Vec<Token> {
+        self.full_biased(audio, lang, beam, &[])
+    }
+
+    /// [`Model::full`] with a ranking bonus per vocabulary id for the beam search (see [`Model::text_bias`]).
+    pub fn full_biased(&self, audio: &[f32], lang: usize, beam: usize, bias: &[f32]) -> Vec<Token> {
         let fb = Fbank::new();
         let t = Fbank::num_frames(audio.len());
         if t < 16 {
@@ -1847,10 +1861,10 @@ impl Model {
         let (enc, te) = self.encode_full(&feats, t, lang);
         if beam > 1 {
             if let Some(dur) = &self.dur {
-                return self.beam_tdt(dur, &enc, te, lang, beam);
+                return self.beam_tdt(dur, &enc, te, lang, beam, bias);
             }
             let mut hyps = self.start_beam();
-            self.beam_rnnt(&enc, te, lang, &mut hyps, 0, beam);
+            self.beam_rnnt_biased(&enc, te, lang, &mut hyps, 0, beam, bias);
             return Model::best(&hyps);
         }
         let mut dec = Decoding::new(self);
@@ -1889,6 +1903,45 @@ impl Model {
             h.prob(&last, n, &y)
         });
         (toks, p)
+    }
+
+    /// Contextual biasing by a known text (song lyrics): a ranking bonus for every vocabulary piece that spells part
+    /// of one of its words. A word-start piece (with the U+2581 marker) gets `boost` when a word starts with it, an
+    /// inner piece half of that when a word contains it. Pieces of one letter stay neutral, as does blank (id 0).
+    pub fn text_bias(&self, text: &str, boost: f32) -> Vec<f32> {
+        let mut words: Vec<String> = Vec::new();
+        let mut cur = String::new();
+        for ch in text.chars() {
+            if ch.is_alphanumeric() || ch == '\'' {
+                cur.extend(ch.to_lowercase());
+            } else if !cur.is_empty() {
+                words.push(core::mem::take(&mut cur));
+            }
+        }
+        if !cur.is_empty() {
+            words.push(cur);
+        }
+        words.sort();
+        words.dedup();
+        let mut bias = vec![0.0f32; self.pieces.len()];
+        if words.is_empty() {
+            return bias;
+        }
+        for (id, piece) in self.pieces.iter().enumerate().skip(1) {
+            let start = piece.starts_with('\u{2581}');
+            let body: String = piece.trim_start_matches('\u{2581}').chars().flat_map(|c| c.to_lowercase()).collect();
+            if body.chars().count() < 2 || !body.chars().all(|c| c.is_alphanumeric() || c == '\'') {
+                continue;
+            }
+            bias[id] = if start {
+                if words.iter().any(|w| w.starts_with(body.as_str())) { boost } else { 0.0 }
+            } else if words.iter().any(|w| w.char_indices().nth(1).is_some_and(|(i, _)| w[i..].contains(body.as_str()))) {
+                boost * 0.5
+            } else {
+                0.0
+            };
+        }
+        bias
     }
 
     pub fn has_head(&self) -> bool {

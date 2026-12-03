@@ -35,6 +35,7 @@ pub struct Transcription<'m> {
     lang: usize,
     langs: Vec<usize>, // file speech can choose a different language in each piece
     beam: usize,
+    bias: Vec<f32>, // music: ranking bonus per vocabulary id from the known lyrics (empty: none)
     open0: usize, // frame where the next piece starts
     ctx: usize,   // frames of left context for it
     ended: bool,
@@ -53,6 +54,16 @@ impl<'m> Transcription<'m> {
         Self::new_file(m, audio, langs, beam, true)
     }
 
+    /// Singing with known lyrics: the beam search prefers the pieces that spell the lyrics' words, so the words come
+    /// out as written and line up with the text (contextual biasing; `boost` in nats, about 1).
+    pub fn new_music_with_text(m: &'m Models, audio: &[f32], langs: &[&str], beam: usize, text: &str, boost: f32) -> Transcription<'m> {
+        let mut result = Self::new_file(m, audio, langs, beam, true);
+        if !text.is_empty() && boost > 0.0 {
+            result.bias = m.asr.text_bias(text, boost);
+        }
+        result
+    }
+
     fn new_file(m: &'m Models, audio: &[f32], langs: &[&str], beam: usize, music: bool) -> Self {
         let frames = audio.len().div_ceil(FR as usize);
         let samples = frames * FR as usize;
@@ -68,7 +79,7 @@ impl<'m> Transcription<'m> {
             langs[0]
         };
         let vf = if music { Vec::new() } else { vf };
-        Self { m, audio: a, frames, music, vf, lang, langs, beam: beam.max(1), open0: 0, ctx: 0, ended: true, last_end: 0.0 }
+        Self { m, audio: a, frames, music, vf, lang, langs, beam: beam.max(1), bias: Vec::new(), open0: 0, ctx: 0, ended: true, last_end: 0.0 }
     }
 
     /// The language's code (with several: of the last piece).
@@ -173,7 +184,7 @@ impl Transcription<'_> {
     fn decode_music(&self, begin: usize, end: usize) -> Vec<W> {
         let from = begin.saturating_sub(MUSIC_CONTEXT);
         let to = ((end + MUSIC_CONTEXT) * FR as usize).min(self.audio.len());
-        let tokens = self.m.asr.full(&self.audio[from * FR as usize..to], self.lang, self.beam);
+        let tokens = self.m.asr.full_biased(&self.audio[from * FR as usize..to], self.lang, self.beam, &self.bias);
         let seconds = |frame| (frame as f64) * FR as f64 / SR as f64;
         let mut ws = words(&self.m.asr.pieces, &tokens, seconds(from));
         // Adjacent windows hear the seam from both sides but only own their central interval.

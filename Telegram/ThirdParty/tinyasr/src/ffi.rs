@@ -334,6 +334,22 @@ pub unsafe extern "C" fn tinyasr_music_new(m: *const Models, pcm: *const f32, n:
     unsafe { file_new(m, pcm, n, lang_list, beam, true) }
 }
 
+/// A song with its known lyrics (UTF-8 C string, null or empty: none): the decoding prefers the lyrics' words.
+/// `boost`: bonus in nats for the pieces that spell them (0: none; about 1 is a good start).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tinyasr_music_new_with_text(m: *const Models, pcm: *const f32, n: usize, lang_list: *const c_char, beam: u32, text: *const c_char, boost: f32) -> *mut CFile {
+    // SAFETY: as for file_new; text is null or a C string.
+    let Some(mm): Option<&'static Models> = (unsafe { m.as_ref() }) else {
+        return core::ptr::null_mut();
+    };
+    let text = if text.is_null() { "" } else { unsafe { CStr::from_ptr(text) }.to_str().unwrap_or("") };
+    let x = unsafe { samples(pcm, n) };
+    let beam = if beam > 0 { beam as usize } else { crate::DEFAULT_BEAM };
+    let langs = unsafe { langs(lang_list) };
+    let f = Transcription::new_music_with_text(mm, x, &langs, beam, text, boost);
+    Box::into_raw(Box::new(CFile { m: mm, f, out: Vec::new() }))
+}
+
 unsafe fn file_new(m: *const Models, pcm: *const f32, n: usize, lang_list: *const c_char, beam: u32, music: bool) -> *mut CFile {
     // SAFETY: m is null or came from tinyasr_load and outlives the file; pcm is null or points to n floats; lang is
     // null or a C string.
