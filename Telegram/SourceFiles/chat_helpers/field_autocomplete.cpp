@@ -383,10 +383,11 @@ void FieldAutocomplete::paintEvent(QPaintEvent *e) {
 		if (opacity > 0.) {
 			// Mogram: панель выезжает снизу и проявляется. Кадр рисуется
 			// из готового снимка, поэтому анимация почти ничего не стоит.
-			const auto shift = int(base::SafeRound(
-				(1. - opacity) * style::ConvertScale(16)));
+			// Дробный сдвиг: без ступенек по пикселю.
+			const auto shift = (1. - opacity) * style::ConvertScale(16);
+			auto hq = PainterHighQualityEnabler(p);
 			p.setOpacity(opacity);
-			p.drawPixmap(0, shift, _cache);
+			p.drawPixmap(QPointF(0., shift), _cache);
 		}
 		return;
 	}
@@ -1070,12 +1071,14 @@ void FieldAutocomplete::hideAnimated() {
 	}
 	_scroll->hide();
 	_hiding = true;
+	// Mogram: уход ускоряется к концу и короче появления, без
+	// долгого хвоста внизу.
 	_opacityAnimation.start(
 		[=] { animationCallback(); },
 		1.,
 		0.,
-		st::emojiPanDuration,
-		anim::easeOutCubic);
+		st::emojiPanDuration * 3 / 4,
+		anim::easeInCubic);
 	setAttribute(Qt::WA_OpaquePaintEvent, false);
 }
 
@@ -1390,10 +1393,16 @@ void FieldAutocomplete::Inner::paintRows(Painter &p, QRect clip) {
 				highlight.setAlphaF(0.14);
 				p.setPen(Qt::NoPen);
 				p.setBrush(highlight);
+				// Mogram: полукруглый край подсветки концентричен аватарке,
+				// отступы слева и справа одинаковые: ничего не выходит за край.
 				const auto skip = st::commandMenuRowSkip;
-				const auto radius = (st::mentionHeight - 2 * skip) / 2;
+				const auto height = st::mentionHeight - 2 * skip;
+				const auto radius = height / 2.;
+				const auto avatarCenter = st::mentionPadding.left()
+					+ st::mentionPhotoSize / 2.;
+				const auto side = std::max(avatarCenter - radius, 0.);
 				p.drawRoundedRect(
-					QRect(0, top + skip, width(), st::mentionHeight - 2 * skip),
+					QRectF(side, top + skip, width() - 2 * side, height),
 					radius,
 					radius);
 			} else {
