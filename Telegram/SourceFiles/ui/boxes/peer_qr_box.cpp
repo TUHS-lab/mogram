@@ -2229,7 +2229,9 @@ static void FillPeerQrBoxImpl(
 		) | rpl::on_next([=](PeerQrGiftSource &&source) {
 			surface->setGiftSource(std::move(source));
 		}, box->lifetime());
-		if (!profileExport || peer->isSelf()) {
+		// Mogram: в скриншоте профиля вкладки цветов, эмодзи и подарков
+		// есть для любого профиля, картинка делается локально.
+		if (profileExport || peer->isSelf()) {
 			SetupAppearance(box, surface, state, peer, controller, copy, share);
 		} else {
 			Info::Profile::QrServedThemeValue(peer) | rpl::on_next([=](
