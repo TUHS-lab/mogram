@@ -722,9 +722,11 @@ BottomBar::BottomBar(not_null<Ui::RpWidget*> parent, bool fastShowChooseFrom)
 
 	parent->geometryValue(
 	) | rpl::on_next([=](const QRect &r) {
+		// Mogram: панель поиска баббл с отступом, как панель ввода.
+		const auto skip = style::ConvertScale(10);
 		const auto height = st::historyComposeButton.height;
-		resize(r.width(), height);
-		moveToLeft(0, r.height() - height);
+		resize(r.width() - 2 * skip, height);
+		moveToLeft(skip, r.height() - height - skip);
 	}, lifetime());
 
 	auto mapSize = rpl::map([=] { return size(); });
@@ -761,7 +763,11 @@ BottomBar::BottomBar(not_null<Ui::RpWidget*> parent, bool fastShowChooseFrom)
 	paintRequest(
 	) | rpl::on_next([=](const QRect &r) {
 		auto p = QPainter(this);
-		p.fillRect(r, st::dialogsBg);
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(st::historyComposeAreaBg);
+		const auto radius = std::min(style::ConvertScale(22), height() / 2);
+		p.drawRoundedRect(rect(), radius, radius);
 	}, lifetime());
 
 	_current.value(
