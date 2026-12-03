@@ -58,19 +58,13 @@ private:
 
 class Simple final {
 public:
-	enum class Tracking : uchar {
-		Short,
-		None,
-	};
-
 	template <typename Callback>
 	void start(
 		Callback &&callback,
 		float64 from,
 		float64 to,
 		crl::time duration,
-		anim::transition transition = anim::linear,
-		Tracking tracking = Tracking::Short);
+		anim::transition transition = anim::linear);
 	template <typename Callback>
 	void setCallback(Callback &&callback);
 	void change(
@@ -85,7 +79,7 @@ public:
 private:
 	class ShortTracker {
 	public:
-		explicit ShortTracker(Tracking tracking) : _tracking(tracking) {
+		ShortTracker() {
 			restart();
 		}
 		ShortTracker(const ShortTracker &other) = delete;
@@ -93,18 +87,8 @@ private:
 		~ShortTracker() {
 			release();
 		}
-		[[nodiscard]] Tracking tracking() const {
-			return _tracking;
-		}
-		void setTracking(Tracking tracking) {
-			_tracking = tracking;
-			if (_tracking == Tracking::None) {
-				release();
-			}
-		}
 		void restart() {
-			if (_tracking == Tracking::Short
-				&& !std::exchange(_paused, true)) {
+			if (!std::exchange(_paused, true)) {
 				style::internal::StartShortAnimation();
 			}
 		}
@@ -115,15 +99,12 @@ private:
 		}
 
 	private:
-		Tracking _tracking = Tracking::Short;
 		bool _paused = false;
 
 	};
 
 	struct Data {
-		Data(float64 initial, Tracking tracking)
-		: value(initial)
-		, tracker(tracking) {
+		explicit Data(float64 initial) : value(initial) {
 		}
 		~Data() {
 			if (markOnDelete) {
@@ -149,7 +130,7 @@ private:
 		not_null<Data*> data,
 		Callback &&callback);
 
-	void prepare(float64 from, crl::time duration, Tracking tracking);
+	void prepare(float64 from, crl::time duration);
 	void startPrepared(
 		float64 to,
 		crl::time duration,
@@ -403,13 +384,12 @@ inline decltype(auto) Simple::BasicCallback(
 		auto deleted = false;
 		data->markOnDelete = &deleted;
 		const auto result = callback(data->value) && !finished;
-		if (!deleted && finished && data->finishedCallback) {
-			const auto onstack = data->finishedCallback;
-			onstack();
-		}
 		if (!deleted) {
 			data->markOnDelete = nullptr;
-			if (!result) {
+			if (finished && data->finishedCallback) {
+				data->finishedCallback();
+			}
+			if (!deleted && !result) {
 				data->tracker.release();
 			}
 		}
@@ -431,9 +411,8 @@ inline void Simple::start(
 		float64 from,
 		float64 to,
 		crl::time duration,
-		anim::transition transition,
-		Tracking tracking) {
-	prepare(from, duration, tracking);
+		anim::transition transition) {
+	prepare(from, duration);
 	setCallback(std::forward<Callback>(callback));
 	startPrepared(to, duration, transition);
 }
@@ -444,22 +423,16 @@ inline void Simple::change(
 		anim::transition transition) {
 	Expects(_data != nullptr);
 
-	prepare(0. /* ignored */, duration, _data->tracker.tracking());
+	prepare(0. /* ignored */, duration);
 	startPrepared(to, duration, transition);
 }
 
-inline void Simple::prepare(
-		float64 from,
-		crl::time duration,
-		Tracking tracking) {
+inline void Simple::prepare(float64 from, crl::time duration) {
 	const auto isLong = (duration > kLongAnimationDuration);
 	if (!_data) {
-		_data = std::make_unique<Data>(from, tracking);
-	} else {
-		_data->tracker.setTracking(tracking);
-		if (!isLong) {
-			_data->tracker.restart();
-		}
+		_data = std::make_unique<Data>(from);
+	} else if (!isLong) {
+		_data->tracker.restart();
 	}
 	if (isLong) {
 		_data->tracker.release();

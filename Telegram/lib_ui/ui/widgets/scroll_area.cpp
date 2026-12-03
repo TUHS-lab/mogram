@@ -6,8 +6,6 @@
 //
 #include "ui/widgets/scroll_area.h"
 
-#include "ui/mogram_style.h"
-#include "ui/widgets/scroll_math.h"
 #include "ui/painter.h"
 #include "ui/ui_utility.h"
 #include "base/qt/qt_common_adapters.h"
@@ -20,8 +18,9 @@
 #include <QtGui/QWindow>
 
 namespace Ui {
+namespace {
 
-int ComputeScrollTo(
+[[nodiscard]] int ComputeScrollTo(
 		int toFrom,
 		int toTill,
 		int toMin,
@@ -57,6 +56,8 @@ int ComputeScrollTo(
 	}
 	return scToFrom;
 }
+
+} // namespace
 
 // flick scroll taken from http://qt-project.org/doc/qt-4.8/demos-embedded-anomaly-src-flickcharm-cpp.html
 
@@ -292,9 +293,7 @@ void ScrollBar::setMoving(bool moving) {
 
 void ScrollBar::paintEvent(QPaintEvent *e) {
 	// Mogram: полос прокрутки нет, прокрутка остаётся.
-	if (MogramStyle::UseMaterial3()) {
-		return;
-	}
+	return;
 	if (!_bar.width() && !_bar.height()) {
 		hide();
 		return;

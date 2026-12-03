@@ -6,60 +6,60 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/info_wrap_widget.h"
-#include "mogram/appearance/mogram_appearance.h"
 #include "mogram/settings/mogram_settings_box.h"
 #include "base/call_delayed.h"
 
-#include "boxes/keys_legend.h"
-#include "boxes/peer_list_box.h"
-#include "calls/calls_instance.h"
-#include "core/application.h"
-#include "core/shortcuts.h"
-#include "data/data_changes.h"
-#include "data/data_download_manager.h"
-#include "data/data_forum_topic.h"
-#include "data/data_saved_sublist.h"
-#include "data/data_session.h"
-#include "data/data_user.h"
-#include "info/media/info_media_widget.h"
-#include "info/profile/info_profile_values.h"
 #include "info/profile/info_profile_widget.h"
+#include "info/profile/info_profile_values.h"
+#include "info/media/info_media_widget.h"
 #include "info/stories/info_stories_widget.h"
 #include "info/info_content_widget.h"
 #include "info/info_controller.h"
 #include "info/info_memento.h"
 #include "info/info_top_bar.h"
-#include "lang/lang_keys.h"
-#include "lang/lang_numbers_animation.h"
-#include "main/main_session.h"
-#include "mainwidget.h"
-#include "menu/menu_send.h"
-#include "mtproto/mtproto_config.h"
 #include "settings/cloud_password/settings_cloud_password_email_confirm.h"
+#include "boxes/keys_legend.h"
 #include "settings/sections/settings_chat.h"
 #include "settings/sections/settings_information.h"
 #include "settings/sections/settings_main.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/sections/settings_shortcuts.h"
 #include "settings/settings_search.h"
-#include "ui/boxes/confirm_box.h"
-#include "ui/boxes/peer_qr_box.h"
 #include "ui/effects/ripple_animation.h" // MaskByDrawer.
 #include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
 #include "ui/widgets/menu/menu_item_base.h"
-#include "ui/widgets/buttons.h"
 #include "ui/widgets/discrete_sliders.h"
-#include "ui/widgets/popup_menu.h"
+#include "ui/widgets/buttons.h"
 #include "ui/widgets/shadow.h"
+#include "ui/widgets/popup_menu.h"
 #include "ui/wrap/fade_wrap.h"
 #include "ui/search_field_controller.h"
 #include "ui/ui_utility.h"
+#include "core/application.h"
+#include "calls/calls_instance.h"
+#include "core/shortcuts.h"
 #include "window/window_session_controller.h"
 #include "window/window_slide_animation.h"
-
+#include "boxes/peer_list_box.h"
+#include "ui/boxes/confirm_box.h"
+#include "ui/boxes/peer_qr_box.h"
+#include "main/main_session.h"
+#include "mtproto/mtproto_config.h"
+#include "data/data_download_manager.h"
+#include "data/data_session.h"
+#include "data/data_changes.h"
+#include "data/data_user.h"
+#include "data/data_forum_topic.h"
+#include "data/data_saved_sublist.h"
+#include "mainwidget.h"
+#include "lang/lang_keys.h"
+#include "lang/lang_numbers_animation.h"
+#include "menu/menu_send.h"
 #include "styles/style_chat.h" // popupMenuExpandedSeparator
 #include "styles/style_info.h"
+#include "ui/style/style_core_scale.h"
+#include "ui/style/style_core_types.h"
 #include "styles/style_layers.h"
 
 namespace Info {
@@ -67,9 +67,7 @@ namespace {
 
 const style::InfoTopBar &TopBarStyle(Wrap wrap) {
 	return (wrap == Wrap::Layer)
-		? (Mogram::Appearance::UseMaterial3()
-			? st::infoLayerTopBar
-			: st::infoLayerTopBarClassic)
+		? st::infoLayerTopBar
 		: st::infoTopBar;
 }
 
@@ -84,16 +82,6 @@ const style::InfoTopBar &TopBarStyle(Wrap wrap) {
 			&& controller->key().storiesAlbumId() != Stories::ArchiveId()
 			&& controller->key().storiesPeer()
 			&& controller->key().storiesPeer()->isSelf());
-}
-
-[[nodiscard]] bool CloseWindowRootedAt(
-		not_null<Window::SessionController*> controller,
-		not_null<Data::Thread*> thread) {
-	if (controller->windowId().thread != thread) {
-		return false;
-	}
-	Core::App().closeWindow(&controller->window());
-	return true;
 }
 
 [[nodiscard]] Fn<Ui::StringWithNumbers(int)> SelectedTitleForMedia(
@@ -128,6 +116,12 @@ SelectedItems::SelectedItems(Section::MediaType mediaType)
 : title(SelectedTitleForMedia(mediaType)) {
 }
 
+// Mogram: тени под шапкой и над низом прозрачные, тёмных линий нет.
+[[nodiscard]] style::color MogramClearShadow() {
+	static const auto result = style::owned_color(QColor(0, 0, 0, 0));
+	return result.color();
+}
+
 WrapWidget::WrapWidget(
 	QWidget *parent,
 	not_null<Window::SessionController*> window,
@@ -138,8 +132,8 @@ WrapWidget::WrapWidget(
 	window->windowId().type == Window::SeparateType::SharedMedia)
 , _wrap(wrap)
 , _controller(createController(window, memento->content()))
-, _topShadow(this)
-, _bottomShadow(this) {
+, _topShadow(this, MogramClearShadow())
+, _bottomShadow(this, MogramClearShadow()) {
 	_topShadow->toggleOn(
 		topShadowToggledValue(
 		) | rpl::filter([](bool shown) {
@@ -169,21 +163,13 @@ WrapWidget::WrapWidget(
 
 void WrapWidget::subscribeToThreadDestroyed() {
 	_threadDestroyedLifetime.destroy();
-	_mementoThreadLifetimes.clear();
 	if (const auto topic = _controller->topic()) {
-		_mementoThreadLifetimes.push_back(Memento::WatchThread(
-			topic,
-			topic->destroyed()));
 		topic->destroyed(
 		) | rpl::on_next([=] {
 			if (_wrap.current() == Wrap::Layer) {
 				_controller->parentController()->hideSpecialLayer();
 			} else if (_wrap.current() == Wrap::Narrow) {
-				const auto parent = _controller->parentController();
-				if (CloseWindowRootedAt(parent, topic)) {
-					return;
-				}
-				parent->showBackFromStack(
+				_controller->parentController()->showBackFromStack(
 					Window::SectionShow(
 						anim::type::normal,
 						anim::activation::background));
@@ -192,17 +178,11 @@ void WrapWidget::subscribeToThreadDestroyed() {
 			}
 		}, _threadDestroyedLifetime);
 	} else if (const auto sublist = _controller->sublist()) {
-		_mementoThreadLifetimes.push_back(Memento::WatchThread(
-			sublist,
-			sublist->destroyed()));
 		sublist->destroyed(
 		) | rpl::on_next([=] {
-			const auto parent = _controller->parentController();
-			if (CloseWindowRootedAt(parent, sublist)) {
-				return;
-			}
 			auto keep = base::take(_threadDestroyedLifetime);
 			auto removeRequests = base::take(_removeRequests);
+			const auto parent = _controller->parentController();
 			parent->hideSpecialLayer();
 			parent->showBackFromStack(
 				Window::SectionShow(
@@ -213,50 +193,6 @@ void WrapWidget::subscribeToThreadDestroyed() {
 				anim::type::instant));
 			removeRequests.fire({});
 		}, _threadDestroyedLifetime);
-	}
-	subscribeToStackThreadsDestroyed();
-}
-
-void WrapWidget::subscribeToStackThreadsDestroyed() {
-	auto topics = base::flat_set<not_null<Data::ForumTopic*>>();
-	auto sublists = base::flat_set<not_null<Data::SavedSublist*>>();
-	for (const auto &item : _historyStack) {
-		if (const auto topic = item.section->topic()) {
-			topics.emplace(topic);
-		} else if (const auto sublist = item.section->sublist()) {
-			sublists.emplace(sublist);
-		}
-	}
-	const auto remove = [=](not_null<Data::Thread*> thread) {
-		removeThreadFromStack(thread);
-	};
-	for (const auto &topic : topics) {
-		_mementoThreadLifetimes.push_back(Memento::WatchThread(
-			topic,
-			topic->destroyed(),
-			remove));
-	}
-	for (const auto &sublist : sublists) {
-		_mementoThreadLifetimes.push_back(Memento::WatchThread(
-			sublist,
-			sublist->destroyed(),
-			remove));
-	}
-}
-
-void WrapWidget::removeThreadFromStack(not_null<Data::Thread*> thread) {
-	const auto was = _historyStack.size();
-	for (auto i = begin(_historyStack); i != end(_historyStack);) {
-		const auto content = i->section.get();
-		if ((content->topic() == thread) || (content->sublist() == thread)) {
-			i = _historyStack.erase(i);
-		} else {
-			++i;
-		}
-	}
-	if (_historyStack.size() != was && !hasStackHistory() && _content) {
-		setupTop();
-		finishShowContent();
 	}
 }
 
@@ -513,13 +449,13 @@ void WrapWidget::createTopBar() {
 	_topBar->finishAnimating();
 	_topBar->show();
 
-	// Mogram: список уходит под шапку мягко, но на старте ничего не закрыто.
-	if (Mogram::Appearance::UseMaterial3()
+	// Mogram: верхнего мягкого перехода под шапкой нет.
+	if (false
 		&& wrap() == Wrap::Layer
 		&& _content
 		&& !HasCustomTopBar(_controller.get())
 		&& !findChild<QWidget*>(u"mog-fade"_q)) {
-		constexpr auto kFade = 14;
+		constexpr auto kFade = 24;
 		const auto fade = Ui::CreateChild<Ui::RpWidget>(this);
 		fade->setObjectName(u"mog-fade"_q);
 		fade->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -535,7 +471,7 @@ void WrapWidget::createTopBar() {
 			for (auto i = 0; i <= 8; ++i) {
 				const auto t = i / 8.;
 				const auto eased = t * t * (3. - 2. * t);
-				auto color = st::boxBg->c;
+				auto color = st::dialogsBg->c;
 				color.setAlphaF(1. - eased);
 				gradient.setColorAt(t, color);
 			}
@@ -624,6 +560,17 @@ void WrapWidget::setupTopBarMenuToggle() {
 			});
 		}
 		setupShortcuts();
+	} else if (key.storiesPeer()
+		&& key.storiesPeer()->isSelf()
+		&& key.storiesAlbumId() != Stories::ArchiveId()) {
+		const auto &st = (wrap() == Wrap::Layer)
+			? st::infoLayerTopBarEdit
+			: st::infoTopBarEdit;
+		const auto button = _topBar->addButton(
+			base::make_unique_q<Ui::IconButton>(_topBar, st));
+		button->addClickHandler([=] {
+			_controller->showSettings(::Settings::InformationId());
+		});
 	} else if (section.type() == Section::Type::Media) {
 		addTopBarMenuButton();
 	} else if (section.type() == Section::Type::Downloads) {
@@ -837,6 +784,10 @@ void WrapWidget::removeFromStack(const std::vector<Section> &sections) {
 	}
 }
 
+not_null<Ui::RpWidget*> WrapWidget::topWidget() const {
+	return _topBar;
+}
+
 void WrapWidget::showContent(object_ptr<ContentWidget> content) {
 	if (auto old = std::exchange(_content, std::move(content))) {
 		if (Ui::InFocusChain(old)) {
@@ -948,9 +899,9 @@ bool WrapWidget::hasTopBarShadow() const {
 QPixmap WrapWidget::grabForShowAnimation(
 		const Window::SectionSlideParams &params) {
 	if (params.withTopBarShadow) {
-		_topShadow->setVisible(false);
+		_topShadow->setVisible(false); // Mogram: чёрной полосы под шапкой нет.
 	} else {
-		_topShadow->setVisible(_topShadow->toggled());
+		_topShadow->setVisible(false); // Mogram: чёрной полосы под шапкой нет.
 	}
 	const auto expanding = _expanding;
 	if (expanding) {
@@ -961,7 +912,7 @@ QPixmap WrapWidget::grabForShowAnimation(
 		_grabbingForExpanding = false;
 	}
 	if (params.withTopBarShadow) {
-		_topShadow->setVisible(true);
+		_topShadow->setVisible(false); // Mogram: чёрной полосы под шапкой нет.
 	}
 	return result;
 }
@@ -969,7 +920,7 @@ QPixmap WrapWidget::grabForShowAnimation(
 void WrapWidget::showAnimatedHook(
 		const Window::SectionSlideParams &params) {
 	if (params.withTopBarShadow) {
-		_topShadow->setVisible(true);
+		_topShadow->setVisible(false); // Mogram: чёрной полосы под шапкой нет.
 	}
 	_topBarSurrogate = createTopBarSurrogate(this);
 }
@@ -981,8 +932,9 @@ void WrapWidget::doSetInnerFocus() {
 }
 
 void WrapWidget::showFinishedHook() {
-	if (Mogram::Appearance::UseMaterial3() && wrap() == Wrap::Layer) {
-		clearMask();
+	if (wrap() == Wrap::Layer) {
+		// Mogram: маска скруглённых нижних углов слоя остаётся и после показа
+		// (раньше её снимали, и в углах появлялись квадраты).
 		// Mogram: после показа окна перерисовываем углы, иначе в них может
 		// остаться кусок старого содержимого (светлый «уголок»).
 		const auto repaintCorners = [=] {
@@ -1064,6 +1016,12 @@ bool WrapWidget::showInternal(
 	return false;
 }
 
+void WrapWidget::highlightTopBar() {
+	if (_topBar) {
+		_topBar->highlight();
+	}
+}
+
 std::shared_ptr<Window::SectionMemento> WrapWidget::createMemento() {
 	auto stack = std::vector<std::shared_ptr<ContentMemento>>();
 	stack.reserve(_historyStack.size() + 1);
@@ -1080,9 +1038,7 @@ std::shared_ptr<Window::SectionMemento> WrapWidget::createMemento() {
 	// after it.
 	_mementoTaken = true;
 
-	return std::make_shared<Memento>(
-		std::move(stack),
-		base::take(_mementoThreadLifetimes));
+	return std::make_shared<Memento>(std::move(stack));
 }
 
 SendMenu::Details WrapWidget::sendMenuDetails() const {
@@ -1152,20 +1108,16 @@ void WrapWidget::showNewContent(
 			animationParams);
 		const auto layer = (wrap() == Wrap::Layer);
 		animationParams.withFade = layer;
-		const auto material = Mogram::Appearance::UseMaterial3();
-		const auto radius = material ? 32 : st::boxRadius;
-		animationParams.topSkip = layer ? radius : 0;
+		animationParams.topSkip = layer ? style::ConvertScale(28) : 0;
 
-		if (layer && (material
-			|| HasCustomTopBar(_controller.get())
-			|| HasCustomTopBar(newController.get()))) {
+		if (layer) {
 			const auto s = QSize(
 				newContent->width(),
 				animationParams.topSkip);
 			auto image = Ui::RippleAnimation::MaskByDrawer(s, false, [&](
 					QPainter &p) {
 				const auto r = QRect(0, 0, s.width(), s.height() * 2);
-				p.drawRoundedRect(r, radius, radius);
+				p.drawRoundedRect(r, style::ConvertScale(28), style::ConvertScale(28));
 			});
 			animationParams.topMask = Ui::PixmapFromImage(std::move(image));
 		}

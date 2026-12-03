@@ -56,9 +56,9 @@ private:
 	mtpRequestId _enumRequest = 0;
 
 	struct SpecialEndpoint {
-		DcId dcId = 0;
+		DcId dcId;
 		std::string ip;
-		int port = 0;
+		int port;
 		bytes::vector secret;
 	};
 	friend bool operator==(const SpecialEndpoint &a, const SpecialEndpoint &b);

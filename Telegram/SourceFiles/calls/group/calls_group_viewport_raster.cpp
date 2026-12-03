@@ -8,17 +8,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "calls/group/calls_group_viewport_raster.h"
 
 #include "calls/group/calls_group_common.h"
-#include "calls/group/calls_group_members_row.h"
 #include "calls/group/calls_group_viewport_tile.h"
+#include "calls/group/calls_group_members_row.h"
 #include "data/data_peer.h"
-#include "lang/lang_keys.h"
 #include "media/view/media_view_pip.h"
-#include "styles/palette.h"
+#include "webrtc/webrtc_video_track.h"
 #include "ui/image/image_prepare.h"
 #include "ui/painter.h"
-#include "webrtc/webrtc_video_track.h"
-
+#include "lang/lang_keys.h"
 #include "styles/style_calls.h"
+#include "styles/palette.h"
 
 namespace Calls::Group {
 namespace {
@@ -256,7 +255,7 @@ void Viewport::RendererSW::paintTileControls(
 		const auto pauseIconTop = !_owner->wide()
 			? (y + (height - st::groupCallPaused.height()) / 2)
 			: (pausedSpace < 3 * st::semiboldFont->height)
-			? (y + (pausedSpace / 3))
+			? (pausedSpace / 3)
 			: std::min(
 				y + (height / 2) - pauseIconSkip,
 				(nameTop

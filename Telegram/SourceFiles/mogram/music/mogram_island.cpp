@@ -5,9 +5,6 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "mogram/music/mogram_island.h"
-#ifdef Q_OS_MAC
-#include "mogram/music/mogram_island_mac.h"
-#endif
 #include "mogram/effects/mogram_black_hole.h"
 
 #include "mogram/music/mogram_island_glyphs.h"
@@ -43,12 +40,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_menu_icons.h"
 
 #include <QtCore/QPointer>
-#include <QtGui/QPaintEvent>
 #include <QtGui/QPainterPath>
-#ifdef Q_OS_MAC
-#include <QtGui/QGuiApplication>
-#include <QtGui/QScreen>
-#endif
 #include <QtSvg/QSvgRenderer>
 
 namespace Mogram::Music {
@@ -56,11 +48,7 @@ namespace {
 
 constexpr auto kType = AudioMsgId::Type::Song;
 constexpr auto kHoverDelay = crl::time(220);
-#ifdef Q_OS_MAC
-constexpr auto kLeaveDelay = crl::time(1000);
-#else
 constexpr auto kLeaveDelay = crl::time(450);
-#endif
 constexpr auto kSwapDuration = crl::time(320);
 constexpr auto kPressInDuration = crl::time(90);
 constexpr auto kPressOutDuration = crl::time(320);
@@ -85,34 +73,20 @@ constexpr auto kResize = Motion{ 0.5, 0.82 };
 
 // Размеры в точках iPhone из lib/island/metrics.ts.
 constexpr auto kIdleWidth = 95;
-#ifdef Q_OS_MAC
-constexpr auto kCompactHeight = 32;
-#else
 constexpr auto kCompactHeight = 37;
-#endif
 constexpr auto kCompactMinWidth = 150;
 constexpr auto kCompactMaxWidth = 260;
 constexpr auto kCompactPadding = 7;
 constexpr auto kCompactCover = 24;
 constexpr auto kExpandedWidth = 372;
-#ifdef Q_OS_MAC
-constexpr auto kExpandedHeight = 160;
-#else
 constexpr auto kExpandedHeight = 202;
-#endif
 constexpr auto kExpandedRadius = 46;
 constexpr auto kPadding = 18;
-#ifdef Q_OS_MAC
-constexpr auto kCover = 58;
-constexpr auto kProgressY = 97;
-constexpr auto kTransportY = 139;
-#else
 constexpr auto kCover = 52;
-constexpr auto kProgressY = 88;
-constexpr auto kTransportY = 130;
-#endif
 constexpr auto kSmall = 22;
 constexpr auto kSmallGap = 14;
+constexpr auto kProgressY = 88;
+constexpr auto kTransportY = 130;
 constexpr auto kVolumeY = 172;
 constexpr auto kBars = 5;
 constexpr auto kBarWidth = 3;
@@ -149,8 +123,7 @@ public:
 	}
 	void to(double target, Motion motion) {
 		_target = target;
-		_stiffness = std::pow(2. * M_PI / motion.response, 2);
-		_damping = 4. * M_PI * motion.damping / motion.response;
+		_motion = motion;
 	}
 	[[nodiscard]] double value() const {
 		return _value;
@@ -162,11 +135,9 @@ public:
 		return (_value == _target) && (_velocity == 0.);
 	}
 	void step(double dt, double epsilon) {
-		if (settled()) {
-			return;
-		}
-		_velocity += (-_stiffness * (_value - _target)
-			- _damping * _velocity) * dt;
+		const auto k = std::pow(2. * M_PI / _motion.response, 2);
+		const auto c = 4. * M_PI * _motion.damping / _motion.response;
+		_velocity += (-k * (_value - _target) - c * _velocity) * dt;
 		_value += _velocity * dt;
 		if (std::abs(_value - _target) < epsilon
 			&& std::abs(_velocity) < epsilon * 10.) {
@@ -178,8 +149,7 @@ private:
 	double _value = 0.;
 	double _velocity = 0.;
 	double _target = 0.;
-	double _stiffness = std::pow(2. * M_PI / kResize.response, 2);
-	double _damping = 4. * M_PI * kResize.damping / kResize.response;
+	Motion _motion = kResize;
 
 };
 
@@ -228,10 +198,10 @@ void PaintGlyph(
 		QPointF c,
 		int size,
 		QColor color = QColor(Qt::white)) {
-	using Key = std::tuple<int, int, QRgb, qreal>;
+	using Key = std::tuple<int, int, QRgb>;
 	static auto cache = base::flat_map<Key, QImage>();
-	const auto ratio = p.device()->devicePixelRatioF();
-	const auto key = Key(int(glyph), size, color.rgba(), ratio);
+	const auto ratio = style::DevicePixelRatio();
+	const auto key = Key(int(glyph), size, color.rgba());
 	auto i = cache.find(key);
 	if (i == end(cache)) {
 		auto image = QImage(
@@ -308,20 +278,12 @@ private:
 		Queue,
 	};
 
-	[[nodiscard]] bool cursorNear() const;
-#ifdef Q_OS_MAC
-	void updateDesktopHover();
-#endif
 	void dismiss();
 	void expand(bool expanded);
 	void refreshTrack();
 	void refreshState(const Media::Player::TrackState &state);
 	void startFrames();
 	bool frame();
-	[[nodiscard]] bool geometrySettled() const;
-	[[nodiscard]] bool springsSettled() const;
-	[[nodiscard]] QRect barsUpdateRect() const;
-	void updatePlayback();
 	void applyGeometry();
 	void setVolume(double volume, bool finished);
 	void dragTo(QPoint point);
@@ -337,7 +299,6 @@ private:
 	[[nodiscard]] int compactWidth() const;
 	[[nodiscard]] double expanded() const;
 	[[nodiscard]] QRectF shapeRect() const;
-	[[nodiscard]] QPainterPath shapePath() const;
 	[[nodiscard]] QRectF frameRect(int width) const;
 	[[nodiscard]] QRectF compactFrame() const;
 	[[nodiscard]] QRectF fullFrame() const;
@@ -365,27 +326,17 @@ private:
 	Ui::Animations::Simple _press;
 	base::Timer _hoverTimer;
 	base::Timer _leaveTimer;
-#ifdef Q_OS_MAC
-	base::Timer _barsTimer;
-	base::Timer _proximityTimer;
-	QRect _desktopArea;
-#endif
 	base::unique_qptr<Ui::PopupMenu> _menu;
 	std::shared_ptr<Data::DocumentMedia> _media;
-	QImage _coverRaster;
-	qint64 _coverRasterKey = 0;
-	QRectF _coverRasterRect;
-	double _coverRasterRadius = 0.;
-	qreal _coverRasterDpr = 0.;
 	Spring _width;
 	Spring _height;
 	Spring _radius;
 	Spring _expanded;
 	Spring _alpha;
 	Spring _level;
-	std::array<Spring, kBars> _audioLevels;
 	Spring _coverScale;
 	crl::time _lastFrame = 0;
+	double _phase = 0.;
 	bool _shown = false;
 	bool _wantExpanded = false;
 	Part _dragging = Part::None;
@@ -400,7 +351,6 @@ private:
 	bool _playing = false;
 	bool _playingKnown = false;
 	int _shapeTop = 0;
-	QSize _notchSize = QSize(0, 0);
 	double _centerX = 0.;
 	double _shapeLeft = 0.;
 	bool _moving = false;
@@ -413,66 +363,16 @@ Island::Island(
 	not_null<Ui::RpWidget*> parent,
 	not_null<Window::SessionController*> controller,
 	not_null<Ui::RpWidget*> anchor)
-: RpWidget(
-#ifdef Q_OS_MAC
-	nullptr
-#else
-	parent
-#endif
-)
+: RpWidget(parent)
 , _controller(controller)
 , _anchor(anchor)
 , _animation([=] { return frame(); })
 , _hoverTimer([=] { expand(true); })
 , _leaveTimer([=] {
-	if (_dragging != Part::None || (_menu && !_menu->isHidden())) {
-		return;
+	if (_dragging == Part::None) {
+		expand(false);
 	}
-	// Native window changes may deliver a leave event without cursor movement.
-	if (cursorNear()) {
-		return;
-	}
-	expand(false);
 }) {
-#ifdef Q_OS_MAC
-	// The desktop panel has an independent native window, owned by this session.
-	QObject::connect(parent, &QObject::destroyed, this, [=] { delete this; });
-	setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
-	setAttribute(Qt::WA_TranslucentBackground);
-	setAttribute(Qt::WA_ShowWithoutActivating);
-	setAttribute(Qt::WA_MacAlwaysShowToolWindow);
-	InitDesktopIsland(this);
-	// Mogram: display changes are events, not a permanent polling task.
-	const auto watchScreen = [=](QScreen *screen) {
-		QObject::connect(screen, &QScreen::geometryChanged,
-			this, [=] { relayout(); }, Qt::QueuedConnection);
-	};
-	for (const auto screen : QGuiApplication::screens()) {
-		watchScreen(screen);
-	}
-	QObject::connect(qApp, &QGuiApplication::screenAdded, this,
-		[=](QScreen *screen) { watchScreen(screen); relayout(); },
-		Qt::QueuedConnection);
-	QObject::connect(qApp, &QGuiApplication::screenRemoved, this,
-		[=] { relayout(); }, Qt::QueuedConnection);
-	QObject::connect(qApp, &QGuiApplication::primaryScreenChanged, this,
-		[=] { relayout(); }, Qt::QueuedConnection);
-	_barsTimer.setCallback([=] { frame(); });
-	_proximityTimer.setCallback([=] { updateDesktopHover(); });
-	shownValue() | rpl::on_next([=](bool shown) {
-		if (shown) {
-			_proximityTimer.callEach(50, Qt::CoarseTimer);
-		} else {
-			_proximityTimer.cancel();
-			_barsTimer.cancel();
-		}
-	}, lifetime());
-	PowerSaving::Changes() | rpl::on_next([=] {
-		if (_shown && isVisible()) {
-			startFrames();
-		}
-	}, lifetime());
-#endif
 	setMouseTracking(true);
 	hide();
 	_coverScale.jump(1.);
@@ -520,7 +420,6 @@ Island::Island(
 		relayout();
 	}, lifetime());
 
-	relayout();
 	refreshTrack();
 	refreshState(instance->getState(kType));
 }
@@ -552,34 +451,19 @@ void Island::step(int delta) {
 }
 
 bool Island::areaVisible() const {
-#ifdef Q_OS_MAC
-	return true;
-#else
 	return !_controller->adaptive().isOneColumn()
 		|| _controller->mainSectionShown();
-#endif
 }
 
 int Island::expandedWidth() const {
-#ifdef Q_OS_MAC
-	const auto target = _notchSize.isEmpty()
-		? S(kExpandedWidth)
-		: _notchSize.width() + S(206);
-	return std::max(S(kCompactMinWidth), std::min(
-		target, _desktopArea.width() - S(24)));
-#else
 	return std::max(
 		std::min(S(kExpandedWidth), _anchor->width() - S(24)),
 		S(kCompactMinWidth));
-#endif
 }
 
 int Island::compactWidth() const {
-#ifdef Q_OS_MAC
-	return std::max(S(kCompactMinWidth), _notchSize.width() + S(86));
-#else
 	// Mogram: keep the chat header clear in narrow windows.
-	if (!isWindow() && _anchor->width() < S(600)) {
+	if (_anchor->width() < S(600)) {
 		return S(kCompactHeight);
 	}
 	const auto font = style::font(S(13), style::FontFlag::Bold, 0);
@@ -589,7 +473,6 @@ int Island::compactWidth() const {
 	return std::min(
 		std::clamp(wanted, S(kCompactMinWidth), S(kCompactMaxWidth)),
 		expandedWidth());
-#endif
 }
 
 double Island::expanded() const {
@@ -688,8 +571,7 @@ void Island::refreshState(const Media::Player::TrackState &state) {
 		_length = state.id.audio()->duration();
 	}
 	const auto playing = Media::Player::ShowPauseIcon(state.state);
-	const auto playingChanged = !_playingKnown || _playing != playing;
-	if (playingChanged) {
+	if (!_playingKnown || _playing != playing) {
 		const auto animated = _playingKnown && isVisible();
 		_playingKnown = true;
 		_playing = playing;
@@ -702,70 +584,10 @@ void Island::refreshState(const Media::Player::TrackState &state) {
 		}
 		startFrames();
 	}
-	for (auto i = 0; i != kBars; ++i) {
-		_audioLevels[i].to(
-			_playing ? state.visualizerLevels[i] : 0.,
-			Motion{ 0.22, 0.9 });
-	}
-	startFrames();
-	if (playingChanged) {
-		update();
-	} else {
-		updatePlayback();
-	}
-}
-
-bool Island::geometrySettled() const {
-	return _width.settled()
-		&& _height.settled()
-		&& _radius.settled()
-		&& _expanded.settled()
-		&& _alpha.settled();
-}
-
-bool Island::springsSettled() const {
-	if (!geometrySettled() || !_level.settled() || !_coverScale.settled()) {
-		return false;
-	}
-	for (const auto &level : _audioLevels) {
-		if (!level.settled()) {
-			return false;
-		}
-	}
-	return true;
-}
-
-QRect Island::barsUpdateRect() const {
-	return barsRect().toAlignedRect().adjusted(-style::ConvertScale(2), -style::ConvertScale(2), style::ConvertScale(2), style::ConvertScale(2));
-}
-
-void Island::updatePlayback() {
-	if (!geometrySettled() || !_coverScale.settled()) {
-		update();
-		return;
-	}
-	auto dirty = QRegion(barsUpdateRect());
-	if (expanded() > 0.) {
-		const auto f = fullFrame();
-		const auto progress = progressRect();
-		const auto font = style::font(S(isWindow() ? 10 : 12), 0, 0);
-		const auto timeTop = int(progress.center().y()) - font->height / 2;
-		const auto top = std::min(progress.top(), double(timeTop));
-		const auto bottom = std::max(
-			progress.bottom(), double(timeTop + font->height));
-		dirty += QRectF(f.x(), top, f.width(), bottom - top)
-			.toAlignedRect().adjusted(-style::ConvertScale(2), -style::ConvertScale(2), style::ConvertScale(2), style::ConvertScale(2));
-	}
-	update(dirty);
+	update();
 }
 
 void Island::startFrames() {
-	if (springsSettled()) {
-		return;
-	}
-#ifdef Q_OS_MAC
-	_barsTimer.cancel();
-#endif
 	if (!_moving) {
 		_moving = true;
 		applyGeometry();
@@ -777,7 +599,6 @@ void Island::startFrames() {
 }
 
 bool Island::frame() {
-	const auto repaintAll = !geometrySettled() || !_coverScale.settled();
 	const auto now = crl::now();
 	const auto elapsed = std::min((now - _lastFrame) / 1000., 0.05);
 	auto left = elapsed;
@@ -791,51 +612,43 @@ bool Island::frame() {
 		_expanded.step(dt, 0.001);
 		_alpha.step(dt, 0.001);
 		_level.step(dt, 0.001);
-		for (auto &level : _audioLevels) {
-			level.step(dt, 0.001);
-		}
 		_coverScale.step(dt, 0.001);
 	}
-	_moving = !springsSettled();
+	const auto moving = !_width.settled()
+		|| !_height.settled()
+		|| !_radius.settled()
+		|| !_expanded.settled()
+		|| !_alpha.settled()
+		|| !_level.settled()
+		|| !_coverScale.settled();
+	const auto bars = _playing
+		&& !PowerSaving::On(PowerSaving::kAnimations);
+	if (bars) {
+		_phase += elapsed;
+	}
+	_moving = moving;
 	if (!_shown && _alpha.value() <= 0.) {
 		hide();
 		_media = nullptr;
 		Shortcuts::ToggleMediaShortcuts(false);
 		return false;
 	}
-	if (repaintAll || (!isWindow() && !_moving)) {
-		applyGeometry();
-		update();
-	} else {
-		update(barsUpdateRect());
-	}
-	return _moving;
+	applyGeometry();
+	update();
+	return moving || bars;
 }
 
 void Island::relayout() {
-#ifdef Q_OS_MAC
-	_desktopArea = DesktopIslandArea();
-	_notchSize = DesktopIslandNotchSize();
-#endif
 	if (!_shown && isHidden()) {
 		return;
 	}
-	if (!areaVisible() || (!isWindow() && _anchor->width() <= 0)) {
+	if (!areaVisible() || _anchor->width() <= 0) {
 		hide();
 		return;
 	}
-#ifdef Q_OS_MAC
-	const auto area = _desktopArea;
-	if (area.isEmpty()) {
-		hide();
-		return;
-	}
-	_shapeTop = area.y() + (_notchSize.isEmpty() ? S(8) : 0);
-#else
 	const auto area = _anchor->geometry();
-	_shapeTop = area.y() + (st::topBarHeight - S(kCompactHeight)) / 2;
-#endif
 	_centerX = area.x() + area.width() / 2.;
+	_shapeTop = area.y() + (st::topBarHeight - S(kCompactHeight)) / 2;
 	const auto target = _wantExpanded ? expandedWidth() : compactWidth();
 	if (_shown && _width.target() != target) {
 		_width.to(target, kResize);
@@ -845,7 +658,7 @@ void Island::relayout() {
 	if (_shown || _alpha.value() > 0.) {
 		show();
 		// Чёрная дыра растёт из островка и лежит над ним, пока идёт.
-		if (!isWindow() && !Mogram::BlackHole::Running()) {
+		if (!Mogram::BlackHole::Running()) {
 			raise();
 		}
 	}
@@ -855,13 +668,11 @@ void Island::relayout() {
 // сдвиг окна каждый кадр Qt догоняет копией старой картинки и всё дрожит.
 // В покое окно обжимается по форме, чтобы не перекрывать чат.
 void Island::applyGeometry() {
-	// Keep the native tracking area stable while the shape expands or collapses.
-	const auto stableCanvas = isWindow() || _moving;
-	const auto shape = stableCanvas
-		? double(expandedWidth() + S(96))
+	const auto shape = _moving
+		? double(expandedWidth() + S(48))
 		: _width.value();
-	const auto height = stableCanvas
-		? double(S(kExpandedHeight + 24) + _notchSize.height())
+	const auto height = _moving
+		? double(S(kExpandedHeight + 24))
 		: _height.value();
 	const auto left = _centerX - shape / 2.;
 	const auto x = int(std::floor(left));
@@ -872,15 +683,9 @@ void Island::applyGeometry() {
 	if (geometry() != rect) {
 		setGeometry(rect);
 	}
-	// Leave native clipping to the translucent surface. QRegion masks cut off
-	// antialiased edge pixels and make the notch's curves visibly jagged.
 }
 
 std::optional<IslandShot> Island::shot() {
-	// Desktop coordinates must not enter effects painted inside the chat.
-	if (isWindow()) {
-		return std::nullopt;
-	}
 	if (isHidden() || _alpha.value() < 0.5) {
 		return std::nullopt;
 	}
@@ -892,39 +697,7 @@ std::optional<IslandShot> Island::shot() {
 }
 
 QRectF Island::shapeRect() const {
-	const auto extra = _notchSize.isEmpty() ? (isWindow() ? S(21) * expanded() : 0.)
-		: _notchSize.height() - S(kCompactHeight) * (1. - expanded());
-	return QRectF(_shapeLeft, 0., _width.value(), _height.value() + extra);
-}
-
-QPainterPath Island::shapePath() const {
-	const auto rect = shapeRect();
-	const auto radius = std::clamp(_radius.value(), 0., rect.height() / 2.);
-	auto path = QPainterPath();
-	if (_notchSize.isEmpty()) {
-		path.addRoundedRect(rect, radius, radius);
-		return path;
-	}
-	// Ported geometry from DynamicNotch's NotchShape (GPL-3.0):
-	// https://github.com/jackson-storm/DynamicNotch
-	// Copyright 2026 Евгений Петрукович. Adapted to QPainterPath and our springs.
-	const auto baseRadius = _notchSize.height() / 3.;
-	const auto topRadius = Lerp(baseRadius - S(4), S(34), expanded());
-	const auto bottomRadius = Lerp(baseRadius, S(44), expanded());
-	const auto left = rect.left();
-	const auto right = rect.right();
-	const auto top = rect.top();
-	const auto low = rect.bottom();
-	path.moveTo(left, top);
-	path.quadTo(left + topRadius, top, left + topRadius, top + topRadius);
-	path.lineTo(left + topRadius, low - bottomRadius);
-	path.quadTo(left + topRadius, low, left + topRadius + bottomRadius, low);
-	path.lineTo(right - topRadius - bottomRadius, low);
-	path.quadTo(right - topRadius, low, right - topRadius, low - bottomRadius);
-	path.lineTo(right - topRadius, top + topRadius);
-	path.quadTo(right - topRadius, top, right, top);
-	path.closeSubpath();
-	return path;
+	return QRectF(_shapeLeft, 0., _width.value(), _height.value());
 }
 
 QRectF Island::frameRect(int width) const {
@@ -933,26 +706,20 @@ QRectF Island::frameRect(int width) const {
 }
 
 QRectF Island::compactFrame() const {
-	auto result = frameRect(compactWidth());
-	result.setHeight(_notchSize.isEmpty() ? S(kCompactHeight) : _notchSize.height());
-	return result;
+	return frameRect(compactWidth());
 }
 
 QRectF Island::fullFrame() const {
-	auto result = frameRect(expandedWidth());
-	if (!_notchSize.isEmpty()) {
-		result.adjust(S(37), _notchSize.height() / 2. + S(1), -S(37), 0);
-	}
-	return result;
+	return frameRect(expandedWidth());
 }
 
 QRectF Island::coverRect() const {
 	const auto c = compactFrame();
 	const auto f = fullFrame();
-	const auto small = isWindow() ? S(23) : S(kCompactCover);
+	const auto small = S(kCompactCover);
 	const auto compact = QRectF(
-		c.x() + (isWindow() ? S(13) : S(kCompactPadding)),
-		c.y() + (c.height() - small) / 2.,
+		c.x() + S(kCompactPadding),
+		c.y() + (S(kCompactHeight) - small) / 2.,
 		small,
 		small);
 	const auto full = QRectF(
@@ -967,10 +734,10 @@ QRectF Island::barsRect() const {
 	const auto c = compactFrame();
 	const auto f = fullFrame();
 	const auto width = BarsWidth();
-	const auto height = isWindow() ? Lerp(S(18), S(23), expanded()) : S(16);
+	const auto height = S(16);
 	const auto compact = QRectF(
-		c.x() + c.width() - (isWindow() ? S(15) : S(kCompactPadding + 4)) - width,
-		c.y() + (c.height() - height) / 2.,
+		c.x() + c.width() - S(kCompactPadding + 4) - width,
+		c.y() + (S(kCompactHeight) - height) / 2.,
 		width,
 		height);
 	const auto full = QRectF(
@@ -983,15 +750,15 @@ QRectF Island::barsRect() const {
 
 QRectF Island::progressRect() const {
 	const auto f = fullFrame();
-	const auto font = style::font(S(isWindow() ? 10 : 12), 0, 0);
+	const auto font = style::font(S(12), 0, 0);
 	const auto time = font->width(u"-00:00"_q) + S(8);
 	const auto left = f.x() + S(kPadding) + time;
 	const auto right = f.x() + f.width() - S(kPadding) - time;
 	return QRectF(
 		left,
-		f.y() + S(kProgressY) - (isWindow() ? S(7) / 2. : S(3)),
+		f.y() + S(kProgressY) - S(3),
 		std::max(right - left, 0.),
-		S(isWindow() ? 7 : 6));
+		S(6));
 }
 
 QRectF Island::volumeRect() const {
@@ -1013,13 +780,6 @@ QPointF Island::center(Part part) const {
 	const auto slot = S(kSmall + kSmallGap);
 	const auto transport = f.y() + S(kTransportY);
 	const auto volume = f.y() + S(kVolumeY);
-	if (isWindow()) {
-		if (part == Part::Heart) {
-			return { f.x() + S(kPadding + 24), transport };
-		} else if (part == Part::Speaker) {
-			return { f.right() - S(kPadding + 24), transport };
-		}
-	}
 	switch (part) {
 	case Part::Heart: return {
 		f.x() + f.width() - S(kPadding) - BarsWidth() - S(kSmallGap) - S(kSmall) / 2.,
@@ -1039,19 +799,21 @@ QPointF Island::center(Part part) const {
 
 Island::Part Island::partAt(QPoint point) const {
 	const auto shape = shapeRect();
-	const auto path = shapePath();
+	auto path = QPainterPath();
+	const auto radius = std::clamp(_radius.value(), 0., shape.height() / 2.);
+	path.addRoundedRect(shape, radius, radius);
 	if (!path.contains(QPointF(point))) {
 		return Part::None;
 	} else if (expanded() < 0.6) {
 		return Part::Body;
 	}
-	const auto isNear = [&](Part part, int hit) {
+	const auto nearValue = [&](Part part, int hit) {
 		const auto c = center(part);
 		return std::abs(point.x() - c.x()) <= hit
 			&& std::abs(point.y() - c.y()) <= hit;
 	};
 	for (const auto part : { Part::Previous, Part::Play, Part::Next }) {
-		if (isNear(part, S(24))) {
+		if (nearValue(part, S(24))) {
 			return part;
 		}
 	}
@@ -1063,16 +825,13 @@ Island::Part Island::partAt(QPoint point) const {
 			Part::Filter,
 			Part::Lyrics,
 			Part::Queue }) {
-		if (isWindow() && part != Part::Heart && part != Part::Speaker) {
-			continue;
-		}
-		if (isNear(part, S(16))) {
+		if (nearValue(part, S(16))) {
 			return part;
 		}
 	}
 	if (progressRect().adjusted(0, -S(10), 0, S(10)).contains(QPointF(point))) {
 		return Part::Progress;
-	} else if (!isWindow() && volumeRect().adjusted(-S(4), -S(10), S(4), S(10)).contains(QPointF(point))) {
+	} else if (volumeRect().adjusted(-S(4), -S(10), S(4), S(10)).contains(QPointF(point))) {
 		return Part::Volume;
 	}
 	const auto info = QRectF(
@@ -1142,17 +901,13 @@ void Island::paintEvent(QPaintEvent *e) {
 	auto hq = PainterHighQualityEnabler(p);
 	p.setOpacity(alpha);
 	const auto shape = shapeRect();
-	const auto path = shapePath();
+	const auto radius = std::clamp(_radius.value(), 0., shape.height() / 2.);
+	auto path = QPainterPath();
+	path.addRoundedRect(shape, radius, radius);
 	// Mogram: плеер серый, в цвет темы, а не чёрный.
 	p.fillPath(path, QColor(st::boxBg->c));
-	if (isWindow()) {
-		p.strokePath(path, QPen(QColor(255, 255, 255, 51), S(1)));
-	}
 	p.setClipPath(path);
-	if (!_coverScale.settled()
-		|| e->region().intersects(coverRect().toAlignedRect().adjusted(-style::ConvertScale(2), -style::ConvertScale(2), style::ConvertScale(2), style::ConvertScale(2)))) {
-		paintCover(p);
-	}
+	paintCover(p);
 	// Mogram: fade header details as the island shrinks to its cover.
 	const auto details = std::clamp(
 		(shape.width() - S(kCompactHeight))
@@ -1161,11 +916,6 @@ void Island::paintEvent(QPaintEvent *e) {
 		1.);
 	p.setOpacity(alpha * details);
 	paintBars(p);
-	if (geometrySettled()
-		&& _coverScale.settled()
-		&& barsUpdateRect().contains(e->region().boundingRect())) {
-		return;
-	}
 	paintHeart(p);
 	const auto progress = expanded();
 	const auto compact = 1. - std::clamp(progress / 0.2, 0., 1.);
@@ -1197,48 +947,14 @@ void Island::paintCover(QPainter &p) {
 		p.fillPath(path, QColor(st::windowBgOver->c));
 		return;
 	}
-	// Keep animated artwork on the original sampling path. Settled artwork is
-	// rasterized once at the destination DPR, including its fractional placement
-	// and rounded mask, so subsequent paints only copy destination-sized pixels.
+	p.save();
+	p.setClipPath(path, Qt::IntersectClip);
 	const auto side = std::min(cover.width(), cover.height());
 	const auto source = QRect(
 		(cover.width() - side) / 2,
 		(cover.height() - side) / 2,
 		side,
 		side);
-	if (geometrySettled() && _coverScale.settled()) {
-		const auto ratio = devicePixelRatioF();
-		const auto physical = QRectF(
-			rect.x() * ratio,
-			rect.y() * ratio,
-			rect.width() * ratio,
-			rect.height() * ratio).toAlignedRect().adjusted(-1, -1, 1, 1);
-		const auto origin = QPointF(physical.x() / ratio, physical.y() / ratio);
-		const auto local = rect.translated(-origin);
-		if (_coverRasterKey != cover.cacheKey()
-			|| _coverRasterRect != local
-			|| _coverRasterRadius != radius
-			|| _coverRasterDpr != ratio
-			|| _coverRaster.size() != physical.size()) {
-			_coverRaster = QImage(
-				physical.size(), QImage::Format_ARGB32_Premultiplied);
-			_coverRaster.setDevicePixelRatio(ratio);
-			_coverRaster.fill(Qt::transparent);
-			auto q = QPainter(&_coverRaster);
-			q.setRenderHints(p.renderHints());
-			q.setClipPath(path.translated(-origin));
-			q.drawImage(local, cover, source);
-			q.end();
-			_coverRasterKey = cover.cacheKey();
-			_coverRasterRect = local;
-			_coverRasterRadius = radius;
-			_coverRasterDpr = ratio;
-		}
-		p.drawImage(origin, _coverRaster);
-		return;
-	}
-	p.save();
-	p.setClipPath(path, Qt::IntersectClip);
 	p.drawImage(rect, cover, source);
 	p.restore();
 }
@@ -1247,13 +963,16 @@ void Island::paintBars(QPainter &p) {
 	const auto rect = barsRect();
 	const auto accent = CurrentCoverAccent();
 	const auto color = accent.isValid() ? accent : QColor(Qt::white);
+	const auto level = std::clamp(_level.value(), 0., 1.);
 	const auto bar = S(kBarWidth);
 	const auto gap = S(kBarGap);
+	static constexpr auto kSpeed = std::array{ 9.1, 6.7, 11.3, 7.9, 10.2 };
+	static constexpr auto kShift = std::array{ 0.0, 1.7, 0.6, 2.4, 1.1 };
 	p.setPen(Qt::NoPen);
 	p.setBrush(color);
 	for (auto i = 0; i != kBars; ++i) {
-		const auto level = std::clamp(_audioLevels[i].value(), 0., 1.);
-		const auto value = Lerp(0.16, 1., level);
+		const auto wave = 0.5 + 0.5 * std::sin(_phase * kSpeed[i] + kShift[i]);
+		const auto value = Lerp(0.22, 0.3 + 0.7 * wave, level);
 		const auto height = std::max(rect.height() * value, double(bar));
 		const auto x = rect.x() + i * (bar + gap);
 		const auto y = rect.y() + (rect.height() - height) / 2.;
@@ -1269,7 +988,7 @@ void Island::paintHeart(QPainter &p) {
 	const auto c = compactFrame();
 	const auto from = QPointF(
 		c.x() + c.width() - S(kCompactPadding + 4) - BarsWidth() / 2.,
-		c.y() + c.height() / 2.);
+		c.y() + S(kCompactHeight) / 2.);
 	const auto to = center(Part::Heart);
 	const auto at = QPointF(Lerp(from.x(), to.x(), e), Lerp(from.y(), to.y(), e));
 	const auto track = CurrentQueueTrack();
@@ -1292,9 +1011,6 @@ void Island::paintHeart(QPainter &p) {
 }
 
 void Island::paintCompactTitle(QPainter &p) {
-#ifdef Q_OS_MAC
-	return;
-#endif
 	const auto c = compactFrame();
 	const auto font = style::font(S(13), style::FontFlag::Bold, 0);
 	const auto left = c.x() + S(kCompactPadding + kCompactCover + 10);
@@ -1312,9 +1028,9 @@ void Island::paintCompactTitle(QPainter &p) {
 void Island::paintTrack(QPainter &p, const QRectF &rect, double ratio) {
 	const auto line = rect.height() / 2.;
 	p.setPen(Qt::NoPen);
-	const auto color = isWindow() ? QColor(255, 255, 255, 128) : TrackColor();
+	const auto color = TrackColor();
 	auto track = color;
-	track.setAlpha(isWindow() ? 38 : 64);
+	track.setAlpha(64);
 	p.setBrush(track);
 	p.drawRoundedRect(rect, line, line);
 	p.setBrush(color);
@@ -1374,26 +1090,23 @@ void Island::paintPlay(QPainter &p) {
 	const auto was = _playing ? Glyph::Play : Glyph::Pause;
 	if (t < 1.) {
 		p.setOpacity(opacity * (1. - t));
-		PaintGlyphScaled(p, was, c, S(isWindow() ? 32 : 30), base * Lerp(1., 0.4, t));
+		PaintGlyphScaled(p, was, c, S(30), base * Lerp(1., 0.4, t));
 	}
 	p.setOpacity(opacity * t);
-	PaintGlyphScaled(p, now, c, S(isWindow() ? 32 : 30), base * Lerp(0.4, 1., t));
+	PaintGlyphScaled(p, now, c, S(30), base * Lerp(0.4, 1., t));
 	p.setOpacity(opacity);
 }
 
 void Island::paintExpanded(QPainter &p) {
 	const auto f = fullFrame();
 	const auto heart = center(Part::Heart);
-	const auto left = int(f.x() + S(kPadding + kCover + (isWindow() ? 15 : 12)));
-	const auto titleRight = isWindow()
-		? f.right() - S(kPadding) - BarsWidth() - S(12)
-		: heart.x() - S(kSmall) / 2. - S(10);
+	const auto left = int(f.x() + S(kPadding + kCover + 12));
 	const auto width = std::max(
-		int(titleRight) - left,
+		int(heart.x() - S(kSmall) / 2. - S(10)) - left,
 		0);
-	const auto titleFont = style::font(S(isWindow() ? 16 : 15), style::FontFlag::Bold, 0);
-	const auto artistFont = style::font(S(isWindow() ? 14 : 13), 0, 0);
-	const auto timeFont = style::font(S(isWindow() ? 10 : 12), 0, 0);
+	const auto titleFont = style::font(S(15), style::FontFlag::Bold, 0);
+	const auto artistFont = style::font(S(13), 0, 0);
+	const auto timeFont = style::font(S(12), 0, 0);
 	const auto top = int(f.y() + S(kPadding) + (S(kCover)
 		- titleFont->height - S(2) - artistFont->height) / 2.);
 	p.setPen(Qt::white);
@@ -1429,9 +1142,7 @@ void Island::paintExpanded(QPainter &p) {
 	p.drawText(
 		QRect(int(progress.x() + progress.width()) + S(8), timeTop, timeWidth, timeFont->height),
 		Qt::AlignRight | Qt::AlignVCenter,
-		isWindow()
-			? Ui::FormatDurationText(_length / 1000)
-			: u"-"_q + Ui::FormatDurationText(std::max(_length - played, crl::time(0)) / 1000));
+		u"-"_q + Ui::FormatDurationText(std::max(_length - played, crl::time(0)) / 1000));
 
 	const auto &settings = Core::App().settings();
 	const auto skip = [&](Part part, Glyph glyph, bool enabled) {
@@ -1442,13 +1153,6 @@ void Island::paintExpanded(QPainter &p) {
 		PaintGlyphScaled(p, glyph, center(part), S(34), 1. - 0.12 * press);
 		p.setOpacity(opacity);
 	};
-	if (isWindow()) {
-		skip(Part::Previous, Glyph::Back, previousAvailable());
-		paintPlay(p);
-		skip(Part::Next, Glyph::Forward, nextAvailable());
-		PaintGlyph(p, Glyph::Output, center(Part::Speaker), S(24), kMuted);
-		return;
-	}
 	paintToggle(
 		p,
 		Part::Shuffle,
@@ -1494,62 +1198,22 @@ void Island::paintExpanded(QPainter &p) {
 	paintToggle(p, Part::Queue, Glyph::Queue, false, true);
 }
 
-
-bool Island::cursorNear() const {
-	const auto margin = isWindow() ? S(16) : 0;
-	return shapeRect().adjusted(-margin, -margin, margin, margin)
-		.contains(mapFromGlobal(QCursor::pos()));
-}
-
-#ifdef Q_OS_MAC
-void Island::updateDesktopHover() {
-	// Transparent native canvas must not cover controls in the main window.
-	SetDesktopIslandMouseInput(this, _shown && !isHidden()
-		&& (_dragging != Part::None
-			|| shapePath().contains(mapFromGlobal(QCursor::pos()))));
-	if (!_shown || isHidden()) {
-		return;
-	}
-	// Observe proximity without extending the native mask or intercepting clicks.
-	if (cursorNear()) {
-		_leaveTimer.cancel();
-		if (!_wantExpanded && !_hoverTimer.isActive()) {
-			_hoverTimer.callOnce(kHoverDelay);
-		}
-	} else {
-		_hoverTimer.cancel();
-		if (_wantExpanded && !_leaveTimer.isActive()) {
-			_leaveTimer.callOnce(kLeaveDelay);
-		}
-	}
-}
-#endif
-
 void Island::enterEventHook(QEnterEvent *e) {
-#ifdef Q_OS_MAC
-	updateDesktopHover();
-#else
 	if (partAt(mapFromGlobal(QCursor::pos())) != Part::None) {
 		_leaveTimer.cancel();
 		if (!_wantExpanded) {
 			_hoverTimer.callOnce(kHoverDelay);
 		}
 	}
-
-#endif
 	RpWidget::enterEventHook(e);
 }
 
 void Island::leaveEventHook(QEvent *e) {
-#ifdef Q_OS_MAC
-	updateDesktopHover();
-#else
 	_hoverTimer.cancel();
 	if (_wantExpanded) {
 		_leaveTimer.callOnce(kLeaveDelay);
 	}
 	setCursor(style::cur_default);
-#endif
 	RpWidget::leaveEventHook(e);
 }
 
@@ -1565,9 +1229,6 @@ void Island::dragTo(QPoint point) {
 
 void Island::mouseMoveEvent(QMouseEvent *e) {
 	const auto part = partAt(e->pos());
-#ifdef Q_OS_MAC
-	updateDesktopHover();
-#else
 	if (part == Part::None) {
 		_hoverTimer.cancel();
 		if (_wantExpanded && _dragging == Part::None && !_leaveTimer.isActive()) {
@@ -1579,7 +1240,6 @@ void Island::mouseMoveEvent(QMouseEvent *e) {
 			_hoverTimer.callOnce(kHoverDelay);
 		}
 	}
-#endif
 	if (_dragging != Part::None) {
 		dragTo(e->pos());
 	}
@@ -1664,16 +1324,13 @@ void Island::activate(Part part) {
 		break;
 	case Part::Cover:
 		expand(false);
-		// Finish the native panel's mouse release before handing input to the app.
-		crl::on_main(this, [=] {
-			_controller->hideLayer(anim::type::instant);
-			ShowFullscreenPlayer(_controller);
-		});
+		ShowFullscreenPlayer(_controller);
 		break;
 	case Part::Heart:
 		if (const auto track = CurrentQueueTrack(); !track.id.isEmpty()) {
 			const auto liked = !IsLiked(track.id);
-			if (SetLiked(track, liked) && liked) {
+			SetLiked(track, liked);
+			if (liked) {
 				_heartPop.start([=] { update(); }, 0., 1., crl::time(360), anim::easeOutCubic);
 			}
 		}
@@ -1769,13 +1426,6 @@ void UpdateIsland(
 		bool create) {
 	auto &islands = Islands();
 	auto island = islands[parent.get()].data();
-	if (Mogram::Settings::Int(u"player.presentation"_q) != 1) {
-		if (island) {
-			delete island;
-		}
-		islands.remove(parent.get());
-		return;
-	}
 	if (!island) {
 		if (!create) {
 			islands.remove(parent.get());

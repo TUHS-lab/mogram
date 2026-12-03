@@ -30,8 +30,7 @@ public:
 	[[nodiscard]] QImage frame(
 		QSize size,
 		not_null<PeerData*> peer,
-		bool paused,
-		bool unmasked = false);
+		bool paused);
 	[[nodiscard]] bool ready() const;
 
 private:

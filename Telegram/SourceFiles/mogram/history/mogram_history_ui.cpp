@@ -10,7 +10,6 @@
 #include "ui/boxes/confirm_box.h"
 #include "ui/painter.h"
 #include "mogram/plugins/mogram_plugin_install.h"
-#include "mogram/ui/mogram_box_parts.h"
 #include "base/unixtime.h"
 #include "lang/lang_keys.h"
 
@@ -81,10 +80,6 @@ constexpr auto kPageSize = 50;
 struct PageState {
 	int32 cursorEvent = 0;
 	int64 cursorId = 0;
-	uint64 cursorPeer = 0;
-	int64 cursorRevision = 0;
-	int generation = 0;
-	std::optional<QString> newer;
 	bool loading = false;
 	bool finished = false;
 };
@@ -92,7 +87,6 @@ struct PageState {
 struct HistoryFilter {
 	int period = 0; // 0 все, 1 сутки, 2 неделя, 3 месяц.
 	int type = 0;   // 0 все, 1 фото, 2 видео, 3 голосовые, 4 кружки, 5 файлы.
-	QString text;
 };
 
 using Key = std::pair<uint64, int64>;
@@ -139,8 +133,7 @@ struct CardParts {
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
 		p.setBrush(st::windowBg);
-		const auto radius = BoxParts::SurfaceRadius(22);
-		p.drawRoundedRect(card->rect(), radius, radius);
+		p.drawRoundedRect(card->rect(), 22, 22);
 	});
 	slot->show();
 	card->show();
@@ -275,130 +268,6 @@ void ConfirmAndRun(
 	}));
 }
 
-void AddTextDiff(
-		not_null<Ui::VerticalLayout*> card,
-		const QString &previous,
-		const QString &current) {
-	if (previous == current) {
-		card->add(
-			object_ptr<Ui::FlatLabel>(
-				card,
-				U(Mogram::Lang::Tr("Текст не изменился")),
-				st::boxLabel),
-			QMargins(
-				style::ConvertScale(14), style::ConvertScale(8),
-				style::ConvertScale(14), style::ConvertScale(10)));
-		return;
-	}
-	static const auto lineStyle = [] {
-		auto result = st::boxLabel;
-		result.style.font = result.style.font->monospace();
-		result.textFg = st::windowFg;
-		return result;
-	}();
-	const auto before = previous.isEmpty() ? QStringList() : previous.split(u'\n');
-	const auto after = current.isEmpty() ? QStringList() : current.split(u'\n');
-	const auto beforeCount = int(before.size());
-	const auto afterCount = int(after.size());
-	const auto inset = style::ConvertScale(10);
-	const auto number = QString::number(std::max(beforeCount, afterCount));
-	const auto column = std::max(style::ConvertScale(28),
-		lineStyle.style.font->width(number) + inset);
-	const auto marker = style::ConvertScale(22);
-	const auto vertical = style::ConvertScale(3);
-	const auto lines = card->add(
-		object_ptr<Ui::VerticalLayout>(card),
-		QMargins(inset, style::ConvertScale(7), inset, inset),
-		style::al_justify);
-	const auto append = [&](QChar sign, int left, int right, const QString &text) {
-		const auto row = lines->add(
-			object_ptr<Ui::VerticalLayout>(lines),
-			QMargins(),
-			style::al_justify);
-		const auto label = row->add(
-			object_ptr<Ui::FlatLabel>(
-				row,
-				text.isEmpty() ? QString(1, u' ') : text,
-				lineStyle),
-			QMargins(2 * column + marker, vertical, style::ConvertScale(6), vertical));
-		label->setSelectable(true);
-		label->setBreakEverywhere(true);
-		row->paintOn([=](QPainter &p) {
-			p.fillRect(row->rect(), st::boxBg);
-			const auto changed = sign != u' ';
-			const auto accent = sign == u'-'
-				? st::statisticsChartLineRed
-				: st::statisticsChartLineGreen;
-			const auto gutter = QRect(0, 0, 2 * column, row->height());
-			p.fillRect(gutter, st::windowBgOver);
-			if (changed) {
-				auto wash = accent->c;
-				wash.setAlphaF(0.17);
-				p.fillRect(row->rect(), wash);
-				wash.setAlphaF(0.19);
-				p.fillRect(QRect(left ? 0 : column, 0, column, row->height()), wash);
-			}
-			p.setFont(lineStyle.style.font->f);
-			p.setPen(st::windowSubTextFg->c);
-			const auto y = vertical + lineStyle.style.font->ascent;
-			const auto drawNumber = [&](int index, int start) {
-				if (index) {
-					const auto number = QString::number(index);
-					p.drawText(start + (column - lineStyle.style.font->width(number)) / 2,
-						y, number);
-				}
-			};
-			drawNumber(left, 0);
-			drawNumber(right, column);
-			if (changed) {
-				p.setPen(accent->c);
-				p.drawText(2 * column + style::ConvertScale(7), y, QString(1, sign));
-			}
-		});
-		row->show();
-	};
-	const auto width = afterCount + 1;
-	const auto bounded = (int64(beforeCount + 1) * width <= 100000);
-	auto lcs = std::vector<int>(bounded ? (beforeCount + 1) * width : 0);
-	const auto length = [&](int oldLine, int newLine) -> int& {
-		return lcs[oldLine * width + newLine];
-	};
-	if (bounded) {
-		for (auto oldLine = beforeCount - 1; oldLine >= 0; --oldLine) {
-			for (auto newLine = afterCount - 1; newLine >= 0; --newLine) {
-				length(oldLine, newLine) = (before[oldLine] == after[newLine])
-					? 1 + length(oldLine + 1, newLine + 1)
-					: std::max(length(oldLine + 1, newLine), length(oldLine, newLine + 1));
-			}
-		}
-	}
-	auto oldLine = 0;
-	auto newLine = 0;
-	while (oldLine < beforeCount || newLine < afterCount) {
-		if (bounded && oldLine < beforeCount && newLine < afterCount
-			&& before[oldLine] == after[newLine]) {
-			append(u' ', oldLine + 1, newLine + 1, before[oldLine]);
-			++oldLine;
-			++newLine;
-		} else if (oldLine < beforeCount
-			&& (!bounded || newLine == afterCount
-				|| length(oldLine + 1, newLine) >= length(oldLine, newLine + 1))) {
-			append(u'-', oldLine + 1, 0, before[oldLine]);
-			++oldLine;
-		} else {
-			append(u'+', 0, newLine + 1, after[newLine]);
-			++newLine;
-		}
-	}
-	// The card already has a width when an asynchronous page adds the diff.
-	// Justified children need an initial resize to lay out their rows.
-	const auto available = card->widthNoMargins() - 2 * inset;
-	if (available > 0) {
-		lines->resizeToWidth(available);
-	}
-	lines->show();
-}
-
 void HistoryBox(
 		not_null<Ui::GenericBox*> box,
 		not_null<Window::SessionController*> controller,
@@ -420,17 +289,8 @@ void HistoryBox(
 			? (peerId ? U(Mogram::Lang::Tr("Удалённые")) : U(Mogram::Lang::Tr("Удалённые везде")))
 			: U(Mogram::Lang::Tr("История правок")));
 	const auto selection = std::make_shared<Selection>();
-	auto search = static_cast<Ui::InputField*>(nullptr);
-	if (!messageId && deleted) {
-		search = content->add(
-			object_ptr<Ui::InputField>(
-				content,
-				st::defaultInputField,
-				Ui::InputField::Mode::NoNewlines,
-				rpl::single(U(Mogram::Lang::Tr("Поиск по удалённым")))),
-			st::boxPadding);
-		search->setText(filter.text);
 
+	if (!messageId && deleted) {
 		const auto periods = std::vector<QString>{
 			U(Mogram::Lang::Tr("За всё время")), U(Mogram::Lang::Tr("За сутки")), U(Mogram::Lang::Tr("За неделю")), U(Mogram::Lang::Tr("За месяц")) };
 		const auto types = std::vector<QString>{
@@ -446,7 +306,6 @@ void HistoryBox(
 			st::dialogsPickCancel);
 		AddButtonsRow(content, { periodButton, typeButton });
 		const auto reopen = [=](HistoryFilter next) {
-			next.text = search->getLastText().trimmed();
 			box->closeBox();
 			controller->show(Box(
 				HistoryBox,
@@ -543,29 +402,12 @@ void HistoryBox(
 		});
 	}
 
-	if (!deleted && !messageId
-		&& !Settings::Bool(u"history.save_edited"_q)) {
-		const auto enable = Ui::CreateChild<Ui::RoundButton>(
-			content.get(),
-			rpl::single(U(Mogram::Lang::Tr("Сохранять прошлые версии правок"))),
-			st::dialogsPickButton);
-		AddButtonsRow(content, { enable });
-		enable->setClickedCallback([=] {
-			Settings::SetBool(u"history.save_edited"_q, true);
-			enable->hide();
-		});
-	}
-
-	const auto emptyWrap = content->add(
-		object_ptr<Ui::SlideWrap<Ui::FlatLabel>>(
+	const auto empty = content->add(
+		object_ptr<Ui::FlatLabel>(
 			content,
-			object_ptr<Ui::FlatLabel>(
-				content,
-				U(Mogram::Lang::Tr("Загрузка...")),
-				st::boxLabel),
-			QMargins(style::ConvertScale(24), style::ConvertScale(12), style::ConvertScale(24), style::ConvertScale(12))));
-	const auto empty = emptyWrap->entity();
-	emptyWrap->toggle(true, anim::type::instant);
+			U(Mogram::Lang::Tr("Загрузка...")),
+			st::boxLabel),
+		QMargins(24, 12, 24, 12));
 	const auto list = content->add(
 		object_ptr<Ui::VerticalLayout>(content),
 		QMargins(),
@@ -593,54 +435,27 @@ void HistoryBox(
 		return QString();
 	}();
 
-	const auto moreWrap = content->add(
-		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
-			content,
-			object_ptr<Ui::VerticalLayout>(content)),
-		QMargins(),
-		style::al_justify);
-	const auto more = Ui::CreateChild<Ui::RoundButton>(
-		moreWrap->entity(),
-		rpl::single(U(Mogram::Lang::Tr("Показать ещё"))),
-		st::dialogsPickCancel);
-	AddButtonsRow(moreWrap->entity(), { more });
-	moreWrap->toggle(false, anim::type::instant);
-
 	const auto loadMore = [=] {
 		if (state->loading || state->finished) {
 			return;
 		}
 		state->loading = true;
-		const auto generation = state->generation;
-		const auto query = search ? search->getLastText().trimmed() : QString();
 		store->loadPage(PageQuery{
 			.peer = peerId,
 			.kind = kind,
 			.id = messageId,
 			.beforeEvent = state->cursorEvent,
 			.beforeId = state->cursorId,
-			.beforePeer = state->cursorPeer,
-			.beforeRevision = state->cursorRevision,
 			.since = sinceEvent,
 			.mediaLike = mediaLike,
-			.text = query,
-			.limit = kPageSize + 1,
+			.limit = kPageSize,
 		}, [=](std::vector<Snapshot> rows) {
-			if (!weakList || !weakEmpty || state->generation != generation) {
-				return;
-			}
 			state->loading = false;
-			state->finished = (rows.size() <= kPageSize);
-			if (!state->finished) {
-				rows.pop_back();
+			if (rows.size() < kPageSize) {
+				state->finished = true;
 			}
-			moreWrap->toggle(!state->finished, anim::type::instant);
-			if (messageId && !state->cursorRevision && !rows.empty()) {
-				const auto item = session->data().message(
-					FullMsgId(PeerId(peerId), MsgId(messageId)));
-				state->newer = item
-					? std::optional(item->originalText().text)
-					: rows.front().currentText;
+			if (!weakList || !weakEmpty) {
+				return;
 			}
 			for (const auto &row : rows) {
 				auto head = FormatTime(row.event)
@@ -663,52 +478,19 @@ void HistoryBox(
 				const auto parts = AddCard(weakList);
 				const auto card = parts.card;
 				const auto key = Key(row.peer, row.id);
-				const auto title = card->add(
+				card->add(
 					object_ptr<Ui::FlatLabel>(
 						card,
 						head,
 						st::defaultSubsectionTitle),
-					messageId
-						? QMargins(style::ConvertScale(14), style::ConvertScale(10),
-							style::ConvertScale(14), 0)
-						: QMargins(style::ConvertScale(18), style::ConvertScale(14), style::ConvertScale(56), 0));
-				if (messageId) {
-					title->setTextColorOverride(st::windowSubTextFg->c);
-				}
-				if (messageId && state->newer) {
-					AddTextDiff(card, row.text, *state->newer);
-				} else {
-					card->add(
-						object_ptr<Ui::FlatLabel>(card, body, st::boxLabel),
-						QMargins(style::ConvertScale(18), style::ConvertScale(6), style::ConvertScale(56), style::ConvertScale(14)));
-				}
-				if (messageId) {
-					state->newer = row.text;
-				} else if (!deleted) {
-					const auto compare = Ui::CreateChild<Ui::RoundButton>(
-						card.get(),
-						rpl::single(U(Mogram::Lang::Tr("Что изменилось"))),
-						st::dialogsPickCancel);
-					AddButtonsRow(card, { compare });
-					compare->setClickedCallback([=] {
-						ShowRevisionsBox(controller, row.peer, row.id);
-					});
-				}
+					QMargins(18, 14, 56, 0));
+				card->add(
+					object_ptr<Ui::FlatLabel>(
+						card,
+						body,
+						st::boxLabel),
+					QMargins(18, 6, 56, 14));
 				if (deleted) {
-					const auto original = FullMsgId(PeerId(row.peer), MsgId(row.id));
-					if (!query.isEmpty() && FindGhost(session, original)) {
-						const auto jump = Ui::CreateChild<Ui::RoundButton>(
-							card.get(),
-							rpl::single(U(Mogram::Lang::Tr("Перейти к сообщению"))),
-							st::dialogsPickCancel);
-						AddButtonsRow(card, { jump });
-						jump->setClickedCallback([=] {
-							if (const auto item = FindGhost(session, original)) {
-								box->closeBox();
-								controller->showMessage(item);
-							}
-						});
-					}
 					selection->removers[key] = parts.collapse;
 					AddCheck(card, false, [=](bool on) {
 						selection->set(key, on);
@@ -720,41 +502,24 @@ void HistoryBox(
 			if (!rows.empty()) {
 				state->cursorEvent = rows.back().event;
 				state->cursorId = rows.back().id;
-				state->cursorPeer = rows.back().peer;
-				state->cursorRevision = rows.back().revision;
 			}
 			weakEmpty->setText(list->count()
 				? QString()
 				: (deleted
-					? U(Mogram::Lang::Tr(query.isEmpty()
-						? "Здесь пока нет удалённых сообщений."
-						: "Ничего не найдено"))
+					? U(Mogram::Lang::Tr("Здесь пока нет удалённых сообщений."))
 					: U(Mogram::Lang::Tr("Здесь пока нет сохранённых правок."))));
-			emptyWrap->toggle(!list->count(), anim::type::instant);
+			weakEmpty->setVisible(!list->count());
 		});
 	};
-	more->setClickedCallback(loadMore);
 	loadMore();
-	if (search) {
-		const auto timer = new QTimer(search);
-		timer->setSingleShot(true);
-		QObject::connect(timer, &QTimer::timeout, search, loadMore);
-		search->changes() | rpl::on_next([=] {
-			const auto generation = state->generation + 1;
-			*state = PageState();
-			state->generation = generation;
-			moreWrap->toggle(false, anim::type::instant);
-			selection->picked.clear();
-			selection->setters.clear();
-			selection->removers.clear();
-			selection->changed.fire({});
-			list->clear();
-			empty->setText(U(Mogram::Lang::Tr("Загрузка...")));
-			emptyWrap->toggle(true, anim::type::instant);
-			timer->start(250);
-		}, search->lifetime());
-	}
+
+	const auto more = Ui::CreateChild<Ui::RoundButton>(
+		content.get(),
+		rpl::single(U(Mogram::Lang::Tr("Показать ещё"))),
+		st::dialogsPickCancel);
+	more->setClickedCallback(loadMore);
 	if (messageId) {
+		AddButtonsRow(content, { more });
 		return;
 	}
 	const auto switchKind = Ui::CreateChild<Ui::RoundButton>(
@@ -768,7 +533,7 @@ void HistoryBox(
 			peerId,
 			deleted ? Kind::Edited : Kind::Deleted);
 	});
-	AddButtonsRow(content, { switchKind });
+	AddButtonsRow(content, { more, switchKind });
 	Ui::AddSkip(content, 10);
 }
 
@@ -835,7 +600,7 @@ void ChatsBox(
 				weakList,
 				U(Mogram::Lang::Tr("История пока пуста.")),
 				st::boxLabel),
-			QMargins(style::ConvertScale(24), style::ConvertScale(12), style::ConvertScale(24), style::ConvertScale(12)));
+			QMargins(24, 12, 24, 12));
 	}
 	for (const auto &[peer, counts] : rows) {
 		const auto parts = AddCard(weakList);
@@ -1048,7 +813,7 @@ void FillGhostMenu(
 		not_null<Ui::PopupMenu*> menu,
 		not_null<Window::SessionController*> controller,
 		std::vector<not_null<HistoryItem*>> items,
-		Fn<void(FullMsgId)> reply) {
+		Fn<void(const TextWithTags &)> insertText) {
 	if (items.empty()) {
 		return;
 	}
@@ -1081,12 +846,26 @@ void FillGhostMenu(
 	const auto suffix = (count > 1)
 		? (u" ("_q + QString::number(count) + ')')
 		: QString();
-	if (count == 1 && reply) {
-		const auto id = entries.front().id;
-		menu->addAction(
-			QString::fromUtf8(Mogram::Lang::Tr("Ответить")),
-			[=] { reply(id); },
-			&st::menuIconReply);
+	if (count == 1) {
+		const auto &first = entries.front();
+		menu->addAction(QString::fromUtf8(Mogram::Lang::Tr("Ответить")), [=] {
+			if (!insertText) {
+				return;
+			}
+			// <blockquote><a href=…>Имя</a>\nтекст</blockquote>, затем строка.
+			auto result = TextWithTags();
+			const auto quote = first.name + '\n' + first.text;
+			result.text = quote + '\n';
+			const auto both = TextUtilities::TagWithAdded(
+				first.link,
+				Ui::InputField::kTagBlockquote);
+			result.tags.push_back({ 0, int(first.name.size()), both });
+			result.tags.push_back({
+				int(first.name.size()),
+				int(quote.size() - first.name.size()),
+				Ui::InputField::kTagBlockquote });
+			insertText(result);
+		}, &st::menuIconReply);
 	}
 	menu->addAction(QString::fromUtf8(Mogram::Lang::Tr("Переслать")) + suffix, [=] {
 		Window::ShowChooseRecipientBox(controller, [=](

@@ -59,7 +59,7 @@ public:
 	}
 
 private:
-	AbstractStructure *_p = nullptr;
+	AbstractStructure *_p;
 
 };
 

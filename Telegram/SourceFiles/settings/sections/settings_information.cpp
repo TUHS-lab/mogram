@@ -6,7 +6,6 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/sections/settings_information.h"
-#include "mogram/appearance/mogram_appearance.h"
 #include "mogram/plugins/mogram_plugin_install.h"
 #include "mogram/ui/mogram_box_parts.h"
 
@@ -35,7 +34,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/unread_badge_paint.h"
 #include "ui/ui_utility.h"
 #include "core/application.h"
-#include "core/ui_integration.h" // TextContext: глаза стримера в кастомных эмодзи.
 #include "core/click_handler_types.h"
 #include "core/core_settings.h"
 #include "chat_helpers/emoji_suggestions_widget.h"
@@ -61,73 +59,19 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/mtproto_dc_options.h"
 #include "window/window_session_controller.h"
 #include "window/window_controller.h"
-#include "window/window_logout_box.h"
 #include "window/window_peer_menu.h"
 #include "apiwrap.h"
 #include "api/api_peer_photo.h"
 #include "api/api_user_names.h"
 #include "api/api_user_privacy.h"
-#include "apiwrap.h"
 #include "base/call_delayed.h"
 #include "base/options.h"
-#include "base/random.h"
 #include "base/unixtime.h"
-#include "boxes/peers/edit_peer_color_box.h"
-#include "boxes/add_contact_box.h"
-#include "boxes/premium_limits_box.h"
-#include "boxes/username_box.h"
-#include "chat_helpers/emoji_suggestions_widget.h"
-#include "core/application.h"
-#include "core/click_handler_types.h"
-#include "core/core_settings.h"
-#include "data/business/data_business_chatbots.h"
-#include "data/data_changes.h"
-#include "data/data_channel.h"
-#include "data/data_peer_values.h"
-#include "data/data_premium_limits.h"
-#include "data/data_session.h"
-#include "data/data_user.h"
-#include "info/profile/info_profile_badge.h"
-#include "info/profile/info_profile_phone_menu.h"
-#include "info/profile/info_profile_values.h"
-#include "lang/lang_keys.h"
-#include "main/main_account.h"
-#include "main/main_domain.h"
-#include "main/main_session.h"
-#include "menu/menu_mark_as_read.h"
-#include "mtproto/mtproto_dc_options.h"
-#include "settings/business/settings_chatbots.h"
-#include "settings/sections/settings_main.h"
-#include "settings/settings_builder.h"
-#include "settings/settings_common_session.h"
-#include "ui/boxes/confirm_box.h"
-#include "ui/controls/button_context_menu.h"
-#include "ui/controls/userpic_button.h"
-#include "ui/text/text_utilities.h"
-#include "ui/widgets/fields/input_field.h"
-#include "ui/widgets/menu/menu_add_action_callback_factory.h"
-#include "ui/widgets/box_content_divider.h"
-#include "ui/widgets/buttons.h"
-#include "ui/widgets/labels.h"
-#include "ui/widgets/popup_menu.h"
-#include "ui/wrap/padding_wrap.h"
-#include "ui/wrap/slide_wrap.h"
-#include "ui/wrap/vertical_layout.h"
-#include "ui/wrap/vertical_layout_reorder.h"
-#include "ui/delayed_activation.h"
-#include "ui/new_badges.h"
-#include "ui/painter.h"
-#include "ui/ui_utility.h"
-#include "ui/unread_badge_paint.h"
-#include "ui/vertical_list.h"
-#include "window/window_controller.h"
-#include "window/window_logout_box.h"
-#include "window/window_peer_menu.h"
-#include "window/window_session_controller.h"
-
+#include "base/random.h"
 #include "styles/style_chat.h" // popupMenuExpandedSeparator
-#include "styles/style_menu_icons.h"
+#include "styles/style_layers.h"
 #include "styles/style_settings.h"
+#include "styles/style_menu_icons.h"
 #include "styles/style_window.h"
 #include "mogram/streamer/mogram_streamer.h"
 
@@ -136,11 +80,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace Settings {
 
-[[nodiscard]] const style::SettingsButton &AccountButtonStyle() {
-	if (!Mogram::Appearance::UseMaterial3()) {
-		return st::mainMenuAddAccountButton;
-	}
-	// Mogram: пилюли аккаунтов, как пункты бокового меню.
+// Mogram: строки аккаунтов и «Добавить аккаунт» пилюлей, как остальные
+// пункты меню.
+[[nodiscard]] const style::SettingsButton &PillAccountButtonStyle() {
 	static const auto result = [] {
 		auto copy = st::mainMenuAddAccountButton;
 		copy.padding = style::margins(
@@ -447,12 +389,9 @@ void ShowMenu(
 	menu->popup(QCursor::pos());
 }
 
+// Mogram: группа строк лежит на одной скруглённой подложке.
 [[nodiscard]] not_null<Ui::VerticalLayout*> AddCard(
 		not_null<Ui::VerticalLayout*> outer) {
-	if (!Mogram::Appearance::UseMaterial3()) {
-		return outer;
-	}
-	// Mogram: группа строк лежит на одной скруглённой подложке.
 	const auto card = outer->add(
 		object_ptr<Ui::VerticalLayout>(outer),
 		QMargins(12, 0, 12, 0));
@@ -476,8 +415,7 @@ not_null<Ui::SettingsButton*> AddRow(
 		bool markedValue = false,
 		Fn<void(not_null<Ui::PopupMenu*>)> menuExtender = nullptr,
 		const style::icon *copyIcon = nullptr,
-		Fn<void(const QString &)> copyAction = nullptr,
-		Ui::Text::MarkedContext context = {}) {
+		Fn<void(const QString &)> copyAction = nullptr) {
 	const auto wrap = markedValue
 		? AddButtonWithIcon(
 			container,
@@ -497,8 +435,7 @@ not_null<Ui::SettingsButton*> AddRow(
 			wrap,
 			rpl::duplicate(value),
 			st::settingsButton,
-			rpl::duplicate(label),
-			std::move(context));
+			rpl::duplicate(label));
 	}
 	const auto forcopy = Ui::CreateChild<QString>(wrap.get());
 	wrap->setAcceptBoth();
@@ -739,8 +676,7 @@ void SetupRows(
 			} else {
 				QGuiApplication::clipboard()->setText(shown);
 			}
-		},
-		Core::TextContext({ .session = session }));
+		});
 	if (targets) {
 		targets->phone = phoneButton;
 	}
@@ -821,20 +757,9 @@ void SetupBio(
 	const auto limits = Data::PremiumLimits(&self->session());
 	const auto defaultLimit = limits.aboutLengthDefault();
 	const auto premiumLimit = limits.aboutLengthPremium();
-	const auto inset = style::ConvertScale(12);
-	// Mogram: keep the bio and its character counter on one card.
-	const auto card = container->add(
-		object_ptr<Ui::VerticalLayout>(container),
-		st::settingsBioMargins);
-	card->paintRequest() | rpl::on_next([=] {
-		auto p = QPainter(card);
-		Mogram::BoxParts::PaintCard(p, card->rect());
-	}, card->lifetime());
 	const auto bioStyle = [=] {
 		auto result = st::settingsBio;
-		result.textBgActive = result.textBg;
-		result.textMargins.setLeft(inset);
-		result.textMargins.setRight(inset + st::boxTextFont->spacew
+		result.textMargins.setRight(st::boxTextFont->spacew
 			+ st::boxTextFont->width('-' + QString::number(premiumLimit)));
 		return result;
 	};
@@ -842,19 +767,20 @@ void SetupBio(
 	const auto current = Ui::AttachAsChild(container, self->about());
 	const auto changed = Ui::CreateChild<rpl::event_stream<bool>>(
 		container.get());
-	const auto bio = card->add(
+	const auto bio = container->add(
 		object_ptr<Ui::InputField>(
-			card,
+			container,
 			*style,
 			Ui::InputField::Mode::MultiLine,
 			tr::lng_bio_placeholder(),
-			*current));
+			*current),
+		st::settingsBioMargins);
 	if (targets) {
 		targets->bio = bio;
 	}
 
 	const auto countdown = Ui::CreateChild<Ui::FlatLabel>(
-		card,
+		container.get(),
 		QString(),
 		st::settingsBioCountdown);
 
@@ -863,7 +789,7 @@ void SetupBio(
 		countdown->widthValue()
 	) | rpl::on_next([=](QRect geometry, int width) {
 		countdown->move(
-			geometry.x() + geometry.width() - width - inset,
+			geometry.x() + geometry.width() - width,
 			geometry.y() + style->textMargins.top());
 	}, countdown->lifetime());
 
@@ -983,7 +909,7 @@ void SetupAccountsWrap(
 	auto result = object_ptr<Ui::SettingsButton>(
 		parent,
 		rpl::duplicate(text),
-		AccountButtonStyle());
+		PillAccountButtonStyle());
 	const auto raw = result.data();
 
 	{
@@ -1017,7 +943,7 @@ void SetupAccountsWrap(
 		+ userpicSkip * 2;
 	raw->heightValue(
 	) | rpl::on_next([=](int height) {
-		const auto left = AccountButtonStyle().iconLeft
+		const auto left = PillAccountButtonStyle().iconLeft
 			+ (st::settingsIconAdd.width() - userpicSize) / 2;
 		const auto top = (height - userpicSize) / 2;
 		state->userpic.setGeometry(left, top, userpicSize, userpicSize);
@@ -1088,9 +1014,21 @@ void SetupAccountsWrap(
 		}
 
 		if (!isActive) {
-			auto logoutCallback = crl::guard(session, [=] {
-				Window::ShowLogoutOptions(&window->window(), session);
-			});
+			auto logoutCallback = [=] {
+				const auto callback = [=](Fn<void()> &&close) {
+					close();
+					Core::App().logoutWithChecks(&session->account());
+				};
+				window->show(
+					Ui::MakeConfirmBox({
+						.text = Window::LogoutConfirmationText(
+							&session->account()),
+						.confirmed = crl::guard(session, callback),
+						.confirmText = tr::lng_settings_logout(),
+						.confirmStyle = &st::attentionBoxButton,
+					}),
+					Ui::LayerOption::CloseOther);
+			};
 			addAction({
 				.text = tr::lng_settings_logout(tr::now),
 				.handler = std::move(logoutCallback),
@@ -1170,15 +1108,13 @@ not_null<Ui::SlideWrap<Ui::SettingsButton>*> AccountsList::setupAdd() {
 			CreateButtonWithIcon(
 				_outer.get(),
 				tr::lng_menu_add_account(),
-				AccountButtonStyle(),
+				PillAccountButtonStyle(),
 				{
 					&st::settingsIconAdd,
 					IconType::Round,
 					&st::windowBgActive
 				}),
-			Mogram::Appearance::UseMaterial3()
-				? QMargins(10, 1, 10, 1)
-				: QMargins()))->setDuration(0);
+			QMargins(10, 1, 10, 1)))->setDuration(0);
 	const auto button = result->entity();
 	Mogram::BoxParts::MakePill(button, [] { return st::mainMenuBg->c; });
 
@@ -1318,10 +1254,7 @@ void AccountsList::rebuild() {
 				_controller,
 				account,
 				std::move(callback),
-				nextIsLocked),
-				Mogram::Appearance::UseMaterial3()
-					? QMargins(10, 0, 10, 0)
-					: QMargins()));
+				nextIsLocked), QMargins(10, 0, 10, 0)));
 			Mogram::BoxParts::MakePill(
 				button.get(),
 				[] { return st::mainMenuBg->c; });

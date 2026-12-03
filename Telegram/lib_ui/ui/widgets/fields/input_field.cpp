@@ -6,7 +6,6 @@
 //
 #include "ui/widgets/fields/input_field.h"
 
-#include "ui/mogram_style.h"
 #include "base/platform/base_platform_info.h"
 #include "base/qt_signal_producer.h"
 #include "base/qt/qt_common_adapters.h"
@@ -1529,71 +1528,6 @@ bool WasInsertTillTheEndOfTag(
 	return true;
 }
 
-struct FragmentState {
-	not_null<const QTextDocument*> document;
-	QTextBlock block;
-	QTextBlock::iterator i;
-};
-
-[[nodiscard]] FragmentState FragmentStateAt(
-		not_null<const QTextDocument*> document,
-		int position) {
-	auto state = FragmentState{ document, document->findBlock(position) };
-	if (state.block != document->end()) {
-		state.i = state.block.begin();
-	}
-	return state;
-}
-
-bool SkipInvalidFragments(FragmentState &state) {
-	const auto document = state.document;
-	if (state.block == document->end()) {
-		return false;
-	}
-	while (state.i.atEnd()) {
-		state.block = state.block.next();
-		if (state.block == document->end()) {
-			return false;
-		}
-		state.i = state.block.begin();
-	}
-	return true;
-}
-
-void MoveToNextFragment(FragmentState &state) {
-	const auto document = state.document;
-	Expects(state.block != document->end());
-	Expects(!state.i.atEnd());
-
-	++state.i;
-}
-
-bool MoveToPreviousFragment(FragmentState &state) {
-	const auto document = state.document;
-	Expects(state.block != document->end());
-	Expects(!state.i.atEnd());
-
-	while (state.i == state.block.begin()) {
-		if (state.block == document->begin()) {
-			state.block = document->end();
-			return false;
-		}
-		state.block = state.block.previous();
-		state.i = state.block.end();
-	}
-	--state.i;
-	return true;
-}
-
-[[nodiscard]] int FragmentStart(const FragmentState &state) {
-	return state.i.fragment().position();
-}
-
-[[nodiscard]] int FragmentEnd(const FragmentState &state) {
-	const auto fragment = state.i.fragment();
-	return fragment.position() + fragment.length();
-}
-
 struct FormattingAction {
 	enum class Type {
 		Invalid,
@@ -1956,7 +1890,7 @@ InputField::InputField(
 	nullptr,
 	nullptr,
 	Qt::WidgetShortcut) {
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_MAC
 	_systemTextReplaces = std::make_unique<SystemTextReplaces>();
 #endif
 	_inner->setDocument(CreateChild<InputDocument>(_inner.get(), _st));
@@ -1992,9 +1926,7 @@ InputField::InputField(
 	}
 
 	// Mogram: у скруглённого поля текст не липнет к краю.
-	if (MogramStyle::UseMaterial3()
-		&& _st.borderRadius > 0
-		&& (_st.border || _st.borderActive)) {
+	if (_st.borderRadius > 0 && (_st.border || _st.borderActive)) {
 		_additionalMargins = QMargins(
 			std::max(0, std::min(14, _st.borderRadius) - _st.textMargins.left()),
 			0,
@@ -2945,9 +2877,7 @@ void InputField::paintSurrounding(
 		QRect clip,
 		float64 errorDegree,
 		float64 focusedDegree) {
-	if (MogramStyle::UseMaterial3()
-		&& _st.borderRadius > 0
-		&& (_st.border || _st.borderActive)) {
+	if (_st.borderRadius > 0 && (_st.border || _st.borderActive)) {
 		paintRoundSurrounding(p, clip, errorDegree, focusedDegree);
 	} else {
 		paintFlatSurrounding(p, clip, errorDegree, focusedDegree);
@@ -2988,14 +2918,8 @@ void InputField::paintFlatSurrounding(
 	if (_st.textBg->c.alphaF() > 0.) {
 		p.fillRect(clip, _st.textBg);
 	}
-	const auto border = (!MogramStyle::UseMaterial3()
-		&& !_st.border
-		&& _st.borderActive
-		&& _st.borderRadius == st::defaultInputField.borderRadius)
-		? st::lineWidth
-		: _st.border;
-	if (border) {
-		p.fillRect(0, height() - border, width(), border, _st.borderFg);
+	if (_st.border) {
+		p.fillRect(0, height() - _st.border, width(), _st.border, _st.borderFg);
 	}
 	const auto borderShownDegree = _a_borderShown.value(1.);
 	const auto borderOpacity = _a_borderOpacity.value(_borderVisible ? 1. : 0.);
@@ -4650,7 +4574,7 @@ void InputField::keyPressEventInner(QKeyEvent *e) {
 			|| key == Qt::Key_PageUp
 			|| key == Qt::Key_PageDown)) {
 		e->ignore();
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_MAC
 	} else if (key == Qt::Key_E && e->modifiers().testFlag(Qt::ControlModifier)) {
 		const auto cursor = textCursor();
 		const auto start = cursor.selectionStart();
@@ -4660,7 +4584,7 @@ void InputField::keyPressEventInner(QKeyEvent *e) {
 				getTextWithTagsPart(start, end).text,
 				QClipboard::FindBuffer);
 		}
-#endif // Q_OS_MACOS
+#endif // Q_OS_MAC
 	} else {
 		const auto text = e->text();
 		auto cursor = textCursor();
@@ -4844,19 +4768,68 @@ auto InputField::selectionEditLinkData(EditLinkSelection selection) const
 	}
 	Assert(!link.isEmpty());
 
-	const auto stateTag = [&](const FragmentState &state) {
+	struct State {
+		QTextBlock block;
+		QTextBlock::iterator i;
+	};
+	const auto document = _inner->document();
+	const auto skipInvalid = [&](State &state) {
+		if (state.block == document->end()) {
+			return false;
+		}
+		while (state.i.atEnd()) {
+			state.block = state.block.next();
+			if (state.block == document->end()) {
+				return false;
+			}
+			state.i = state.block.begin();
+		}
+		return true;
+	};
+	const auto moveToNext = [&](State &state) {
+		Expects(state.block != document->end());
+		Expects(!state.i.atEnd());
+
+		++state.i;
+	};
+	const auto moveToPrevious = [&](State &state) {
+		Expects(state.block != document->end());
+		Expects(!state.i.atEnd());
+
+		while (state.i == state.block.begin()) {
+			if (state.block == document->begin()) {
+				state.block = document->end();
+				return false;
+			}
+			state.block = state.block.previous();
+			state.i = state.block.end();
+		}
+		--state.i;
+		return true;
+	};
+	const auto stateTag = [&](const State &state) {
 		const auto format = state.i.fragment().charFormat();
 		return format.property(kTagProperty).toString();
 	};
-	const auto stateTagHasLink = [&](const FragmentState &state) {
+	const auto stateTagHasLink = [&](const State &state) {
 		const auto tag = stateTag(state);
 		return (tag == link)
 			|| TextUtilities::SplitTags(tag).contains(QStringView(link));
 	};
-	auto state = FragmentStateAt(_inner->document(), position);
-	for (; SkipInvalidFragments(state); MoveToNextFragment(state)) {
-		const auto fragmentStart = FragmentStart(state);
-		const auto fragmentEnd = FragmentEnd(state);
+	const auto stateStart = [&](const State &state) {
+		return state.i.fragment().position();
+	};
+	const auto stateEnd = [&](const State &state) {
+		const auto fragment = state.i.fragment();
+		return fragment.position() + fragment.length();
+	};
+	auto state = State{ document->findBlock(position) };
+	if (state.block != document->end()) {
+		state.i = state.block.begin();
+	}
+	for (; skipInvalid(state); moveToNext(state)) {
+		const auto fragmentStart = stateStart(state);
+		const auto fragmentEnd = stateEnd(state);
 		if (fragmentEnd <= position) {
 			continue;
 		} else if (fragmentStart >= selection.till) {
@@ -4866,12 +4839,12 @@ auto InputField::selectionEditLinkData(EditLinkSelection selection) const
 			auto start = fragmentStart;
 			auto finish = fragmentEnd;
 			auto copy = state;
-			while (MoveToPreviousFragment(copy) && stateTagHasLink(copy)) {
-				start = FragmentStart(copy);
+			while (moveToPrevious(copy) && stateTagHasLink(copy)) {
+				start = stateStart(copy);
 			}
-			while (SkipInvalidFragments(state) && stateTagHasLink(state)) {
-				finish = FragmentEnd(state);
-				MoveToNextFragment(state);
+			while (skipInvalid(state) && stateTagHasLink(state)) {
+				finish = stateEnd(state);
+				moveToNext(state);
 			}
 			return { start, finish, link };
 		}
@@ -4908,15 +4881,64 @@ InputFieldTextRange InputField::selectionEditMarkdownTagRange(
 		? (selection.from - 1)
 		: selection.from;
 
-	const auto stateTagHasMatch = [&](const FragmentState &state) {
+	struct State {
+		QTextBlock block;
+		QTextBlock::iterator i;
+	};
+	const auto document = _inner->document();
+	const auto skipInvalid = [&](State &state) {
+		if (state.block == document->end()) {
+			return false;
+		}
+		while (state.i.atEnd()) {
+			state.block = state.block.next();
+			if (state.block == document->end()) {
+				return false;
+			}
+			state.i = state.block.begin();
+		}
+		return true;
+	};
+	const auto moveToNext = [&](State &state) {
+		Expects(state.block != document->end());
+		Expects(!state.i.atEnd());
+
+		++state.i;
+	};
+	const auto moveToPrevious = [&](State &state) {
+		Expects(state.block != document->end());
+		Expects(!state.i.atEnd());
+
+		while (state.i == state.block.begin()) {
+			if (state.block == document->begin()) {
+				state.block = document->end();
+				return false;
+			}
+			state.block = state.block.previous();
+			state.i = state.block.end();
+		}
+		--state.i;
+		return true;
+	};
+	const auto stateTagHasMatch = [&](const State &state) {
 		const auto format = state.i.fragment().charFormat();
 		return TextUtilities::SplitTags(
 			format.property(kTagProperty).toString()).contains(tag);
 	};
-	auto state = FragmentStateAt(_inner->document(), position);
-	for (; SkipInvalidFragments(state); MoveToNextFragment(state)) {
-		const auto fragmentStart = FragmentStart(state);
-		const auto fragmentEnd = FragmentEnd(state);
+	const auto stateStart = [&](const State &state) {
+		return state.i.fragment().position();
+	};
+	const auto stateEnd = [&](const State &state) {
+		const auto fragment = state.i.fragment();
+		return fragment.position() + fragment.length();
+	};
+	auto state = State{ document->findBlock(position) };
+	if (state.block != document->end()) {
+		state.i = state.block.begin();
+	}
+	for (; skipInvalid(state); moveToNext(state)) {
+		const auto fragmentStart = stateStart(state);
+		const auto fragmentEnd = stateEnd(state);
 		if (fragmentEnd <= position) {
 			continue;
 		} else if (fragmentStart > position) {
@@ -4926,12 +4948,12 @@ InputFieldTextRange InputField::selectionEditMarkdownTagRange(
 			auto from = fragmentStart;
 			auto till = fragmentEnd;
 			auto copy = state;
-			while (MoveToPreviousFragment(copy) && stateTagHasMatch(copy)) {
-				from = FragmentStart(copy);
+			while (moveToPrevious(copy) && stateTagHasMatch(copy)) {
+				from = stateStart(copy);
 			}
-			while (SkipInvalidFragments(state) && stateTagHasMatch(state)) {
-				till = FragmentEnd(state);
-				MoveToNextFragment(state);
+			while (skipInvalid(state) && stateTagHasMatch(state)) {
+				till = stateEnd(state);
+				moveToNext(state);
 			}
 			return { from, till };
 		}

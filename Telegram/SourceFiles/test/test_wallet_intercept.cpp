@@ -7,7 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "test/test_wallet_intercept.h"
 
-#if defined _DEBUG || defined TDESKTOP_RELEASE_TEST_HARNESS
+#ifdef _DEBUG
 
 #include "gram/api/gram_api_request.h"
 #include "mtproto/mtp_instance.h"
@@ -1522,4 +1522,4 @@ void AppendWalletInterceptSelfTest(not_null<Runner*> runner) {
 
 } // namespace Test
 
-#endif // _DEBUG || TDESKTOP_RELEASE_TEST_HARNESS
+#endif // _DEBUG

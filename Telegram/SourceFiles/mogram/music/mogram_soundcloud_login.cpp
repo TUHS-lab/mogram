@@ -4,7 +4,6 @@
 // mogram-id: 8b14f3d2
 #include "mogram/music/mogram_soundcloud_login.h"
 
-#include "mogram/appearance/mogram_appearance.h"
 #include "mogram/lang/mogram_lang.h"
 #include "mogram/music/mogram_soundcloud.h"
 #include "mogram/plugins/mogram_plugin_install.h"
@@ -635,18 +634,6 @@ void ShowSoundCloudLogin(Fn<void()> onLoggedIn, Fn<void()> onClosed) {
 
 #if defined Q_OS_LINUX || defined Q_OS_MAC
 		const auto python = Python3Executable();
-		const auto openBrowserFallback = [=](bool retryAutoLogin) {
-			*busy = false;
-			if (!OpenSoundCloudInBrowser()) {
-				setStatus(Tr("Не получилось запустить браузер. Токен можно ввести вручную."));
-			} else if (retryAutoLogin) {
-				setStatus(Tr("В браузере нет входа в SoundCloud. Войдите на soundcloud.com и нажмите ещё раз."));
-				return;
-			} else {
-				setStatus(Tr("Автовход не сработал. Войдите в SoundCloud в браузере и введите токен вручную."));
-			}
-			manual->toggle(true, anim::type::normal);
-		};
 		const auto autoLogin = [=] {
 			*busy = true;
 			setStatus(Tr("Ищу вход в браузере…"));
@@ -666,9 +653,7 @@ void ShowSoundCloudLogin(Fn<void()> onLoggedIn, Fn<void()> onClosed) {
 				});
 			});
 			timeout->start(40 * 1000);
-			QObject::connect(process, &QProcess::finished, process, [=](
-					int code,
-					QProcess::ExitStatus exitStatus) {
+			QObject::connect(process, &QProcess::finished, process, [=](int code) {
 				const auto output = QString::fromUtf8(
 					process->readAllStandardOutput());
 				process->deleteLater();
@@ -701,9 +686,15 @@ void ShowSoundCloudLogin(Fn<void()> onLoggedIn, Fn<void()> onClosed) {
 					login(token);
 					return;
 				}
-				openBrowserFallback(!*timedOut
-					&& exitStatus == QProcess::NormalExit
-					&& code == 2);
+				*busy = false;
+				if (code == 2) {
+					setStatus(Tr("В браузере нет входа в SoundCloud. Войдите на soundcloud.com и нажмите ещё раз."));
+					if (OpenSoundCloudInBrowser()) {
+						return;
+					}
+				}
+				setStatus(Tr("Не получилось запустить браузер. Токен можно ввести вручную."));
+				manual->toggle(true, anim::type::normal);
 			});
 			QObject::connect(process, &QProcess::errorOccurred, process, [=](QProcess::ProcessError error) {
 				if (error != QProcess::FailedToStart) {
@@ -715,7 +706,9 @@ void ShowSoundCloudLogin(Fn<void()> onLoggedIn, Fn<void()> onClosed) {
 				if (!guarded) {
 					return;
 				}
-				openBrowserFallback(false);
+				*busy = false;
+				setStatus(Tr("Не получилось запустить браузер. Токен можно ввести вручную."));
+				manual->toggle(true, anim::type::normal);
 			});
 			process->start();
 		};
@@ -738,34 +731,30 @@ void ShowSoundCloudLogin(Fn<void()> onLoggedIn, Fn<void()> onClosed) {
 #if defined Q_OS_LINUX || defined Q_OS_MAC
 			if (!python.isEmpty()) {
 				autoLogin();
-			} else {
-				openBrowserFallback(false);
+				return;
 			}
+			setStatus(Tr("Нужен python3. Токен можно ввести вручную."));
 #else // Q_OS_LINUX || Q_OS_MAC
 			setStatus(Tr("Автовход пока только на Linux и macOS. Введите токен вручную."));
-			manual->toggle(true, anim::type::normal);
 #endif // Q_OS_LINUX || Q_OS_MAC
+			manual->toggle(true, anim::type::normal);
 		};
 		field->submits() | rpl::on_next(submit, field->lifetime());
 
-		// Keep both actions full-width in either interface style.
+		// Две пилюли на всю ширину, как кнопка «Копировать» в эталоне.
 		static const auto stMain = [] {
 			auto result = st::defaultActiveButton;
 			result.height = style::ConvertScale(44);
 			result.textTop = style::ConvertScale(12);
-			if (Appearance::UseMaterial3()) {
-				result.radius = style::ConvertScale(22);
-				result.fullRadius = true;
-			}
+			result.radius = style::ConvertScale(22);
+			result.fullRadius = true;
 			return result;
 		}();
 		static const auto stSecond = [] {
-			auto result = Appearance::UseMaterial3() ? BoxParts::PillLight() : st::defaultLightButton;
+			auto result = BoxParts::PillLight();
 			result.height = style::ConvertScale(44);
 			result.textTop = style::ConvertScale(12);
-			if (Appearance::UseMaterial3()) {
-				result.radius = style::ConvertScale(22);
-			}
+			result.radius = style::ConvertScale(22);
 			return result;
 		}();
 		const auto addPill = [=](

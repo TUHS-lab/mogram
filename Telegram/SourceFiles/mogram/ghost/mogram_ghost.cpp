@@ -3,12 +3,10 @@
 // of MOGRAM_NOTICE.md (section 7(b)): keep this notice when copying.
 // mogram-id: 26415de3
 #include "mogram/ghost/mogram_ghost.h"
-#include "mogram/appearance/mogram_appearance.h"
 #include "mogram/lang/mogram_lang.h"
 #include "mogram/perf/mogram_perf.h"
 
 #include "mogram/settings/mogram_settings.h"
-#include "mogram/ui/mogram_box_parts.h"
 
 #include "api/api_updates.h"
 #include "core/application.h"
@@ -80,8 +78,7 @@ struct Flags {
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
 		p.setBrush(st::windowBg);
-		const auto radius = BoxParts::SurfaceRadius(22);
-		p.drawRoundedRect(card->rect(), radius, radius);
+		p.drawRoundedRect(card->rect(), 22, 22);
 	}, card->lifetime());
 	return card;
 }
@@ -97,29 +94,16 @@ void AddScheduleToggle(
 		style::al_justify);
 	row->resize(row->width(), 52);
 	row->setPointerCursor(true);
-	const auto animation = Appearance::UseMaterial3()
-		? row->lifetime().make_state<Ui::Animations::Simple>()
-		: nullptr;
-	if (!animation) {
-		const auto toggle = BoxParts::MakeSwitch(row, Settings::BoolValue(key));
-		row->widthValue() | rpl::on_next([=](int width) {
-			toggle->moveToRight(
-				style::ConvertScale(18),
-				(row->height() - toggle->height()) / 2,
-				width);
-		}, row->lifetime());
-	}
+	const auto anim = row->lifetime().make_state<Ui::Animations::Simple>();
 	row->setClickedCallback([=] {
 		const auto now = !Settings::Bool(key);
 		Settings::SetBool(key, now);
-		if (animation) {
-			animation->start(
-				[=] { row->update(); },
-				now ? 0. : 1.,
-				now ? 1. : 0.,
-				180,
-				anim::easeOutCubic);
-		}
+		anim->start(
+			[=] { row->update(); },
+			now ? 0. : 1.,
+			now ? 1. : 0.,
+			180,
+			anim::easeOutCubic);
 	});
 	row->paintRequest(
 	) | rpl::on_next([=] {
@@ -131,10 +115,7 @@ void AddScheduleToggle(
 			QRect(18, 0, row->width() - 90, row->height()),
 			Qt::AlignVCenter | Qt::AlignLeft,
 			title);
-		if (!animation) {
-			return;
-		}
-		const auto t = animation->value(Settings::Bool(key) ? 1. : 0.);
+		const auto t = anim->value(Settings::Bool(key) ? 1. : 0.);
 		const auto pill = QRectF(row->width() - 18 - 46, (row->height() - 28) / 2., 46, 28);
 		p.setPen(Qt::NoPen);
 		p.setBrush(anim::color(QColor(0x3A, 0x3A, 0x3C), QColor(0x0A, 0x84, 0xFF), t));

@@ -8,7 +8,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/chat/attach/attach_bot_webview_linux_shell.h"
 
 #include "ui/style/style_core_palette.h"
-
 #include "styles/style_layers.h"
 #include "styles/style_payments.h"
 
@@ -16,7 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 
-#if !defined Q_OS_WIN && !defined Q_OS_MACOS
+#if !defined Q_OS_WIN && !defined Q_OS_MAC
 
 namespace Ui::BotWebView::LinuxShell {
 namespace {
@@ -72,17 +71,13 @@ constexpr auto kShellOriginCheck =
 
 } // namespace
 
-QByteArray InstallScript(const QString &shellToken, bool devTools) {
+QByteArray InstallScript(const QString &shellToken) {
 	const auto css = QString::fromUtf8(PageCss());
 	const auto body = QString::fromUtf8(BodyHtml());
 	auto pageJs = PageJs();
 	pageJs.replace(
 		QByteArray("TDESKTOP_SHELL_TOKEN_PLACEHOLDER"),
 		JsonValue(shellToken));
-	// Mogram: allow the native inspector menu in the shell header.
-	pageJs.replace(
-		"MOGRAM_SHELL_DEVTOOLS_PLACEHOLDER",
-		devTools ? "true" : "false");
 
 	auto script = QByteArray();
 	script += "if (window === window.top && ";
@@ -241,4 +236,4 @@ QJsonObject ColorPayload(const ResolvedColors &colors) {
 
 } // namespace Ui::BotWebView::LinuxShell
 
-#endif // !Q_OS_WIN && !Q_OS_MACOS
+#endif // !Q_OS_WIN && !Q_OS_MAC

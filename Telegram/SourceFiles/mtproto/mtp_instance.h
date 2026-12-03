@@ -23,7 +23,6 @@ class Session;
 class DcOptions;
 class Config;
 struct ConfigFields;
-struct ProxyData;
 class AuthKey;
 using AuthKeyPtr = std::shared_ptr<AuthKey>;
 using AuthKeysList = std::vector<AuthKeyPtr>;
@@ -100,8 +99,7 @@ public:
 
 	// Main thread.
 	void killSession(ShiftedDcId shiftedDcId);
-	void killSessionsByShift(int shift);
-	[[nodiscard]] bool killSessionIfIdle(ShiftedDcId shiftedDcId);
+	void stopSession(ShiftedDcId shiftedDcId);
 	void reInitConnection(DcId dcId);
 	void logout(Fn<void()> done);
 
@@ -137,7 +135,7 @@ public:
 	void requestConfigIfOld();
 	void requestCDNConfig();
 	void setUserPhone(const QString &phone);
-	void badConfigurationError(const ProxyData &proxy);
+	void badConfigurationError();
 
 	void restartedByTimeout(ShiftedDcId shiftedDcId);
 	[[nodiscard]] rpl::producer<ShiftedDcId> restartsByTimeout() const;

@@ -7,10 +7,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "base/flags.h"
-#include "base/runtime_composer.h"
-#include "base/weak_ptr.h"
 #include "history/view/history_view_object.h"
+#include "base/runtime_composer.h"
+#include "base/flags.h"
+#include "base/weak_ptr.h"
+#include "iv/iv_rich_page.h"
 #include "ui/userpic_view.h"
 
 class History;
@@ -30,7 +31,6 @@ struct ReactionId;
 
 namespace Iv {
 struct BuiltRichQuote;
-struct RichPageBlocksSlice;
 } // namespace Iv
 
 namespace Window {
@@ -677,8 +677,7 @@ public:
 	[[nodiscard]] virtual bool toggleSelectionByHandlerClick(
 		const ClickHandlerPtr &handler) const;
 	[[nodiscard]] virtual bool allowTextSelectionByHandler(
-		const ClickHandlerPtr &handler,
-		bool fromTouch) const;
+		const ClickHandlerPtr &handler) const;
 
 	[[nodiscard]] bool usesBubblePattern(const PaintContext &context) const;
 
@@ -750,6 +749,7 @@ public:
 		Data::ReactionId,
 		std::unique_ptr<Ui::ReactionFlyAnimation>>;
 
+	void animateUnreadEffect();
 	[[nodiscard]] virtual auto takeEffectAnimation()
 	-> std::unique_ptr<Ui::ReactionFlyAnimation>;
 

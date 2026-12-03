@@ -7,17 +7,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "chat_helpers/tabbed_panel.h"
 
-#include "base/options.h"
-#include "chat_helpers/tabbed_selector.h"
-#include "core/application.h"
-#include "data/stickers/data_stickers.h"
-#include "data/data_session.h"
-#include "main/main_session.h"
-#include "ui/image/image_prepare.h"
 #include "ui/widgets/shadow.h"
+#include "ui/image/image_prepare.h"
 #include "ui/ui_utility.h"
+#include "chat_helpers/tabbed_selector.h"
 #include "window/window_session_controller.h"
-
+#include "main/main_session.h"
+#include "data/data_session.h"
+#include "data/stickers/data_stickers.h"
+#include "core/application.h"
+#include "base/options.h"
 #include "styles/style_chat_helpers.h"
 
 namespace ChatHelpers {
@@ -373,12 +372,7 @@ void TabbedPanel::startOpacityAnimation(bool hiding) {
 
 void TabbedPanel::startShowAnimation() {
 	if (!_a_show.animating()) {
-		const auto ratio = style::DevicePixelRatio();
 		auto image = grabForAnimation();
-		if (image.size() != size() * ratio) {
-			// Rendering the selector can relayout the window and resize us.
-			image = grabForAnimation();
-		}
 
 		const auto origin = _showAnimationOrigin.value_or(_dropDown
 			? Ui::PanelAnimation::Origin::TopRight
@@ -386,11 +380,12 @@ void TabbedPanel::startShowAnimation() {
 		_showAnimation = std::make_unique<Ui::PanelAnimation>(
 			_selector->st().showAnimation,
 			origin);
-		const auto full = QRect(QPoint(), image.size() / ratio);
-		const auto inner = full.marginsRemoved(st::emojiPanMargins);
+		auto inner = rect().marginsRemoved(st::emojiPanMargins);
 		_showAnimation->setFinalImage(
 			std::move(image),
-			QRect(inner.topLeft() * ratio, inner.size() * ratio),
+			QRect(
+				inner.topLeft() * style::DevicePixelRatio(),
+				inner.size() * style::DevicePixelRatio()),
 			st::emojiPanRadius);
 		_showAnimation->setCornerMasks(Images::CornersMask(st::emojiPanRadius));
 		_showAnimation->start();

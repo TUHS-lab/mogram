@@ -13,13 +13,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/stickers_emoji_pack.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
-#include "data/stickers/data_custom_emoji.h"
 #include "data/data_peer.h"
 #include "data/data_session.h"
+#include "data/stickers/data_custom_emoji.h"
 #include "data/data_user.h"
-#include "history/history.h"
-#include "history/history_item.h"
 #include "history/history_item_components.h"
+#include "history/history_item.h"
+#include "history/history.h"
 #include "info/profile/info_profile_values.h"
 #include "lang/lang_keys.h"
 #include "main/session/session_show.h"
@@ -28,14 +28,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/controls/userpic_button.h"
+#include "ui/dynamic_thumbnails.h"
+#include "ui/emoji_config.h"
 #include "ui/layers/generic_box.h"
 #include "ui/toast/toast.h"
 #include "ui/widgets/menu/menu_action.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/shadow.h"
 #include "ui/wrap/vertical_layout.h"
-#include "ui/dynamic_thumbnails.h"
-#include "ui/emoji_config.h"
 #include "wallet/wallet_ton_connect_login.h"
 
 #include "styles/style_userpic_button.h"
@@ -306,9 +306,7 @@ void ActivateButton(
 		}, [&](const MTPDurlAuthResultDefault &data) {
 			HiddenUrlClickHandler::Open(url, context);
 		}, [&](const MTPDurlAuthResultRequest &data) {
-			if (Core::App().passcodeLocked()) {
-				return;
-			} else if (const auto item = session->data().message(itemId)) {
+			if (const auto item = session->data().message(itemId)) {
 				RequestButton(show, data, item, lookup);
 			}
 		});
@@ -343,9 +341,7 @@ void ActivateUrl(
 		}, [&](const MTPDurlAuthResultDefault &data) {
 			HiddenUrlClickHandler::Open(url, context);
 		}, [&](const MTPDurlAuthResultRequest &data) {
-			if (!Core::App().passcodeLocked()) {
-				RequestUrl(show, data, session, url, context);
-			}
+			RequestUrl(show, data, session, url, context);
 		});
 	}).fail([=](const MTP::Error &error) {
 		if (error.type() == u"URL_EXPIRED"_q) {
@@ -720,14 +716,13 @@ void RequestUrl(
 				if (!requestPhone) {
 					return sendRequest(result);
 				}
-				const auto send = crl::guard(box.get(), sendRequest);
 				box->uiShow()->show(Box([=](not_null<Ui::GenericBox*> box) {
 					box->setTitle(tr::lng_url_auth_phone_sure_title());
 					const auto confirm = [=](bool confirmed) {
 						return [=](Fn<void()> close) {
 							auto copy = result;
 							copy.sharePhone = confirmed;
-							send(copy);
+							sendRequest(copy);
 							close();
 						};
 					};
@@ -762,10 +757,8 @@ void RequestUrl(
 				box,
 				url,
 				domain,
-				[=, weak = base::make_weak(box)](QString code) {
-					return (weak && !state->lost)
-						? MakeMatchCodeImage(resolveSession(), code)
-						: nullptr;
+				[=](QString code) -> std::shared_ptr<Ui::DynamicImage> {
+					return MakeMatchCodeImage(resolveSession(), code);
 				},
 				callback,
 				(bot

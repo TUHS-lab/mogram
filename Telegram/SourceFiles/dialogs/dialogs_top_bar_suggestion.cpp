@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 #include "base/call_delayed.h"
 #include "core/application.h"
+#include "core/core_settings.h"
 #include "data/components/gift_auctions.h"
 #include "data/components/promo_suggestions.h"
 #include "data/data_peer_values.h" // Data::AmPremiumValue.
@@ -18,12 +19,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/ui/dialogs_top_bar_suggestion_content.h"
 #include "main/main_session.h"
 #include "mainwindow.h"
-#include "ui/wrap/slide_wrap.h"
 #include "ui/ui_utility.h"
-#include "window/window_columns.h"
+#include "ui/wrap/slide_wrap.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
-
 #include "styles/style_basic.h"
 #include "styles/style_window.h"
 
@@ -45,7 +44,7 @@ Fn<void()> ExpandChatsListCallback(not_null<Ui::RpWidget*> widget) {
 		const auto nochat = !controller->mainSectionShown();
 		const auto body = controller->widget()->bodyWidget()->width()
 			- controller->filtersWidth();
-		controller->columns().updateDialogsWidthRatio(
+		Core::App().settings().updateDialogsWidthRatio(
 			st::columnMinimalWidthLeft / float64(std::max(body, 1)),
 			nochat);
 		Core::App().saveSettingsDelayed();

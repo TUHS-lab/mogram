@@ -7,9 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/peers/edit_peer_color_box.h"
 
+#include "apiwrap.h"
 #include "api/api_peer_colors.h"
 #include "api/api_peer_photo.h"
-#include "apiwrap.h"
 #include "base/unixtime.h"
 #include "boxes/peers/replace_boost_box.h"
 #include "boxes/background_box.h"
@@ -37,9 +37,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "info/channel_statistics/boosts/info_boosts_widget.h"
 #include "info/peer_gifts/info_peer_gifts_common.h"
+#include "info/profile/tabs/info_profile_tabs_strip.h"
 #include "info/profile/info_profile_emoji_status_panel.h"
 #include "info/profile/info_profile_top_bar.h"
-#include "info/profile/tabs/info_profile_tabs_strip.h"
 #include "info/info_controller.h" // Key
 #include "info/info_memento.h"
 #include "iv/iv_data.h"
@@ -47,36 +47,27 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lottie/lottie_icon.h"
 #include "lottie/lottie_single_player.h"
 #include "main/main_session.h"
-#include "mogram/appearance/mogram_appearance.h"
-#include "mogram/misc/mogram_misc.h"
-#include "mogram/plugins/mogram_plugin_install.h"
-#include "mogram/ui/mogram_box_parts.h"
 #include "settings/settings_common.h"
 #include "settings/sections/settings_premium.h"
-#include "settings/settings_common.h"
 #include "ui/boxes/boost_box.h"
 #include "ui/chat/chat_style.h"
 #include "ui/chat/chat_theme.h"
 #include "ui/controls/button_labels.h"
 #include "ui/controls/sub_tabs.h"
-#include "ui/effects/animations.h"
 #include "ui/effects/path_shift_gradient.h"
 #include "ui/effects/premium_graphics.h"
 #include "ui/layers/generic_box.h"
 #include "ui/peer/color_sample.h"
 #include "ui/text/text_utilities.h"
 #include "ui/widgets/buttons.h"
-#include "ui/widgets/pill_tabs.h"
 #include "ui/wrap/slide_wrap.h"
 #include "ui/color_contrast.h"
 #include "ui/painter.h"
 #include "ui/rect.h"
-#include "ui/ui_utility.h"
 #include "ui/vertical_list.h"
 #include "window/themes/window_theme.h"
 #include "window/section_widget.h"
 #include "window/window_session_controller.h"
-
 #include "styles/style_boxes.h"
 #include "styles/style_chat.h"
 #include "styles/style_credits.h"
@@ -93,21 +84,6 @@ using namespace Settings;
 constexpr auto kFakeChannelId = ChannelId(0xFFFFFFF000ULL);
 constexpr auto kFakeWebPageId = WebPageId(0xFFFFFFFF00000000ULL);
 constexpr auto kUnsetColorIndex = uint8(0xFF);
-constexpr auto kAppearanceInset = 14;
-constexpr auto kAppearanceGap = 8;
-
-// Mogram: group the personal appearance controls on a tonal surface.
-not_null<Ui::VerticalLayout*> AddAppearanceCard(
-		not_null<Ui::VerticalLayout*> container) {
-	const auto inset = style::ConvertScale(kAppearanceInset);
-	const auto card = container->add(
-		object_ptr<Ui::VerticalLayout>(container),
-		QMargins(inset, style::ConvertScale(kAppearanceGap), inset, 0));
-	card->paintOn([=](QPainter &p) {
-		Mogram::BoxParts::PaintCard(p, card->rect());
-	});
-	return card;
-}
 
 base::unique_qptr<Ui::RpWidget> CreateEmptyPlaceholder(
 		not_null<Ui::RpWidget*> parent,
@@ -165,14 +141,6 @@ base::unique_qptr<Ui::RpWidget> CreateEmptyPlaceholder(
 		+ (nextLabelHeight ? st::normalFont->height : 0)
 		+ padding.top() + padding.bottom();
 	container->resize(width, totalHeight);
-	if (Mogram::Appearance::UseMaterial3()) {
-		const auto inset = style::ConvertScale(kAppearanceInset);
-		container->paintOn([=](QPainter &p) {
-			Mogram::BoxParts::PaintCard(
-				p,
-				container->rect().marginsRemoved(QMargins(inset, 0, inset, 0)));
-		});
-	}
 
 	container->sizeValue(
 	) | rpl::on_next([=](QSize size) {
@@ -346,7 +314,6 @@ PreviewWrap::PreviewWrap(
 	_style->apply(_theme.get());
 
 	_fake->setName(peer->name(), QString());
-	_fake->setBarSettings(0); // With unknown settings links stay hidden.
 	std::move(colorIndexValue) | rpl::on_next([=](uint8 index) {
 		if (index != kUnsetColorIndex) {
 			_fake->changeColorIndex(index);
@@ -389,19 +356,10 @@ void PreviewWrap::paintEvent(QPaintEvent *e) {
 	const auto clip = e->rect();
 
 	p.setClipRect(clip);
-	// Mogram: keep the chat wallpaper and message inside the preview card.
-	const auto inset = _peer->isSelf() && Mogram::Appearance::UseMaterial3();
-	if (inset) {
-		const auto radius = Mogram::BoxParts::CardRadius();
-		auto path = QPainterPath();
-		path.addRoundedRect(QRectF(rect()), radius, radius);
-		p.setRenderHint(QPainter::Antialiasing);
-		p.setClipPath(path, Qt::IntersectClip);
-	}
 	Window::SectionWidget::PaintBackground(
 		p,
 		_theme.get(),
-		QSize(inset ? width() : _box->width(), _box->window()->height()),
+		QSize(_box->width(), _box->window()->height()),
 		clip);
 
 	auto context = _theme->preparePaintContext(
@@ -616,8 +574,7 @@ void Set(
 		send(MTPaccount_UpdateColor(
 			MTP_flags((values.forProfile ? Flag::f_for_profile : Flag(0))
 				| (((!values.forProfile && values.colorCollectible)
-					|| (values.colorIndex != kUnsetColorIndex)
-					|| values.backgroundEmojiId)
+					|| (values.colorIndex != kUnsetColorIndex))
 					? Flag::f_color
 					: Flag(0))),
 			((!values.forProfile && values.colorCollectible)
@@ -625,9 +582,7 @@ void Set(
 					MTP_long(values.colorCollectible->collectibleId))
 				: MTP_peerColor(
 					MTP_flags(ColorFlag()
-						| (values.colorIndex != kUnsetColorIndex
-							? ColorFlag::f_color
-							: ColorFlag(0))
+						| ColorFlag::f_color
 						| (values.backgroundEmojiId
 							? ColorFlag::f_background_emoji_id
 							: ColorFlag(0))),
@@ -1542,67 +1497,40 @@ void AddGiftSelector(
 Fn<void(int)> CreateTabsWidget(
 		not_null<Ui::VerticalLayout*> container,
 		const std::vector<QString> &labels,
-		int initialIndex,
-		Fn<void(int)> activate) {
-	if (!Mogram::Appearance::UseMaterial3()) {
-		const auto tabs = container->add(
-			object_ptr<Info::Profile::TabsStrip>(
-				container,
-				st::infoProfileTabsStrip),
-			st::boxRowPadding,
-			style::al_top);
-		auto list = std::vector<Info::Profile::StripTab>();
-		list.reserve(labels.size());
-		for (auto i = 0, count = int(labels.size()); i != count; ++i) {
-			list.push_back({ QString::number(i), { labels[i] } });
-		}
-		tabs->setTabs(std::move(list));
-		tabs->setActiveTab(QString::number(initialIndex));
-		const auto select = [tabs, activate = std::move(activate)](int index) {
-			tabs->setActiveTab(QString::number(index));
-			activate(index);
-		};
-		tabs->activated() | rpl::on_next([=](const QString &id) {
-			select(id.toInt());
-		}, tabs->lifetime());
-		return select;
-	}
-
-	// Mogram: a tonal pill with the theme accent, without the profile strip's
-	// shadow and outline (which are clipped in this compact header).
-	static const auto tabsStyle = [] {
-		auto result = st::defaultPillTabs;
-		result.height = style::ConvertScale(36);
-		result.borderWidth = style::ConvertScale(3);
-		result.bg = result.bgBorder = st::windowBg;
-		result.fgActive = st::windowFgActive;
-		result.bgActive = st::windowBgActive;
-		result.duration = st::slideDuration;
-		return result;
-	}();
-	auto width = style::ConvertScale(80);
-	for (const auto &label : labels) {
-		// PillTabs reserves one pill height per segment for text padding.
-		width = std::max(
-			width,
-			tabsStyle.textStyle.font->width(label) + tabsStyle.height);
-	}
-	auto widget = object_ptr<Ui::PillTabs>(
-		container,
-		labels,
-		initialIndex,
-		tabsStyle);
-	widget->setNaturalWidth(width * int(labels.size()));
-	const auto inset = style::ConvertScale(kAppearanceInset);
+		const std::vector<Fn<void()>> &callbacks) {
 	const auto tabs = container->add(
-		std::move(widget),
-		{ inset, style::ConvertScale(kAppearanceGap), inset, 0 },
+		object_ptr<Info::Profile::TabsStrip>(
+			container,
+			st::infoProfileTabsStrip),
+		st::boxRowPadding,
 		style::al_top);
-	tabs->activeIndexChanges() | rpl::on_next(
-		std::move(activate),
-		tabs->lifetime());
 
-	return [=](int index) { tabs->setActiveIndex(index); };
+	auto list = std::vector<Info::Profile::StripTab>();
+	list.reserve(labels.size());
+	for (auto i = 0, count = int(labels.size()); i != count; ++i) {
+		list.push_back({
+			.id = QString::number(i),
+			.text = { labels[i] },
+		});
+	}
+	tabs->setTabs(std::move(list));
+	tabs->setActiveTab(u"0"_q);
+
+	const auto invoke = [=](int index) {
+		if (index >= 0 && index < int(callbacks.size()) && callbacks[index]) {
+			callbacks[index]();
+		}
+	};
+	tabs->activated(
+	) | rpl::on_next([=](const QString &id) {
+		tabs->setActiveTab(id);
+		invoke(id.toInt());
+	}, tabs->lifetime());
+
+	return [=](int index) {
+		tabs->setActiveTab(QString::number(index));
+		invoke(index);
+	};
 }
 
 not_null<Info::Profile::TopBar*> CreateProfilePreview(
@@ -1610,7 +1538,6 @@ not_null<Info::Profile::TopBar*> CreateProfilePreview(
 		not_null<Ui::VerticalLayout*> container,
 		std::shared_ptr<ChatHelpers::Show> show,
 		not_null<PeerData*> peer) {
-	const auto inset = style::ConvertScale(kAppearanceInset);
 	const auto preview = container->add(
 		object_ptr<Info::Profile::TopBar>(
 			container,
@@ -1622,12 +1549,10 @@ not_null<Info::Profile::TopBar*> CreateProfilePreview(
 				.peer = peer,
 				.backToggles = rpl::single(false),
 				.showFinished = box->showFinishes(),
-			}),
-		(peer->isSelf() && Mogram::Appearance::UseMaterial3())
-			? QMargins(inset, 0, inset, 0)
-			: QMargins());
+			}
+		));
 	preview->resize(
-		preview->width(),
+		container->width(),
 		st::infoProfileTopBarNoActionsHeightMax);
 	preview->setAttribute(Qt::WA_TransparentForMouseEvents);
 	return preview;
@@ -1636,48 +1561,6 @@ not_null<Info::Profile::TopBar*> CreateProfilePreview(
 void ProcessButton(not_null<Ui::RoundButton*> button) {
 	// Raise to be above right emoji from buttons.
 	crl::on_main(button, [=] { button->raise(); });
-}
-
-void SetApplyButtonText(
-		not_null<Ui::RoundButton*> button,
-		not_null<PeerData*> peer,
-		const Data::UniqueGift *buy,
-		rpl::producer<QString> applyText) {
-	if (!buy) {
-		button->setText(rpl::combine(
-			std::move(applyText),
-			Data::AmPremiumValue(&peer->session())
-		) | rpl::map([=](const QString &text, bool premium) {
-			auto result = TextWithEntities();
-			if (!premium && peer->isSelf()) {
-				result.append(Ui::Text::IconEmoji(&st::giftBoxLock));
-			}
-			result.append(text);
-			return result;
-		}));
-	} else if (buy->onlyAcceptTon) {
-		button->setText(rpl::single(QString()));
-		Ui::SetButtonTwoLabels(
-			button,
-			tr::lng_gift_buy_resale_button(
-				lt_cost,
-				rpl::single(Data::FormatGiftResaleTon(*buy)),
-				tr::marked),
-			tr::lng_gift_buy_resale_equals(
-				lt_cost,
-				rpl::single(Ui::Text::IconEmoji(
-					&st::starIconEmojiSmall
-				).append(Lang::FormatCountDecimal(buy->starsForResale))),
-				tr::marked),
-			st::resaleButtonTitle,
-			st::resaleButtonSubtitle);
-	} else {
-		button->setText(tr::lng_gift_buy_resale_button(
-			lt_cost,
-			rpl::single(Ui::Text::IconEmoji(&st::starIconEmoji).append(
-				Lang::FormatCountDecimal(buy->starsForResale))),
-			tr::marked));
-	}
 }
 
 void CreateBoostLevelContainer(
@@ -1961,9 +1844,6 @@ void EditPeerColorSection(
 	if (group) {
 		appendProfileSettings(container, peer->asChannel());
 	} else {
-		const auto material = peer->isSelf()
-			&& Mogram::Appearance::UseMaterial3();
-		const auto inset = style::ConvertScale(kAppearanceInset);
 		container->add(object_ptr<PreviewWrap>(
 			box,
 			style,
@@ -1971,21 +1851,14 @@ void EditPeerColorSection(
 			peer,
 			state->index.value(),
 			state->emojiId.value(),
-			state->collectible.value()),
-			material ? QMargins(inset, 0, inset, 0) : QMargins());
+			state->collectible.value()));
 
-		// Mogram: use a shared card for the personal color and reply options.
-		const auto options = material ? AddAppearanceCard(container) : container;
-		const auto pad = style::ConvertScale(16);
-		const auto descriptionMargin = material
-			? QMargins(pad, style::ConvertScale(8), pad, style::ConvertScale(12))
-			: st::peerAppearanceDividerTextMargin;
 		auto indices = peer->session().api().peerColors().suggestedValue();
 		const auto margin = st::settingsColorRadioMargin;
 		const auto skip = st::settingsColorRadioSkip;
-		options->add(
+		container->add(
 			object_ptr<Ui::ColorSelector>(
-				options,
+				container,
 				style,
 				std::move(indices),
 				state->index.value(),
@@ -2000,16 +1873,16 @@ void EditPeerColorSection(
 			{ margin, skip, margin, skip });
 
 		Ui::AddDividerText(
-			options,
+			container,
 			(peer->isSelf()
 				? tr::lng_settings_color_about()
 				: tr::lng_settings_color_about_channel()),
-			descriptionMargin);
+			st::peerAppearanceDividerTextMargin);
 
-		const auto iconWrap = options->add(
+		const auto iconWrap = container->add(
 			object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
-				options,
-				object_ptr<Ui::VerticalLayout>(options)));
+				container,
+				object_ptr<Ui::VerticalLayout>(container)));
 		const auto iconInner = iconWrap->entity();
 
 		Ui::AddSkip(iconInner, st::settingsColorSampleSkip);
@@ -2032,7 +1905,7 @@ void EditPeerColorSection(
 			(peer->isSelf()
 				? tr::lng_settings_color_emoji_about()
 				: tr::lng_settings_color_emoji_about_channel()),
-			descriptionMargin);
+			st::peerAppearanceDividerTextMargin);
 
 		iconWrap->toggleOn(state->collectible.value(
 		) | rpl::map([](const std::optional<Ui::ColorCollectible> &value) {
@@ -2212,11 +2085,41 @@ void EditPeerColorSection(
 		while (!button->children().isEmpty()) {
 			delete button->children().first();
 		}
-		SetApplyButtonText(
-			button,
-			peer,
-			buy,
-			tr::lng_settings_color_apply());
+		if (!buy) {
+			button->setText(rpl::combine(
+				tr::lng_settings_color_apply(),
+				Data::AmPremiumValue(&peer->session())
+			) | rpl::map([=](const QString &text, bool premium) {
+				auto result = TextWithEntities();
+				if (!premium && peer->isSelf()) {
+					result.append(Ui::Text::IconEmoji(&st::giftBoxLock));
+				}
+				result.append(text);
+				return result;
+			}));
+		} else if (buy->onlyAcceptTon) {
+			button->setText(rpl::single(QString()));
+			Ui::SetButtonTwoLabels(
+				button,
+				tr::lng_gift_buy_resale_button(
+					lt_cost,
+					rpl::single(Data::FormatGiftResaleTon(*buy)),
+					tr::marked),
+				tr::lng_gift_buy_resale_equals(
+					lt_cost,
+					rpl::single(Ui::Text::IconEmoji(
+						&st::starIconEmojiSmall
+					).append(Lang::FormatCountDecimal(buy->starsForResale))),
+					tr::marked),
+				st::resaleButtonTitle,
+				st::resaleButtonSubtitle);
+		} else {
+			button->setText(tr::lng_gift_buy_resale_button(
+				lt_cost,
+				rpl::single(Ui::Text::IconEmoji(&st::starIconEmoji).append(
+					Lang::FormatCountDecimal(buy->starsForResale))),
+				tr::marked));
+		}
 	}, button->lifetime());
 }
 
@@ -2234,9 +2137,7 @@ void EditPeerProfileColorSection(
 
 	ProcessButton(button);
 
-	const auto material = Mogram::Appearance::UseMaterial3();
 	const auto preview = CreateProfilePreview(box, container, show, peer);
-	const auto options = material ? AddAppearanceCard(container) : container;
 
 	const auto peerColors = &peer->session().api().peerColors();
 	const auto indices = peerColors->profileColorIndices();
@@ -2244,16 +2145,15 @@ void EditPeerProfileColorSection(
 	struct State {
 		rpl::variable<uint8> index = kUnsetColorIndex;
 		rpl::variable<DocumentId> patternEmojiId;
-		bool patternChanged = false;
 		rpl::variable<EmojiStatusId> wearable;
 		rpl::variable<uint64> showingGiftId;
+		rpl::variable<uint64> selectedGiftId;
 		std::shared_ptr<Data::UniqueGift> buyCollectible;
 		Ui::ColorSelector *selector = nullptr;
 	};
 	const auto state = button->lifetime().make_state<State>();
 	state->patternEmojiId = peer->profileBackgroundEmojiId();
 	state->wearable = peer->emojiStatusId();
-	preview->setPatternEmojiId(state->patternEmojiId.current());
 
 	const auto resetUnique = [=] {
 		preview->setLocalEmojiStatusId({});
@@ -2269,6 +2169,9 @@ void EditPeerProfileColorSection(
 		preview->setColorProfileIndex(index == kUnsetColorIndex
 			? std::nullopt
 			: std::make_optional(index));
+		preview->setPatternEmojiId(index == kUnsetColorIndex
+			? std::nullopt
+			: std::make_optional(state->patternEmojiId.current()));
 	};
 	setIndex(peer->emojiStatusId().collectible
 		? kUnsetColorIndex
@@ -2276,9 +2179,9 @@ void EditPeerProfileColorSection(
 
 	const auto margin = st::settingsColorRadioMargin;
 	const auto skip = st::settingsColorRadioSkip;
-	state->selector = options->add(
+	state->selector = container->add(
 		object_ptr<Ui::ColorSelector>(
-			options,
+			box,
 			indices,
 			state->index.current(),
 			setIndex,
@@ -2288,32 +2191,15 @@ void EditPeerProfileColorSection(
 			}),
 		{ margin, skip, margin, skip });
 
-	Mogram::Bot::Ask(
-		&peer->session(),
-		u"pattern:v1:get:"_q + QString::number(peerToUser(peer->id).bare),
-		crl::guard(button.get(), [=](Mogram::Bot::Results results) {
-			if (!state->patternChanged
-				&& !results.empty()
-				&& results.front().id == u"pattern"_q) {
-				if (const auto id = results.front().title.toULongLong()) {
-					state->patternEmojiId = id;
-					preview->setPatternEmojiId(id);
-				}
-			}
-		}));
-
-	if (!material) {
-		Ui::AddSkip(container, st::settingsColorSampleSkip);
-	}
-	const auto emojiButton = options->add(CreateEmojiIconButton(
-		options,
+	Ui::AddSkip(container, st::settingsColorSampleSkip);
+	const auto emojiButton = container->add(CreateEmojiIconButton(
+		container,
 		show,
 		style,
 		peer,
 		state->index.value(),
 		state->patternEmojiId.value(),
 		[=](DocumentId id) {
-			state->patternChanged = true;
 			state->patternEmojiId = id;
 			preview->setPatternEmojiId(id);
 			resetUnique();
@@ -2323,10 +2209,10 @@ void EditPeerProfileColorSection(
 		highlights->emojiButton = emojiButton;
 	}
 
-	const auto resetWrap = options->add(
+	const auto resetWrap = container->add(
 		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
-			options,
-			object_ptr<Ui::VerticalLayout>(options)));
+			container,
+			object_ptr<Ui::VerticalLayout>(container)));
 	const auto resetInner = resetWrap->entity();
 
 	Ui::AddSkip(resetInner, st::settingsColorSampleSkip);
@@ -2340,7 +2226,6 @@ void EditPeerProfileColorSection(
 	}
 	resetButton->setClickedCallback([=] {
 		state->index = kUnsetColorIndex;
-		state->patternChanged = true;
 		state->patternEmojiId = 0;
 		preview->setColorProfileIndex(std::nullopt);
 		preview->setPatternEmojiId(0);
@@ -2352,12 +2237,9 @@ void EditPeerProfileColorSection(
 	) | rpl::map([](uint8 index) { return index != kUnsetColorIndex; }));
 	resetWrap->finishAnimating();
 
-	if (!material) {
-		Ui::AddSkip(container, st::settingsColorSampleSkip);
-	}
-	const auto pad = style::ConvertScale(16);
+	Ui::AddSkip(container, st::settingsColorSampleSkip);
 	const auto about = Ui::AddDividerText(
-		options,
+		container,
 		tr::lng_settings_color_profile_about(
 			lt_link,
 			tr::lng_settings_color_profile_about_link(
@@ -2367,13 +2249,8 @@ void EditPeerProfileColorSection(
 			) | rpl::map([=](TextWithEntities t) {
 				return tr::link(std::move(t), u"internal:"_q);
 			}),
-			tr::rich),
-		material
-			? QMargins(pad, style::ConvertScale(8), pad, pad)
-			: st::defaultBoxDividerLabelPadding);
-	if (!material) {
-		Ui::AddSkip(container, st::settingsColorSampleSkip);
-	}
+			tr::rich));
+	Ui::AddSkip(container, st::settingsColorSampleSkip);
 	about->setClickHandlerFilter([=](auto...) {
 		aboutCallback();
 		return false;
@@ -2405,7 +2282,9 @@ void EditPeerProfileColorSection(
 			session,
 			std::move(showingGiftId),
 			[=](std::shared_ptr<Data::UniqueGift> selected) {
+				state->selectedGiftId = selected->id;
 				state->index = kUnsetColorIndex;
+				state->patternEmojiId = 0;
 				state->buyCollectible = (selected->peerColor
 					&& (selected->ownerId != session->userPeerId())
 					&& selected->starsForResale > 0)
@@ -2414,6 +2293,7 @@ void EditPeerProfileColorSection(
 				const auto statuses = &peer->owner().emojiStatuses();
 				state->wearable = statuses->fromUniqueGift(*selected);
 				preview->setColorProfileIndex(std::nullopt);
+				preview->setPatternEmojiId(selected->pattern.document->id);
 				preview->setLocalEmojiStatusId(state->wearable.current());
 				resetWrap->toggle(true, anim::type::normal);
 			},
@@ -2421,7 +2301,7 @@ void EditPeerProfileColorSection(
 				return value.collectible ? value.collectible->id : 0;
 			}),
 			true,
-			rpl::single(uint64(0)),
+			state->selectedGiftId.value(),
 			giftTabs.switchToNext);
 	}
 
@@ -2442,11 +2322,9 @@ void EditPeerProfileColorSection(
 			? (!statusId.collectible
 				|| statusId.collectible->id != wearable.collectible->id)
 			: (statusId.collectible != nullptr);
-		auto values = SetValues{
+		const auto values = SetValues{
 			.colorIndex = state->index.current(),
-			.backgroundEmojiId = state->patternChanged
-				? state->patternEmojiId.current()
-				: peer->profileBackgroundEmojiId(),
+			.backgroundEmojiId = state->patternEmojiId.current(),
 			.colorCollectible = std::nullopt,
 			.statusId = state->wearable.current(),
 			.statusUntil = 0,
@@ -2467,46 +2345,11 @@ void EditPeerProfileColorSection(
 			return;
 		}
 		profileState->applying = true;
-		const auto apply = crl::guard(box, [=](SetValues result) {
-			Apply(show, peer, result, crl::guard(box, [=] {
-				box->closeBox();
-			}), crl::guard(box, [=] {
-				profileState->applying = false;
-			}));
-		});
-		if (!state->patternChanged) {
-			apply(values);
-			return;
-		}
-		const auto id = values.backgroundEmojiId;
-		const auto custom = id
-			&& !peer->owner().document(id)->emojiUsesTextColor();
-		if (id && !custom) {
-			Mogram::Bot::Ask(&peer->session(), u"pattern:v1:put:0"_q, {});
-			apply(values);
-			return;
-		}
-		const auto stored = QString::number(custom ? id : DocumentId(0));
-		if (custom) {
-			values.backgroundEmojiId = 0;
-		}
-		const auto fail = crl::guard(box, [=] {
+		Apply(show, peer, values, crl::guard(box, [=] {
+			box->closeBox();
+		}), crl::guard(box, [=] {
 			profileState->applying = false;
-			show->showToast(u"Could not save the profile pattern."_q);
-		});
-		Mogram::Bot::Ask(
-			&peer->session(),
-			u"pattern:v1:put:"_q + stored,
-			crl::guard(box, [=](Mogram::Bot::Results results) {
-				if (!results.empty()
-					&& results.front().id == u"pattern"_q
-					&& results.front().title == stored) {
-					apply(values);
-				} else {
-					fail();
-				}
-			}),
-			fail);
+		}));
 	});
 	state->wearable.value(
 	) | rpl::on_next([=](EmojiStatusId id) {
@@ -2514,13 +2357,43 @@ void EditPeerProfileColorSection(
 		while (!button->children().isEmpty()) {
 			delete button->children().first();
 		}
-		SetApplyButtonText(
-			button,
-			peer,
-			buy,
-			(id.collectible
-				? tr::lng_settings_color_wear()
-				: tr::lng_settings_color_apply()));
+		if (!buy) {
+			button->setText(rpl::combine(
+				(id.collectible
+					? tr::lng_settings_color_wear()
+					: tr::lng_settings_color_apply()),
+				Data::AmPremiumValue(&peer->session())
+			) | rpl::map([=](const QString &text, bool premium) {
+				auto result = TextWithEntities();
+				if (!premium && peer->isSelf()) {
+					result.append(Ui::Text::IconEmoji(&st::giftBoxLock));
+				}
+				result.append(text);
+				return result;
+			}));
+		} else if (buy->onlyAcceptTon) {
+			button->setText(rpl::single(QString()));
+			Ui::SetButtonTwoLabels(
+				button,
+				tr::lng_gift_buy_resale_button(
+					lt_cost,
+					rpl::single(Data::FormatGiftResaleTon(*buy)),
+					tr::marked),
+				tr::lng_gift_buy_resale_equals(
+					lt_cost,
+					rpl::single(Ui::Text::IconEmoji(
+						&st::starIconEmojiSmall
+					).append(Lang::FormatCountDecimal(buy->starsForResale))),
+					tr::marked),
+				st::resaleButtonTitle,
+				st::resaleButtonSubtitle);
+		} else {
+			button->setText(tr::lng_gift_buy_resale_button(
+				lt_cost,
+				rpl::single(Ui::Text::IconEmoji(&st::starIconEmoji).append(
+					Lang::FormatCountDecimal(buy->starsForResale))),
+				tr::marked));
+		}
 	}, button->lifetime());
 }
 
@@ -2541,100 +2414,44 @@ void EditPeerColorBox(
 			Window::Theme::DefaultChatThemeOn(box->lifetime()));
 		style->apply(theme.get());
 	}
-	const auto material = Mogram::Appearance::UseMaterial3();
-	const auto channel = peer->isChannel();
-	if (channel || !material) {
-		box->setTitle(channel
-			? tr::lng_edit_channel_color()
-			: tr::lng_settings_color_title());
-		box->setWidth(st::boxWideWidth);
-		box->setStyle(st::giftBox);
-		box->addTopButton(st::boxTitleClose, [=] { box->closeBox(); });
-	}
-	if (channel) {
+	box->setTitle(peer->isSelf()
+		? tr::lng_settings_color_title()
+		: tr::lng_edit_channel_color());
+	box->setWidth(st::boxWideWidth);
+	box->setStyle(st::giftBox);
+	box->addTopButton(st::boxTitleClose, [=] {
+		box->closeBox();
+	});
+	if (peer->isChannel()) {
 		const auto button = box->addButton(
 			tr::lng_settings_color_apply(),
 			[] {});
 		EditPeerColorSection(box, box->verticalLayout(), button, show, peer, style, theme, nullptr);
 		return;
 	}
-	const auto materialInsets = style::ConvertScale(kAppearanceInset);
-	const auto gap = style::ConvertScale(kAppearanceGap);
-	auto pinned = (Ui::VerticalLayout*)nullptr;
-	auto footer = (Ui::RpWidget*)nullptr;
-	const auto buttonContainer = [&]() -> Ui::RpWidget* {
-		if (!material) {
-			return box->addButton(rpl::single(QString()), [] {}).data();
-		}
-		Mogram::Plugins::RoundedWindow(box);
-		pinned = box->setPinnedToTopContent(
-			object_ptr<Ui::VerticalLayout>(box));
-		const auto header = pinned->add(
-			object_ptr<Ui::RpWidget>(pinned),
-			QMargins(materialInsets, style::ConvertScale(10), materialInsets, 0));
-		header->resize(header->width(), style::ConvertScale(40));
-		const auto close = Mogram::Plugins::MakeHeaderButton(
-			header,
-			true,
-			[=] { box->closeBox(); });
-		close->setAccessibleName(tr::lng_close(tr::now));
-		const auto title = Ui::CreateChild<Ui::FlatLabel>(
-			header,
-			tr::lng_settings_color_title(),
-			st::boxTitle);
-		rpl::combine(header->widthValue(), title->sizeValue(), close->sizeValue()
-		) | rpl::on_next([=](int width, QSize label, QSize button) {
-			close->moveToLeft(0, (header->height() - button.height()) / 2);
-			title->moveToLeft(
-				(width - label.width()) / 2,
-				(header->height() - label.height()) / 2);
-		}, header->lifetime());
-		footer = box->setPinnedToBottomContent(object_ptr<Ui::RpWidget>(box));
-		return footer;
-	}();
-
-	const auto &applyStyle = [&]() -> const style::RoundButton& {
-		if (!material) {
-			return box->getDelegate()->style().button;
-		}
-		static const auto result = [] {
-			auto result = Mogram::BoxParts::PillActive();
-			result.height = style::ConvertScale(44);
-			result.textTop = (result.height - result.style.font->height) / 2;
-			return result;
-		}();
-		return result;
-	}();
+	const auto buttonContainer = box->addButton(
+		rpl::single(QString()),
+		[] {});
 	const auto content = box->verticalLayout();
 
 	const auto profileButton = Ui::CreateChild<Ui::RoundButton>(
 		buttonContainer,
 		tr::lng_settings_color_apply(),
-		applyStyle);
+		box->getDelegate()->style().button);
+	profileButton->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
 	const auto nameButton = Ui::CreateChild<Ui::RoundButton>(
 		buttonContainer,
 		tr::lng_settings_color_apply(),
-		applyStyle);
-	if (footer) {
-		footer->resize(box->width(), gap + applyStyle.height + materialInsets);
-		footer->widthValue() | rpl::on_next([=](int width) {
-			for (const auto button : { profileButton, nameButton }) {
-				button->setFullWidth(width - 2 * materialInsets);
-				button->moveToLeft(materialInsets, gap);
-			}
-		}, footer->lifetime());
-	} else {
-		profileButton->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
-		nameButton->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
-		rpl::combine(
-			buttonContainer->widthValue(),
-			profileButton->sizeValue(),
-			nameButton->sizeValue()
-		) | rpl::on_next([=](int width, QSize, QSize) {
-			profileButton->resizeToWidth(width);
-			nameButton->resizeToWidth(width);
-		}, buttonContainer->lifetime());
-	}
+		box->getDelegate()->style().button);
+	nameButton->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	rpl::combine(
+		buttonContainer->widthValue(),
+		profileButton->sizeValue(),
+		nameButton->sizeValue()
+	) | rpl::on_next([=](int w, QSize, QSize) {
+		profileButton->resizeToWidth(w);
+		nameButton->resizeToWidth(w);
+	}, buttonContainer->lifetime());
 
 	auto nameOwned = object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
 		content,
@@ -2647,89 +2464,33 @@ void EditPeerColorBox(
 	const auto name = nameWrap->entity();
 	const auto profile = profileWrap->entity();
 
-	// Fade the old pane over the live one, including any in-flight fade.
-	const auto overlay = material ? Ui::CreateChild<Ui::RpWidget>(box) : nullptr;
-	struct TabFade {
-		QPixmap previous;
-		Ui::Animations::Simple opacity;
+	const auto showName = [=] {
+		nameWrap->toggle(true, anim::type::instant);
+		profileWrap->toggle(false, anim::type::instant);
+		profileButton->hide();
+		nameButton->show();
 	};
-	const auto fade = overlay ? overlay->lifetime().make_state<TabFade>() : nullptr;
-	const auto bodyRect = [=] {
-		const auto top = pinned->height();
-		return QRect(
-			0,
-			top,
-			box->width(),
-			std::max(box->height() - top - footer->height(), 0));
-	};
-	if (overlay) {
-		overlay->setAttribute(Qt::WA_TransparentForMouseEvents);
-		overlay->hide();
-		rpl::combine(box->sizeValue(), pinned->heightValue(), footer->heightValue()
-		) | rpl::on_next([=] {
-			overlay->setGeometry(bodyRect());
-		}, overlay->lifetime());
-		overlay->paintOn([=](QPainter &p) {
-			p.setOpacity(fade->opacity.value(0.));
-			p.drawPixmap(0, 0, fade->previous);
-		});
-	}
-
-	const auto showTab = [=](int index) {
-		const auto nameShown = (index == 1);
-		if (nameWrap->toggled() == nameShown) {
-			return;
-		}
-		if (fade) {
-			const auto body = bodyRect();
-			fade->previous = !anim::Disabled() && box->isVisible() && !body.isEmpty()
-				? Ui::GrabWidget(box, body, st::boxBg->c)
-				: QPixmap();
-			fade->opacity.stop();
-			if (fade->previous.isNull()) {
-				overlay->hide();
-			} else {
-				box->animateHeightFrom(box->height());
-				overlay->raise();
-				overlay->show();
-				fade->opacity.start([=](float64 opacity) {
-					if (opacity > 0.) {
-						overlay->update();
-					} else {
-						overlay->hide();
-						fade->previous = QPixmap();
-					}
-				}, 1., 0., st::slideDuration, anim::easeOutCubic);
-			}
-		}
-
-		nameWrap->toggle(nameShown, anim::type::instant);
-		profileWrap->toggle(!nameShown, anim::type::instant);
-		nameButton->setVisible(nameShown);
-		profileButton->setVisible(!nameShown);
-		box->scrollToY(0);
-	};
-
-	const auto nameInitially = (initialTab == PeerColorTab::Name);
 
 	const auto switchTab = CreateTabsWidget(
-		pinned ? pinned : content.get(),
+		content,
 		{
 			tr::lng_settings_color_tab_profile(tr::now),
 			tr::lng_settings_color_tab_name(tr::now),
 		},
-		nameInitially ? 1 : 0,
-		showTab);
+		{
+			[=] {
+				nameWrap->toggle(false, anim::type::instant);
+				profileWrap->toggle(true, anim::type::instant);
+				nameButton->hide();
+				profileButton->show();
+			},
+			showName,
+		});
 
-	if (pinned) {
-		Ui::AddSkip(pinned, gap);
-	} else {
-		Ui::AddSkip(content);
-	}
-	nameWrap->toggle(nameInitially, anim::type::instant);
-	profileWrap->toggle(!nameInitially, anim::type::instant);
-	nameButton->setVisible(nameInitially);
-	profileButton->setVisible(!nameInitially);
+	Ui::AddSkip(content);
+	nameWrap->toggle(false, anim::type::instant);
+	profileWrap->toggle(true, anim::type::instant);
+	nameButton->hide();
 	content->add(std::move(profileOwned));
 	content->add(std::move(nameOwned));
 
@@ -2759,6 +2520,10 @@ void EditPeerColorBox(
 		style,
 		theme,
 		&highlightState->name);
+
+	if (initialTab == PeerColorTab::Name) {
+		switchTab(1);
+	}
 
 	box->setShowFinishedCallback([=] {
 		const auto isProfileTab = (initialTab == PeerColorTab::Profile);

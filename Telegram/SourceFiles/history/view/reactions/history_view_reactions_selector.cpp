@@ -7,31 +7,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/reactions/history_view_reactions_selector.h"
 
-#include "apiwrap.h"
-#include "base/call_delayed.h"
-#include "boxes/premium_preview_box.h"
-#include "chat_helpers/emoji_list_widget.h"
-#include "chat_helpers/stickers_list_footer.h"
-#include "chat_helpers/stickers_list_widget.h"
-#include "data/stickers/data_custom_emoji.h"
-#include "data/data_document.h"
-#include "data/data_document_media.h"
-#include "data/data_session.h"
-#include "history/view/media/history_view_sticker.h"
-#include "history/history.h"
-#include "history/history_item.h"
-#include "lang/lang_keys.h"
-#include "main/main_session.h"
-#include "mainwidget.h"
-#include "menu/menu_send.h"
-#include "ui/platform/ui_platform_utility.h"
-#include "ui/text/text_custom_emoji.h"
-#include "ui/text/text_utilities.h"
 #include "ui/widgets/labels.h"
-#include "ui/widgets/popup_menu.h"
 #include "ui/widgets/scroll_area.h"
+#include "ui/widgets/popup_menu.h"
 #include "ui/widgets/shadow.h"
 #include "ui/wrap/vertical_layout.h"
+#include "ui/text/text_custom_emoji.h"
+#include "ui/text/text_utilities.h"
+#include "ui/platform/ui_platform_utility.h"
 #include "ui/integration.h"
 #include "ui/painter.h"
 #include "ui/rect.h"
@@ -46,16 +29,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "menu/menu_send.h"
-#include "mogram/lang/mogram_lang.h"
 #include "chat_helpers/emoji_list_widget.h"
 #include "chat_helpers/stickers_list_footer.h"
 #include "chat_helpers/stickers_list_widget.h"
-#include "window/section_widget.h"
 #include "window/window_session_controller.h"
-
-#include <QCoreApplication>
-#include "styles/style_chat.h"
+#include "boxes/premium_preview_box.h"
+#include "mainwidget.h"
+#include "apiwrap.h"
+#include "base/call_delayed.h"
 #include "styles/style_chat_helpers.h"
+#include "styles/style_chat.h"
 
 namespace HistoryView::Reactions {
 namespace {
@@ -277,9 +260,7 @@ Selector::Selector(
 	_st,
 	QRect(0, 0, st::reactStripSize, st::reactStripSize),
 	st::reactStripImage,
-	crl::guard(this, [=] {
-		update(_inner.translated(0, -skipYBubbleUpShift()));
-	}),
+	crl::guard(this, [=] { update(_inner); }),
 	std::move(iconFactory)))
 , _about(about.empty()
 	? nullptr
@@ -465,17 +446,10 @@ void Selector::setBubbleUp(bool bubbleUp) {
 		return;
 	}
 	_bubbleUp = bubbleUp;
-	if (!_appearing && !_expandScheduled) {
-		_paintBuffer = QImage();
-	}
 }
 
 void Selector::setExpandDown(bool expandDown) {
 	_expandDown = expandDown;
-}
-
-void Selector::setLowersAfterAppearance(bool low) {
-	_lowersAfterAppearance = low;
 }
 
 void Selector::initGeometry(int innerTop) {
@@ -508,9 +482,6 @@ void Selector::initGeometry(int innerTop) {
 	setGeometry(_outerWithBubble.marginsAdded(
 		{ 0, _outer.y(), 0, 0}
 	).translated(left, top));
-	if (!_about) {
-		setMask(QRect(QPoint(0, _outer.y()), _outerWithBubble.size()));
-	}
 	_inner = _outer.marginsRemoved(
 		margins + QMargins{ 0, _aboutExtend, 0, 0 });
 	if (_about) {
@@ -567,7 +538,7 @@ void Selector::updateShowState(
 	} else if (_toggling && !isHidden()) {
 		hide();
 	}
-	if (!_appearing && !_low && _lowersAfterAppearance) {
+	if (!_appearing && !_low) {
 		_low = true;
 		lower();
 	}
@@ -592,30 +563,19 @@ void Selector::paintAppearing(QPainter &p) {
 	const auto appearedWidth = countAppearedWidth(_appearProgress);
 	const auto fullWidth = _inner.x() + appearedWidth + margins.right();
 	const auto size = QSize(fullWidth, _outer.height());
-	if (_bubbleUp) {
-		q.translate(_inner.topLeft()
-			- QPoint(0, _outer.y())
-			+ QPoint(0, -skipYBubbleUpShift()));
-	} else {
-		q.translate(_inner.topLeft() - QPoint(0, _outer.y()));
-	}
+
+	q.translate(_inner.topLeft() - QPoint(0, _outer.y()));
 	_strip->paint(
 		q,
-		{ _skipx, _skipy },
+		{ _skipx, _skipy - skipYBubbleUpShift() },
 		{ _size, 0 },
 		{ 0, 0, appearedWidth, _inner.height() },
 		1.,
 		false);
-	q.resetTransform();
 
 	_cachedRound.setBackgroundColor(_st.bg->c);
 	_cachedRound.setShadowColor(st::shadowFg->c);
-	if (_bubbleUp) {
-		const auto centerY = _paintBuffer.height() / (2. * factor);
-		q.translate(0, centerY);
-		q.scale(1., -1.);
-		q.translate(0, -centerY);
-	}
+	q.translate(QPoint(0, _outer.y()) - _inner.topLeft());
 	const auto radius = st::reactStripHeight / 2;
 	_cachedRound.overlayExpandedBorder(
 		q,
@@ -899,16 +859,6 @@ void Selector::showEvent(QShowEvent *e) {
 	_shownAt = crl::now();
 }
 
-bool Selector::eventFilter(QObject *obj, QEvent *e) {
-	if (_expandScheduled
-		&& e->type() == QEvent::MouseButtonPress
-		&& !QRect(mapToGlobal(QPoint(0, 0)), size()).contains(
-			static_cast<QMouseEvent*>(e)->globalPosition().toPoint())) {
-		_escapes.fire({});
-	}
-	return RpWidget::eventFilter(obj, e);
-}
-
 void Selector::mouseMoveEvent(QMouseEvent *e) {
 	if (!_strip) {
 		return;
@@ -1043,7 +993,6 @@ void Selector::expand() {
 		return;
 	}
 	_expandScheduled = true;
-	const auto parentTopBefore = parentWidget()->y();
 	_willExpand.fire({});
 	preloadAllRecentsAnimations();
 	const auto parent = parentWidget()->geometry();
@@ -1052,50 +1001,30 @@ void Selector::expand() {
 		? st::emojiPanMaxHeight
 		: minimalHeight(width());
 	const auto opaqueAdded = _useTransparency ? 0 : _opaqueHeightExpand;
-	const auto shift = _bubbleUp ? -skipYBubbleUpShift() : 0;
-	const auto parentGrown = parentWidget()->y() - parentTopBefore;
-	const auto additionalTop = _expandDown ? _topAddOnExpand : 0;
 	const auto willBeHeight = std::min(
-		parent.height()
-			- y()
-			+ opaqueAdded
-			+ additionalTop
-			- shift
-			- parentGrown,
+		parent.height() - y() + opaqueAdded,
 		margins.top() + heightLimit + margins.bottom());
 	const auto additionalBottom = willBeHeight - height();
 	const auto additional = _specialExpandTopSkip + additionalBottom;
+	const auto additionalTop = _expandDown ? _topAddOnExpand : 0;
 	if (additionalBottom < 0 || additional <= 0) {
-		_expandScheduled = false;
 		return;
 	} else if (additionalBottom > 0 || additionalTop > 0) {
 		setGeometry(
 			x(),
-			y() - additionalTop + shift + parentGrown,
+			y() - additionalTop,
 			width(),
-			height()
-				+ additionalTop
-				+ additionalBottom
-				- shift
-				- parentGrown);
+			height() + additionalTop + additionalBottom);
 		raise();
 		if (additionalTop > 0) {
 			_outer.translate(0, additionalTop);
 			_outerWithBubble.translate(0, additionalTop);
 			_inner.translate(0, additionalTop);
 			if (_about) {
-				_about->move(
-					_about->x(),
-					_about->y() + additionalTop - shift);
+				_about->move(_about->x(), _about->y() + additionalTop);
 			}
 		}
 	}
-	if (_bubbleUp) {
-		_bubbleUp = false;
-		paintBackgroundToBuffer();
-	}
-	clearMask();
-	QCoreApplication::instance()->installEventFilter(this);
 
 	createList();
 	cacheExpandIcon();
@@ -1187,7 +1116,7 @@ void Selector::createList() {
 	if (!_reactions.stickers.empty()) {
 		auto descriptors = ranges::views::all(
 			_reactions.stickers
-		) | ranges::views::transform([](const Data::Reaction &reaction) {
+		) | ranges::view::transform([](const Data::Reaction &reaction) {
 			return ChatHelpers::StickerCustomRecentDescriptor{
 				reaction.selectAnimation,
 				reaction.title
@@ -1407,13 +1336,11 @@ bool AdjustMenuGeometryForSelector(
 	return menu->prepareGeometryFor(desiredPosition);
 }
 
-namespace {
-
-AttachSelectorResult AttachMessageSelectorToMenu(
+AttachSelectorResult AttachSelectorToMenu(
 		not_null<Ui::PopupMenu*> menu,
 		not_null<Window::SessionController*> controller,
 		QPoint desiredPosition,
-		const Data::PossibleItemReactionsRef &reactions,
+		not_null<HistoryItem*> item,
 		Fn<void(ChosenReaction)> chosen,
 		TextWithEntities about,
 		IconFactory iconFactory) {
@@ -1422,15 +1349,18 @@ AttachSelectorResult AttachMessageSelectorToMenu(
 		desiredPosition,
 		st::reactPanelEmojiPan,
 		controller->uiShow(),
-		reactions,
+		Data::LookupPossibleReactions(item, true),
 		std::move(about),
 		std::move(iconFactory));
 	if (!result) {
 		return result.error();
 	}
 	const auto selector = *result;
+	const auto itemId = item->fullId();
+
 	selector->chosen() | rpl::on_next([=](ChosenReaction reaction) {
 		menu->hideMenu();
+		reaction.context = itemId;
 		chosen(std::move(reaction));
 	}, selector->lifetime());
 
@@ -1449,141 +1379,6 @@ AttachSelectorResult AttachMessageSelectorToMenu(
 	});
 
 	return AttachSelectorResult::Attached;
-}
-
-[[nodiscard]] bool AllowsSelectionReaction(
-		const Data::PossibleItemReactionsRef &possible,
-		const Data::ReactionId &id) {
-	return !id.paid() && ((possible.customAllowed && id.custom())
-		|| ranges::contains(possible.recent, id, &Data::Reaction::id));
-}
-
-[[nodiscard]] Data::PossibleItemReactions LookupSelectedReactions(
-		const HistoryItemsList &items) {
-	Expects(!items.empty());
-	// Each lookup can invalidate temporary reactions returned by the last one.
-	auto result = Data::PossibleItemReactions(
-		Data::LookupPossibleReactions(items.front()));
-	std::erase_if(result.recent, [](const Data::Reaction &reaction) {
-		return reaction.id.paid();
-	});
-	for (const auto &item : items | ranges::views::drop(1)) {
-		const auto possible = Data::LookupPossibleReactions(item);
-		if (result.tags != possible.tags) {
-			return {};
-		}
-		std::erase_if(result.recent, [&](const Data::Reaction &reaction) {
-			return !AllowsSelectionReaction(possible, reaction.id);
-		});
-		if (result.customAllowed && !possible.customAllowed) {
-			// Until now every item accepted any custom emoji. Include the
-			// explicit choices of the first item that restricts them.
-			for (const auto &reaction : possible.recent) {
-				if (reaction->id.custom() && !ranges::contains(
-						result.recent,
-						reaction->id,
-						&Data::Reaction::id)) {
-					result.recent.push_back(*reaction);
-				}
-			}
-		}
-		result.customAllowed = result.customAllowed && possible.customAllowed;
-		if (result.recent.empty() && !result.customAllowed) {
-			break;
-		}
-	}
-	return result;
-}
-
-void ApplySelectedReaction(
-		not_null<Window::SessionController*> controller,
-		const MessageIdsList &ids,
-		const Data::ReactionId &id) {
-	if (id.empty() || id.paid()) {
-		return;
-	}
-	const auto unavailable = [&] {
-		controller->showToast(QString::fromUtf8(Mogram::Lang::Tr(
-			"Не удалось поставить реакцию на все сообщения")));
-	};
-	const auto items = controller->session().data().idsToItems(ids);
-	if (items.size() != ids.size()) {
-		return unavailable();
-	}
-	auto toReact = HistoryItemsList();
-	for (const auto &item : items) {
-		if (ranges::contains(item->chosenReactions(), id)) {
-			continue;
-		} else if (!AllowsSelectionReaction(
-				Data::LookupPossibleReactions(item), id)) {
-			return unavailable();
-		} else if (Window::ShowReactPremiumError(controller, item, id)) {
-			return;
-		}
-		toReact.push_back(item);
-	}
-	auto source = HistoryReactionSource::Selector;
-	for (const auto &item : toReact) {
-		item->toggleReaction(id, source);
-		source = HistoryReactionSource::Existing;
-	}
-}
-
-} // namespace
-
-AttachSelectorResult AttachSelectorToMenu(
-		not_null<Ui::PopupMenu*> menu,
-		not_null<Window::SessionController*> controller,
-		QPoint desiredPosition,
-		not_null<HistoryItem*> item,
-		Fn<void(ChosenReaction)> chosen,
-		TextWithEntities about,
-		IconFactory iconFactory) {
-	return AttachMessageSelectorToMenu(
-		menu,
-		controller,
-		desiredPosition,
-		Data::LookupPossibleReactions(item, true),
-		[itemId = item->fullId(), chosen = std::move(chosen)](
-				ChosenReaction reaction) {
-			reaction.context = itemId;
-			chosen(std::move(reaction));
-		},
-		std::move(about),
-		std::move(iconFactory));
-}
-
-// Mogram: let one context-menu choice apply to the whole selection.
-AttachSelectorResult AttachSelectedMessagesSelectorToMenu(
-		not_null<Ui::PopupMenu*> menu,
-		not_null<Window::SessionController*> controller,
-		QPoint desiredPosition,
-		MessageIdsList ids) {
-	const auto items = controller->session().data().idsToItems(ids);
-	if (items.size() < 2 || items.size() != ids.size()) {
-		return AttachSelectorResult::Skipped;
-	}
-	const auto common = LookupSelectedReactions(items);
-	auto options = Data::PossibleItemReactionsRef{
-		.customAllowed = common.customAllowed,
-		.tags = common.tags,
-	};
-	for (const auto &reaction : common.recent) {
-		options.recent.push_back(&reaction);
-	}
-	return AttachMessageSelectorToMenu(
-		menu,
-		controller,
-		desiredPosition,
-		options,
-		[weak = base::make_weak(controller), ids = std::move(ids)](
-				ChosenReaction reaction) {
-			if (const auto strong = weak.get()) {
-				ApplySelectedReaction(strong, ids, reaction.id);
-			}
-		},
-		{ QString::fromUtf8(Mogram::Lang::Tr("На все выделенные")) },
-		nullptr);
 }
 
 auto AttachSelectorToMenu(
@@ -1610,7 +1405,6 @@ auto AttachSelectorToMenu(
 		std::move(iconFactory),
 		std::move(paused),
 		false); // child
-	selector->setLowersAfterAppearance(true);
 	if (!AdjustMenuGeometryForSelector(menu, desiredPosition, selector)) {
 		return base::make_unexpected(AttachSelectorResult::Failed);
 	}

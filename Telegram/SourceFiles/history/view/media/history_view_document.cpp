@@ -7,12 +7,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/media/history_view_document.h"
 
-#include "api/api_transcribes.h"
-#include "apiwrap.h"
 #include "base/random.h"
+#include "lang/lang_keys.h"
+#include "lottie/lottie_icon.h"
+#include "storage/localstorage.h"
+#include "main/main_session.h"
+#include "media/player/media_player_float.h" // Media::Player::RoundPainter.
+#include "media/audio/media_audio.h"
+#include "media/player/media_player_instance.h"
+#include "history/history_item_components.h"
+#include "history/history_item.h"
+#include "history/history.h"
 #include "core/click_handler_types.h" // kDocumentFilenameTooltipProperty.
-// Mogram: local speech recognition result, shown under the voice message.
-#include "mogram/asr/mogram_asr.h"
 #include "history/view/history_view_element.h"
 #include "history/view/history_view_message.h"
 #include "history/view/history_view_cursor_state.h"
@@ -33,33 +39,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_document_media.h"
 #include "data/data_document_resolver.h"
 #include "data/data_file_click_handler.h"
-#include "data/data_session.h"
-#include "history/view/media/history_view_media_common.h"
-#include "history/view/history_view_cursor_state.h"
-#include "history/view/history_view_element.h"
-#include "history/view/history_view_message.h"
-#include "history/view/history_view_transcribe_button.h"
-#include "history/history.h"
-#include "history/history_item.h"
-#include "history/history_item_components.h"
-#include "lang/lang_keys.h"
-#include "lottie/lottie_icon.h"
-#include "main/main_session.h"
-#include "media/audio/media_audio.h"
-#include "media/player/media_player_float.h" // Media::Player::RoundPainter.
-#include "media/player/media_player_instance.h"
-#include "storage/localstorage.h"
-#include "ui/chat/chat_style.h"
-#include "ui/effects/voice_once_particles.h"
-#include "ui/paint/blobs.h"
-#include "ui/text/format_song_document_name.h"
-#include "ui/text/format_values.h"
-#include "ui/text/text_lottie_custom_emoji.h"
-#include "ui/text/text_utilities.h"
-#include "ui/painter.h"
-#include "ui/power_saving.h"
-#include "ui/rect.h"
-
+#include "api/api_transcribes.h"
+#include "apiwrap.h"
 #include "styles/style_chat.h"
 #include "styles/style_chat_style.h"
 #include "styles/style_dialogs.h"
@@ -118,18 +99,17 @@ constexpr auto kVoiceBlobIdleLevel = 0.45;
 }
 
 [[nodiscard]] HistoryView::TtlPaintCallback CreateTtlPaintCallback(
-		rpl::producer<> stops,
+		std::shared_ptr<rpl::lifetime> lifetime,
 		Fn<void()> update) {
 	struct State final {
 		std::unique_ptr<Lottie::Icon> start;
 		std::unique_ptr<Lottie::Icon> idle;
 		bool started = false;
-		rpl::lifetime lifetime;
 	};
 	const auto iconSize = Size(std::min(
 		st::historyFileInPause.width(),
 		st::historyFileInPause.height()));
-	const auto state = std::make_shared<State>();
+	const auto state = lifetime->make_state<State>();
 	//state->start = Lottie::MakeIcon({
 	//	.name = u"voice_ttl_start"_q,
 	//	.color = &st::historyFileInIconFg,
@@ -140,14 +120,10 @@ constexpr auto kVoiceBlobIdleLevel = 0.45;
 		.color = &st::historyFileInIconFg,
 		.sizeOverride = iconSize,
 	});
-	std::move(stops) | rpl::on_next([raw = state.get()] {
-		raw->lifetime.destroy();
-		raw->start = nullptr;
-		raw->idle = nullptr;
-	}, state->lifetime);
 
+	const auto weak = std::weak_ptr(lifetime);
 	return [=](QPainter &p, QRect r, QColor c) {
-		if (!state->idle && !state->start) {
+		if (weak.expired()) {
 			return;
 		}
 		{
@@ -411,11 +387,16 @@ Document::Document(
 		&& media->ttlSeconds()) {
 		const auto fullId = _realParent->fullId();
 		if (_parent->delegate()->elementContext() == Context::TTLViewer) {
-			_drawTtl = CreateTtlPaintCallback(
-				TTLVoiceStops(fullId),
-				[=] { repaint(); });
+			auto lifetime = std::make_shared<rpl::lifetime>();
+			TTLVoiceStops(fullId) | rpl::on_next([=]() mutable {
+				if (lifetime) {
+					base::take(lifetime)->destroy();
+				}
+			}, *lifetime);
+			_drawTtl = CreateTtlPaintCallback(lifetime, [=] { repaint(); });
 		} else if (!_parent->data()->out()) {
 			const auto &data = &_parent->data()->history()->owner();
+			_parent->data()->removeFromSharedMediaIndex();
 			setDocumentLinks(_data, realParent, [=] {
 				_openl = nullptr;
 
@@ -516,38 +497,9 @@ QSize Document::countOptimalSize() {
 	if (voice) {
 		const auto history = _realParent->history();
 		const auto session = &history->session();
-		// Mogram: локальная расшифровка на устройстве, текст под ГС, без сервера.
-		const auto localAsr = Mogram::Asr::Engine::Instance().result(
-			session,
-			_realParent->fullId());
-		const auto localAsrText = localAsr && !localAsr->failed && !localAsr->text.isEmpty()
-			? localAsr->text
-			: QString();
 		const auto transcribes = &session->api().transcribes();
 		const auto media = _parent->data()->media();
-		if (!localAsrText.isEmpty()) {
-			voice->transcribe = nullptr;
-			const auto minResizeWidth = st::minPhotoSize
-				- st::msgPadding.left()
-				- st::msgPadding.right();
-			voice->transcribeText = Ui::Text::String(minResizeWidth);
-			voice->transcribeText.setMarkedText(
-				st::messageTextStyle,
-				TextWithEntities{ localAsrText },
-				kMarkupTextOptions,
-				Ui::Text::MarkedContext());
-			hasTranscribe = true;
-			if (const auto skipBlockWidth = _parent->hasVisibleText()
-				? 0
-				: _parent->skipBlockWidth()) {
-				voice->transcribeText.updateSkipBlock(
-					skipBlockWidth,
-					_parent->skipBlockHeight());
-			}
-			Mogram::Asr::Engine::Instance().markShown(
-				session,
-				_realParent->fullId());
-		} else if ((media && media->ttlSeconds())
+		if ((media && media->ttlSeconds())
 			|| IsHostedInstantViewMedia(_parent)
 			|| _realParent->isScheduled()
 			|| _realParent->isAdminLogEntry()
@@ -1666,10 +1618,10 @@ bool Document::uploading() const {
 	return _data->uploading();
 }
 
-int Document::thumbedLinkMaxWidth() const {
+[[nodiscard]] int Document::thumbedLinkMaxWidth() const {
 	if (Has<HistoryDocumentThumbed>()) {
 		const auto w = [](const QString &text) {
-			return st::semiboldFont->width(Ui::Text::Upper(text));
+			return st::semiboldFont->width(text.toUpper());
 		};
 		return std::max({
 			w(tr::lng_media_download(tr::now)),
@@ -1693,15 +1645,15 @@ void Document::setStatusSize(int64 newSize, TimeId realDuration) const {
 		realDuration);
 	if (auto thumbed = Get<HistoryDocumentThumbed>()) {
 		if (_statusSize == Ui::FileStatusSizeReady) {
-			thumbed->link = tr::lng_media_download(tr::now, tr::upper);
+			thumbed->link = tr::lng_media_download(tr::now).toUpper();
 		} else if (_statusSize == Ui::FileStatusSizeLoaded) {
-			thumbed->link = tr::lng_media_open_with(tr::now, tr::upper);
+			thumbed->link = tr::lng_media_open_with(tr::now).toUpper();
 		} else if (_statusSize == Ui::FileStatusSizeFailed) {
-			thumbed->link = tr::lng_media_download(tr::now, tr::upper);
+			thumbed->link = tr::lng_media_download(tr::now).toUpper();
 		} else if (_statusSize >= 0) {
-			thumbed->link = tr::lng_media_cancel(tr::now, tr::upper);
+			thumbed->link = tr::lng_media_cancel(tr::now).toUpper();
 		} else {
-			thumbed->link = tr::lng_media_open_with(tr::now, tr::upper);
+			thumbed->link = tr::lng_media_open_with(tr::now).toUpper();
 		}
 		thumbed->linkw = st::semiboldFont->width(thumbed->link);
 	}

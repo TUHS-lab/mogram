@@ -7,9 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "dialogs/dialogs_indexed_list.h"
 
+#include "main/main_session.h"
 #include "data/data_session.h"
 #include "history/history.h"
-#include "main/main_session.h"
 
 namespace Dialogs {
 
@@ -112,15 +112,6 @@ void IndexedList::peerNameChanged(
 	}
 }
 
-void IndexedList::entryNameChanged(
-		FilterId filterId,
-		Key key,
-		const base::flat_set<QChar> &oldLetters) {
-	Expects(_sortMode == SortMode::Date);
-
-	adjustNames(filterId, key, oldLetters);
-}
-
 void IndexedList::adjustByName(
 		Key key,
 		const base::flat_set<QChar> &oldLetters) {
@@ -160,15 +151,15 @@ void IndexedList::adjustByName(
 
 void IndexedList::adjustNames(
 		FilterId filterId,
-		Key key,
+		not_null<History*> history,
 		const base::flat_set<QChar> &oldLetters) {
+	const auto key = Dialogs::Key(history);
 	auto mainRow = _list.getRow(key);
 	if (!mainRow) return;
 
-	const auto entry = key.entry();
 	auto toRemove = oldLetters;
 	auto toAdd = base::flat_set<QChar>();
-	for (const auto &ch : entry->chatListFirstLetters()) {
+	for (const auto &ch : key.entry()->chatListFirstLetters()) {
 		auto j = toRemove.find(ch);
 		if (j == toRemove.cend()) {
 			toAdd.insert(ch);
@@ -178,7 +169,7 @@ void IndexedList::adjustNames(
 	}
 	for (auto ch : toRemove) {
 		if (_sortMode == SortMode::Date) {
-			entry->removeChatListEntryByLetter(filterId, ch);
+			history->removeChatListEntryByLetter(filterId, ch);
 		}
 		if (auto it = _index.find(ch); it != _index.cend()) {
 			it->second.remove(key, mainRow);
@@ -191,7 +182,7 @@ void IndexedList::adjustNames(
 		}
 		auto row = j->second.addToEnd(key);
 		if (_sortMode == SortMode::Date) {
-			entry->addChatListEntryByLetter(filterId, ch, row);
+			history->addChatListEntryByLetter(filterId, ch, row);
 		}
 	}
 	++_dateVersion;

@@ -74,8 +74,6 @@ void AmountPainter::setContent(const AmountStyle &st, AmountParts parts) {
 
 	_digits = QPainterPath();
 	_ticker = QPainterPath();
-	_digits.setFillRule(Qt::WindingFill);
-	_ticker.setFillRule(Qt::WindingFill);
 	if (!whole.isEmpty()) {
 		_digits.addText(_wholeLeft, big->ascent, big, whole);
 	}

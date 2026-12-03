@@ -294,19 +294,14 @@ inline static bool isSpecial(QChar cUnicode)
 
 QString KShell::quoteArg(const QString &arg)
 {
-    auto quoted = arg;
-    quoted.removeIf([](const QChar &input) {
-        return input.category() == QChar::Other_Control;
-    });
-    if (quoted.isEmpty()) {
+    if (!arg.length()) {
         return QStringLiteral("''");
     }
-
-    for (int i = 0; i < quoted.length(); i++) {
-        if (isSpecial(quoted.unicode()[i])) {
+    for (int i = 0; i < arg.length(); i++) {
+        if (isSpecial(arg.unicode()[i])) {
             QChar q(QLatin1Char('\''));
-            return q + QString(quoted).replace(q, QLatin1String("'\\''")) + q;
+            return q + QString(arg).replace(q, QLatin1String("'\\''")) + q;
         }
     }
-    return quoted;
+    return arg;
 }

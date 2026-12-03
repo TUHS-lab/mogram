@@ -1062,8 +1062,6 @@ void CardView::setupCard() {
 				return ServedFiat(nano, rate);
 			}),
 			.look = _look.value(),
-			.appearanceUser = peerToUser(_user->id).bare,
-			.appearanceChanged = [=] { queueParts(); },
 		}).release();
 
 	const auto overlay = Ui::CreateChild<Ui::RpWidget>(_card);

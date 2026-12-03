@@ -87,9 +87,9 @@ private:
 	bool _adopted = false;
 	bool _failed = false;
 	bool _closing = false;
-#ifdef _DEBUG
+#ifndef NDEBUG
 	bool _probed = false;
-#endif // _DEBUG
+#endif // !NDEBUG
 };
 
 } // namespace MTP::WebProxy

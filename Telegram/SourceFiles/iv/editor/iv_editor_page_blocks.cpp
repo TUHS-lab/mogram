@@ -41,15 +41,10 @@ bool StripWrapperEntityInEditMode(EntityType type) {
 	}
 }
 
-bool ButtonIsUserSendable(
-		HistoryMessageMarkupButton::Type type,
-		const QByteArray &data) {
+bool ButtonTypeIsUserSendable(HistoryMessageMarkupButton::Type type) {
 	using Type = HistoryMessageMarkupButton::Type;
 	switch (type) {
 	case Type::Url:
-		return !QString::fromUtf8(data).trimmed().startsWith(
-			u"internal:"_q,
-			Qt::CaseInsensitive);
 	case Type::UserProfile:
 	case Type::CopyText:
 		return true;
@@ -60,7 +55,7 @@ bool ButtonIsUserSendable(
 bool DegradeEditModeButton(HistoryMessageMarkupButton &button) {
 	using Type = HistoryMessageMarkupButton::Type;
 	if ((button.type == Type::Disabled)
-		|| ButtonIsUserSendable(button.type, button.data)) {
+		|| ButtonTypeIsUserSendable(button.type)) {
 		return false;
 	}
 	button = HistoryMessageMarkupButton(
@@ -493,12 +488,9 @@ bool DegradeEditModeInlineButtons(TextWithEntities &text) {
 		}
 		const auto button = std::get_if<
 			Markdown::InlineTextObjectButtonData>(&parsed->data);
-		if (!button) {
-			continue;
-		}
-		if (!button->link
-			&& ((button->type == Type::Disabled)
-				|| ButtonIsUserSendable(button->type, button->data))) {
+		if (!button
+			|| (button->type == Type::Disabled)
+			|| ButtonTypeIsUserSendable(button->type)) {
 			continue;
 		}
 		*button = Markdown::InlineTextObjectButtonData{

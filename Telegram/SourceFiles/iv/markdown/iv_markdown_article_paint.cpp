@@ -6,23 +6,22 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "iv/markdown/iv_markdown_article_paint.h"
-
 #include "iv/markdown/iv_markdown_article.h"
 #include "iv/markdown/iv_markdown_article_quote.h"
 #include "iv/markdown/iv_markdown_article_text.h"
-#include "styles/palette.h"
+#include "ui/dynamic_image.h"
 #include "ui/effects/path_shift_gradient.h"
 #include "ui/effects/toggle_arrow.h"
+#include "ui/integration.h"
 #include "ui/style/style_core_scale.h"
 #include "ui/widgets/checkbox.h"
-#include "ui/dynamic_image.h"
-#include "ui/integration.h"
 #include "ui/round_rect.h"
 
+#include "styles/palette.h"
 #include "styles/style_chat.h"
 #include "styles/style_iv.h"
-#include "styles/style_widgets.h"
 #include "styles/style_window.h"
+#include "styles/style_widgets.h"
 
 #include <QtGui/QPainterPath>
 
@@ -1964,8 +1963,7 @@ void PaintQuoteBlock(
 			*context.caches.blockquote,
 			quoteStyle);
 		if (!block.pullquote) {
-			const auto control = QuoteHasCollapseControl(block)
-				&& !context.suppressInteractiveControls;
+			const auto control = QuoteHasCollapseControl(block);
 			p.save();
 			p.setClipRect(quoteClip);
 			Ui::Text::FillQuotePaint(
@@ -2792,7 +2790,7 @@ void PaintDetailsBlock(
 	if (lineHeight > 0 && !lineRect.isEmpty()) {
 		p.fillRect(lineRect, lineFg);
 	}
-	if (!block.iconRect.isEmpty() && !context.suppressInteractiveControls) {
+	if (!block.iconRect.isEmpty()) {
 		const auto collapsed = block.actionRect.isEmpty()
 			? block.collapsed
 			: !block.detailsOpen;
@@ -2874,16 +2872,17 @@ void PaintThinkingBlock(
 	const auto selection = PaintTextSelectionForSegmentIndex(
 		context.selectionState,
 		block.segmentIndex);
+	const auto logicalRect = viewport;
 	const auto visible = context.clip.intersected(block.outer);
 	if (visible.isEmpty()) {
 		AdvanceRevealLinesForBlock(context, block, st);
 		return;
 	}
 
-	const auto paintDirect = [&] {
-		if (contentClip.isEmpty()) {
-			AdvanceRevealLinesForBlock(context, block, st);
-		} else {
+	const auto thinking = context.caches.thinking;
+	const auto pathShiftGradient = context.caches.pathShiftGradient;
+	if (!thinking || !pathShiftGradient) {
+		if (!contentClip.isEmpty()) {
 			PaintThinkingTextLeafDirect(
 				p,
 				block,
@@ -2897,18 +2896,26 @@ void PaintThinkingBlock(
 			context,
 			viewport);
 		PaintHorizontalScrollbar(p, block, st, context);
-	};
-	const auto thinking = context.caches.thinking;
-	const auto pathShiftGradient = context.caches.pathShiftGradient;
-	if (!thinking
-		|| !pathShiftGradient
-		|| contentClip.isEmpty()
-		|| (selection && !selection->empty())) {
-		paintDirect();
+		return;
+	}
+	if (selection && !selection->empty()) {
+		if (!contentClip.isEmpty()) {
+			PaintThinkingTextLeafDirect(
+				p,
+				block,
+				st,
+				ClippedContext(context, contentClip));
+		}
+		PaintHorizontalOverflowIndicators(
+			p,
+			block,
+			st,
+			context,
+			viewport);
+		PaintHorizontalScrollbar(p, block, st, context);
 		return;
 	}
 
-	const auto logicalRect = contentClip;
 	const auto ratio = std::max(devicePixelRatio, 1);
 	const auto cacheWidth = logicalRect.width() * ratio;
 	const auto cacheHeight = logicalRect.height() * ratio;
@@ -2920,10 +2927,6 @@ void PaintThinkingBlock(
 		&thinking->gradient,
 		logicalRect.size(),
 		ratio);
-	if (thinking->mask.isNull() || thinking->gradient.isNull()) {
-		paintDirect();
-		return;
-	}
 	thinking->mask.fill(Qt::transparent);
 
 	{

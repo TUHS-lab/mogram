@@ -13,13 +13,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 #include "lang/lang_keys.h"
 #include "api/api_user_privacy.h"
-#include "apiwrap.h"
 #include "boxes/edit_privacy_box.h"
-#include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "settings/settings_common.h"
 #include "settings/sections/settings_privacy_security.h"
 #include "ui/vertical_list.h"
-#include "mogram/appearance/mogram_appearance.h"
 #include "mogram/plugins/mogram_plugin_install.h"
 #include "mogram/ui/mogram_box_parts.h"
 #include "ui/widgets/buttons.h"
@@ -29,7 +27,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/wrap/padding_wrap.h"
 #include "ui/painter.h"
 #include "window/window_session_controller.h"
-
 #include "styles/style_settings.h"
 #include "styles/style_window.h"
 
@@ -38,8 +35,10 @@ namespace Settings::Builder {
 namespace {
 
 // Mogram: блок строк настроек как отдельная скруглённая карточка.
-constexpr auto kGroupRadius = 22;
-constexpr auto kGroupInset = 4;
+// Mogram: радиус и поля карточек идут через масштаб интерфейса.
+[[nodiscard]] inline int GroupRadius() { return style::ConvertScale(22); }
+const auto kGroupMargins = style::margins(10, 5, 10, 5);
+[[nodiscard]] inline int GroupInset() { return style::ConvertScale(5); }
 
 [[nodiscard]] Ui::VerticalLayout *GroupOuter(
 		not_null<Ui::VerticalLayout*> container) {
@@ -97,117 +96,106 @@ struct CornerKey {
 [[nodiscard]] not_null<Ui::VerticalLayout*> BeginGroup(
 		not_null<Ui::VerticalLayout*> outer,
 		style::color outerBg = st::dialogsBg) {
-	if (!Mogram::Appearance::UseMaterial3()) {
-		return outer->add(object_ptr<Ui::VerticalLayout>(outer));
-	}
-	const auto sideMargin = style::ConvertScale(10);
-	const auto verticalMargin = style::ConvertScale(5);
-	const auto groupMargins = QMargins(
-		sideMargin,
-		verticalMargin,
-		sideMargin,
-		verticalMargin);
-	const auto inset = style::ConvertScale(kGroupInset);
-	const auto radius = style::ConvertScale(kGroupRadius);
 	const auto pad = outer->add(
 		object_ptr<Ui::PaddingWrap<Ui::VerticalLayout>>(
 			outer,
 			object_ptr<Ui::VerticalLayout>(outer),
-			groupMargins + QMargins(inset, inset, inset, inset)));
+			kGroupMargins + style::margins(
+				GroupInset(),
+				GroupInset(),
+				GroupInset(),
+				GroupInset())));
 	const auto inner = pad->entity();
 	inner->setProperty(
 		"mog-group-outer",
 		QVariant::fromValue<quintptr>(reinterpret_cast<quintptr>(outer.get())));
-	inner->setProperty("mog-group-inset", inset);
 
 	struct Segment {
 		int top = 0;
 		int bottom = 0;
 	};
-	// Заголовки и разделители занимают промежутки между карточками.
+	// Карточка режется на куски заголовками и разделителями: между кусками
+	// виден фон страницы, как между карточками в «Кастомизации».
 	const auto segments = [=] {
-		struct Cut {
-			int top;
-			int bottom;
-			int availableInset;
-		};
-		auto cuts = std::vector<Cut>();
-		auto spacers = std::vector<std::pair<int, int>>();
-		for (const auto child : inner->findChildren<QWidget*>()) {
+		auto cuts = std::vector<std::pair<int, int>>();
+		for (const auto child : pad->findChildren<QWidget*>()) {
 			const auto title = child->property("mog-title").toBool();
-			const auto spacer = child->property("mog-skip").toBool();
-			if (!title && !spacer && !child->property("mog-break").toBool()) {
+			if (!title && !child->property("mog-break").toBool()) {
 				continue;
 			}
 			if (!child->isVisibleTo(pad) || !child->height()) {
 				continue;
 			}
 			const auto top = child->mapTo(pad, QPoint()).y();
-			const auto bottom = top + child->height();
-			if (spacer) {
-				spacers.emplace_back(top, bottom);
-			} else {
-				const auto dividerInset = child->property("mog-cut-inset").toInt();
-				cuts.push_back({
-					top - (title ? style::ConvertScale(14) : dividerInset),
-					bottom + (title ? style::ConvertScale(6) : dividerInset),
-					title ? inset : dividerInset,
-				});
-			}
+			cuts.emplace_back(
+				top - (title ? 14 : 0),
+				top + child->height() + (title ? 6 : 0));
 		}
-		std::ranges::sort(cuts, {}, &Cut::top);
-		std::sort(spacers.begin(), spacers.end());
-		const auto card = pad->rect() - groupMargins;
+		std::sort(cuts.begin(), cuts.end());
+		const auto card = pad->rect() - kGroupMargins;
+		// Карточка начинается и заканчивается по реальному содержимому: пустые
+		// отступы (AddSkip) до и после строк в неё не входят, поэтому сверху и
+		// снизу поля одинаковые.
+		auto contents = std::vector<std::pair<int, int>>();
+		for (const auto child : inner->findChildren<QWidget*>(
+				QString(),
+				Qt::FindDirectChildrenOnly)) {
+			if (child->property("mog-skip").toBool()
+				|| child->property("mog-title").toBool()
+				|| child->property("mog-break").toBool()
+				|| !child->isVisibleTo(pad)
+				|| !child->height()) {
+				continue;
+			}
+			const auto top = child->mapTo(pad, QPoint()).y();
+			contents.emplace_back(top, top + child->height());
+		}
+		const auto cardBottom = card.y() + card.height();
 		auto result = std::vector<Segment>();
-		const auto contentBottom = card.y() + card.height() - inset;
-		auto from = card.y() + inset;
-		auto topInset = inset;
-		const auto flush = [&](int to, int bottomInset) {
-			// Spacers between rows stay inside the card. Edge spacers sit outside it.
-			auto first = from;
-			auto last = to;
-			for (const auto &[start, end] : spacers) {
-				if (start <= first && end > first) {
-					first = end;
+		auto from = card.y();
+		const auto flush = [&](int to) {
+			auto first = to;
+			auto last = from;
+			for (const auto &[top, bottom] : contents) {
+				// Строка принадлежит куску, если пересекается с ним
+				// (после заголовка строка может начинаться чуть выше from).
+				if (bottom > from + 1 && top < to - 1) {
+					first = std::min(first, top);
+					last = std::max(last, bottom);
 				}
 			}
-			for (auto i = spacers.rbegin(); i != spacers.rend(); ++i) {
-				if (i->first < last && i->second >= last) {
-					last = i->first;
-				}
-			}
-			if (last > first) {
-				result.push_back({
-					std::max(first - inset, from - topInset),
-					std::min(last + inset, to + bottomInset),
-				});
+			const auto segTop = (first < to)
+				? std::max(from - 6, first - GroupInset())
+				: from;
+			const auto segBottom = (last > from)
+				? std::min(to, last + GroupInset())
+				: to;
+			if (segBottom - segTop >= 30) {
+				result.push_back({ segTop, segBottom });
 			}
 		};
-		for (const auto &[top, bottom, availableInset] : cuts) {
-			if (top >= contentBottom) {
-				break;
+		for (const auto &cut : cuts) {
+			if (cut.first > from) {
+				flush(std::min(cut.first, cardBottom));
 			}
-			flush(top, availableInset);
-			if (bottom > from) {
-				from = bottom;
-				topInset = availableInset;
-			}
+			from = std::max(from, cut.second);
 		}
-		flush(contentBottom, inset);
+		flush(cardBottom);
 		return result;
 	};
 
 	pad->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
 		auto p = QPainter(pad);
-		p.fillRect(clip, outerBg);
+		// Фон за карточками даёт окно: своя квадратная заливка торчала в углах.
+		Q_UNUSED(clip);
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
 		p.setBrush(st::windowBg);
-		const auto card = pad->rect() - groupMargins;
+		const auto card = pad->rect() - kGroupMargins;
 		for (const auto &seg : segments()) {
 			const auto height = seg.bottom - seg.top;
-			const auto r = std::min(radius, height / 2);
+			const auto r = std::min(GroupRadius(), height / 2);
 			p.drawRoundedRect(
 				QRect(card.x(), seg.top, card.width(), height),
 				r,
@@ -222,10 +210,10 @@ struct CornerKey {
 	) | rpl::on_next([=] {
 		auto p = QPainter(shape);
 		auto hq = PainterHighQualityEnabler(p);
-		const auto card = pad->rect() - groupMargins;
+		const auto card = pad->rect() - kGroupMargins;
 		for (const auto &seg : segments()) {
 			const auto height = seg.bottom - seg.top;
-			const auto r = std::min(radius, height / 2);
+			const auto r = std::min(GroupRadius(), height / 2);
 			if (r < 1) {
 				continue;
 			}
@@ -406,9 +394,6 @@ void HideEmptyGroup(not_null<Ui::VerticalLayout*> container) {
 not_null<Ui::FlatLabel*> MakeOuterTitle(
 		not_null<Ui::VerticalLayout*> outer,
 		rpl::producer<QString> text) {
-	if (!Mogram::Appearance::UseMaterial3()) {
-		return Ui::AddSubsectionTitle(outer, std::move(text));
-	}
 	static const auto st = [] {
 		auto value = st::boxDividerLabel;
 		value.minWidth = 1;
@@ -437,9 +422,6 @@ not_null<Ui::FlatLabel*> MakeOuterTitle(
 }
 
 void EnsureGroup(BuildContext &context) {
-	if (!Mogram::Appearance::UseMaterial3()) {
-		return;
-	}
 	if (const auto wctx = std::get_if<WidgetContext>(&context)) {
 		if (!InsideGroup(wctx->container)) {
 			wctx->container = BeginGroup(wctx->container);
@@ -549,7 +531,9 @@ Ui::SettingsButton *SectionBuilder::addButton(ButtonArgs &&args) {
 	EnsureGroup(_context);
 	const auto &st = args.st ? *args.st : st::settingsButton;
 	auto iconForSearch = IconDescriptor{ args.icon.icon };
-	const auto navigates = bool(args.onClick) && !args.label && !args.toggled && args.id != u"main/faq"_q;
+	const auto navigates = bool(args.onClick) && !args.label && !args.toggled && args.id != u"main/faq"_q
+		// Справа у этих строк свой переключатель, стрелка легла бы на него.
+		&& !args.id.startsWith(u"advanced/auto_download"_q);
 	const auto factory = [&](not_null<Ui::VerticalLayout*> container) {
 		auto button = CreateButtonWithIcon(
 			args.container ? args.container : container.get(),
@@ -572,11 +556,11 @@ Ui::SettingsButton *SectionBuilder::addButton(ButtonArgs &&args) {
 		Mogram::BoxParts::MakePill(
 			button.data(),
 			[] { return st::windowBg->c; });
-		if (navigates && Mogram::Appearance::UseMaterial3()) {
+		if (navigates) {
 			// Mogram: стрелка справа, как в настройках macOS.
 			const auto chevron = Ui::CreateChild<Ui::RpWidget>(button.data());
 			chevron->setAttribute(Qt::WA_TransparentForMouseEvents);
-			chevron->resize(style::ConvertScale(10), style::ConvertScale(14));
+			chevron->resize(10, 14);
 			chevron->paintRequest(
 			) | rpl::on_next([=] {
 				auto p = QPainter(chevron);
@@ -627,10 +611,6 @@ Ui::SettingsButton *SectionBuilder::addSectionButton(SectionArgs &&args) {
 
 void SectionBuilder::addDivider() {
 	v::match(_context, [&](WidgetContext &ctx) {
-		if (!Mogram::Appearance::UseMaterial3()) {
-			Ui::AddDivider(ctx.container);
-			return;
-		}
 		// Mogram: вместо полосы-разделителя заканчивается карточка, следующая
 		// строка сама откроет новую (иначе остаются пустые полоски).
 		if (const auto parent = GroupOuter(ctx.container)) {
@@ -650,12 +630,12 @@ void SectionBuilder::addDivider() {
 
 void SectionBuilder::addSkip() {
 	v::match(_context, [&](const WidgetContext &ctx) {
-		if (!Mogram::Appearance::UseMaterial3()) {
-			Ui::AddSkip(ctx.container);
-			return;
-		}
 		if (InsideGroup(ctx.container)) {
-			Ui::AddSkip(ctx.container);
+			const auto skip = ctx.container->add(
+				object_ptr<Ui::FixedHeightWidget>(
+					ctx.container,
+					st::defaultVerticalListSkip));
+			skip->setProperty("mog-skip", true);
 		}
 	}, [](const SearchContext &) {
 	});
@@ -663,12 +643,10 @@ void SectionBuilder::addSkip() {
 
 void SectionBuilder::addSkip(int height) {
 	v::match(_context, [&](const WidgetContext &ctx) {
-		if (!Mogram::Appearance::UseMaterial3()) {
-			Ui::AddSkip(ctx.container, height);
-			return;
-		}
 		if (InsideGroup(ctx.container)) {
-			Ui::AddSkip(ctx.container, height);
+			const auto skip = ctx.container->add(
+				object_ptr<Ui::FixedHeightWidget>(ctx.container, height));
+			skip->setProperty("mog-skip", true);
 		}
 	}, [](const SearchContext &) {
 	});

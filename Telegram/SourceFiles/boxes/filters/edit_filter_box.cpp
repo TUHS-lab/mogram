@@ -7,7 +7,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/filters/edit_filter_box.h"
 
-#include "mogram/appearance/mogram_appearance.h"
 #include "mogram/lang/mogram_lang.h"
 
 #include "apiwrap.h"
@@ -40,39 +39,32 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "settings/settings_common.h"
 #include "ui/chat/chats_filter_tag.h"
-#include "ui/controls/emoji_button.h"
 #include "ui/controls/emoji_button_factory.h"
+#include "ui/controls/emoji_button.h"
 #include "ui/effects/animation_value_f.h"
 #include "ui/effects/animations.h"
 #include "ui/effects/panel_animation.h"
-#include "ui/layers/generic_box.h"
-#include "ui/widgets/fields/input_field.h"
-#include "ui/widgets/buttons.h"
-#include "ui/wrap/slide_wrap.h"
 #include "ui/empty_userpic.h"
 #include "ui/filter_icon_panel.h"
 #include "ui/filter_icons.h"
-#include "ui/filter_title_icon.h"
+#include "ui/layers/generic_box.h"
 #include "ui/painter.h"
-#include "ui/power_saving.h"
 #include "ui/rect.h"
+#include "ui/power_saving.h"
 #include "ui/vertical_list.h"
 #include "settings/settings_builder.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/checkbox.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/wrap/slide_wrap.h"
-#include "ui/filter_title_icon.h"
-#include "ui/power_saving.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
-
+#include "styles/style_settings.h"
+#include "styles/style_layers.h"
+#include "styles/style_window.h"
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_info_userpic_builder.h"
-#include "styles/style_layers.h"
-#include "styles/style_settings.h"
-#include "styles/style_window.h"
 
 namespace {
 
@@ -243,8 +235,7 @@ struct ParabolicPath {
 
 [[nodiscard]] QImage PrepareFlyIcon(
 		not_null<const style::icon*> icon,
-		QColor color,
-		const Ui::FilterEmojiIconPaint &paintEmoji = nullptr) {
+		QColor color) {
 	const auto ratio = style::DevicePixelRatio();
 	auto result = QImage(
 		icon->size() * ratio,
@@ -252,9 +243,7 @@ struct ParabolicPath {
 	result.setDevicePixelRatio(ratio);
 	result.fill(Qt::transparent);
 	auto p = QPainter(&result);
-	if (!paintEmoji || !paintEmoji(p, Rect(icon->size()), color)) {
-		icon->paint(p, 0, 0, icon->width(), color);
-	}
+	icon->paint(p, 0, 0, icon->width(), color);
 	return result;
 }
 
@@ -263,10 +252,8 @@ void CreateIconSelector(
 		not_null<QWidget*> box,
 		not_null<QWidget*> parent,
 		not_null<Ui::InputField*> input,
-		not_null<Window::SessionController*> window,
-		not_null<rpl::variable<Data::ChatFilter>*> data,
-		not_null<rpl::variable<TextWithEntities>*> title,
-		not_null<rpl::variable<bool>*> staticTitle) {
+		not_null<rpl::variable<Data::ChatFilter>*> data) {
+	const auto rules = data->current();
 	const auto size = st::windowFilterIconUserpicSize;
 	const auto badge = st::windowFilterIconUserpicBadge;
 	const auto badgePosition = st::windowFilterIconUserpicBadgePosition;
@@ -289,47 +276,14 @@ void CreateIconSelector(
 	};
 	const auto fly = toggle->lifetime().make_state<FlyState>();
 
-	struct IconState {
-		Ui::FilterIcon fallback = {};
-		Ui::FilterEmojiIconPaint paintEmoji;
-		rpl::lifetime resolveLifetime;
-		rpl::event_stream<> resolved;
-	};
-	const auto icon = toggle->lifetime().make_state<IconState>();
-	const auto paused = [=] {
-		const auto reason = Window::GifPauseReason::Layer;
-		return On(PowerSaving::kEmojiChat)
-			|| window->isGifPausedAtLeastFor(reason);
-	};
-	const auto refresh = [=] {
-		const auto &filter = data->current();
-		const auto name = Data::ChatFilterTitle{
-			title->current(),
-			staticTitle->current(),
-		};
-		icon->resolveLifetime.destroy();
-		const auto titleIcon = Ui::ResolveFilterTitleIcon(
-			&window->session(),
-			filter,
-			name,
-			toggle,
-			icon->resolveLifetime,
-			[=] { icon->resolved.fire({}); });
-		icon->fallback = Ui::ComputeFilterIcon(filter);
-		icon->paintEmoji = Ui::MakeFilterEmojiIcon(
-			toggle,
-			titleIcon,
-			name.isStatic,
-			paused);
+	const auto type = toggle->lifetime().make_state<Ui::FilterIcon>();
+	data->value(
+	) | rpl::map([=](const Data::ChatFilter &filter) {
+		return Ui::ComputeFilterIcon(filter);
+	}) | rpl::on_next([=](Ui::FilterIcon icon) {
+		*type = icon;
 		toggle->update();
-	};
-	rpl::merge(
-		data->changes() | rpl::to_empty,
-		title->changes() | rpl::to_empty,
-		staticTitle->changes() | rpl::to_empty,
-		icon->resolved.events()
-	) | rpl::on_next(refresh, toggle->lifetime());
-	refresh();
+	}, toggle->lifetime());
 
 	input->geometryValue(
 	) | rpl::on_next([=](QRect geometry) {
@@ -347,16 +301,9 @@ void CreateIconSelector(
 		p.setBrush(st::windowBgActive);
 		p.drawEllipse(userpic);
 
-		const auto icons = Ui::LookupFilterIcon(icon->fallback);
+		const auto icons = Ui::LookupFilterIcon(*type);
 		if (!fly->animation.animating()) {
-			const auto rect = style::centerrect(
-				userpic,
-				*icons.userpic);
-			const auto color = st::windowFgActive->c;
-			if (!icon->paintEmoji
-				|| !icon->paintEmoji(p, rect, color)) {
-				icons.userpic->paintInCenter(p, userpic);
-			}
+			icons.userpic->paintInCenter(p, userpic);
 		} else if (const auto scale = fly->scaleOut.value(0.); scale > 0.) {
 			const auto ratio = fly->previous.devicePixelRatio();
 			auto shrunk = QRectF(
@@ -387,9 +334,8 @@ void CreateIconSelector(
 	});
 	const auto startFly = [=](Ui::FilterIconChosen chosen) {
 		fly->previous = PrepareFlyIcon(
-			Ui::LookupFilterIcon(icon->fallback).userpic,
-			st::windowFgActive->c,
-			icon->paintEmoji);
+			Ui::LookupFilterIcon(*type).userpic,
+			st::windowFgActive->c);
 		const auto icons = Ui::LookupFilterIcon(chosen.icon);
 		const auto map = [&](not_null<QWidget*> from, QRect geometry) {
 			return QRect(
@@ -472,7 +418,7 @@ void CreateIconSelector(
 
 	panel->chosen(
 	) | rpl::filter([=](Ui::FilterIconChosen chosen) {
-		return icon->paintEmoji || (chosen.icon != icon->fallback);
+		return chosen.icon != Ui::ComputeFilterIcon(data->current());
 	}) | rpl::on_next([=](Ui::FilterIconChosen chosen) {
 		startFly(chosen);
 		panel->hideAnimated();
@@ -538,24 +484,10 @@ void CreateIconSelector(
 	return QString();
 }
 
-[[nodiscard]] not_null<Ui::VerticalLayout*> AddFilterSection(
-		not_null<Ui::VerticalLayout*> container,
-		rpl::producer<QString> title) {
-	if (Mogram::Appearance::UseMaterial3()) {
-		Settings::Builder::MogCardTitle(container, std::move(title));
-		return Settings::Builder::MogCard(container, st::boxBg);
-	}
-	Ui::AddSubsectionTitle(container, std::move(title));
-	return container;
-}
-
+// Mogram: пояснение под карточкой простым серым текстом, без полосы.
 void AddHint(
 		not_null<Ui::VerticalLayout*> container,
 		rpl::producer<QString> text) {
-	if (!Mogram::Appearance::UseMaterial3()) {
-		Ui::AddDividerText(container, std::move(text));
-		return;
-	}
 	static const auto st = [] {
 		auto value = st::boxDividerLabel;
 		value.minWidth = 1;
@@ -814,10 +746,7 @@ void EditFilterBox(
 		box,
 		content,
 		name,
-		window,
-		data,
-		&state->title,
-		&state->staticTitle);
+		data);
 
 	constexpr auto kTypes = Flag::Contacts
 		| Flag::NonContacts
@@ -832,13 +761,10 @@ void EditFilterBox(
 		name->setFocusFast();
 	});
 
-	const auto material = Mogram::Appearance::UseMaterial3();
-	if (!material) {
-		Ui::AddSkip(content);
-		Ui::AddDivider(content);
-		Ui::AddSkip(content);
-	}
-	const auto includeCard = AddFilterSection(content, tr::lng_filters_include());
+	Settings::Builder::MogCardTitle(content, tr::lng_filters_include());
+	const auto includeCard = Settings::Builder::MogCard(
+		content,
+		st::boxBg);
 
 	const auto includeAdd = AddButtonWithIcon(
 		includeCard,
@@ -870,15 +796,9 @@ void EditFilterBox(
 			flags, rules.always(), rules.pinned(), rules.never());
 		include->updateData(flags & kTypes, rules.always());
 	}, onlyManaged->lifetime());
-	if (!material) {
-		Ui::AddSkip(content);
-	}
 	AddHint(content, rpl::single(QString::fromUtf8(Mogram::Lang::Tr(
 		"Ограничение по правам действует только на этом устройстве."))));
 	AddHint(content, tr::lng_filters_include_about());
-	if (!material) {
-		Ui::AddSkip(content);
-	}
 
 	auto excludeWrap = content->add(
 		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
@@ -888,9 +808,10 @@ void EditFilterBox(
 	excludeWrap->toggleOn(state->chatlist.value() | rpl::map(!_1));
 	const auto excludeInner = excludeWrap->entity();
 
-	const auto excludeCard = AddFilterSection(
+	Settings::Builder::MogCardTitle(excludeInner, tr::lng_filters_exclude());
+	const auto excludeCard = Settings::Builder::MogCard(
 		excludeInner,
-		tr::lng_filters_exclude());
+		st::boxBg);
 
 	const auto excludeAdd = AddButtonWithIcon(
 		excludeCard,
@@ -905,13 +826,7 @@ void EditFilterBox(
 		kExcludeTypes,
 		&Data::ChatFilter::never);
 
-	if (!material) {
-		Ui::AddSkip(excludeInner);
-	}
 	AddHint(excludeInner, tr::lng_filters_exclude_about());
-	if (!material) {
-		Ui::AddSkip(excludeInner);
-	}
 
 	{
 		const auto wrap = content->add(
@@ -985,14 +900,10 @@ void EditFilterBox(
 				p.setOpacity(1. - p.opacity());
 				p.setFont(st::normalFont);
 				p.setPen(st::windowSubTextFg);
-				const auto textRect = preview->rect().translated(-shift, 0)
-					- st::boxRowPadding;
 				p.drawText(
-					textRect,
-					style::al_right,
-					st::normalFont->elided(
-						tr::lng_filters_tag_color_no(tr::now),
-						textRect.width()));
+					preview->rect().translated(-shift, 0) - st::boxRowPadding,
+					tr::lng_filters_tag_color_no(tr::now),
+					style::al_right);
 			}
 		}, preview->lifetime());
 
@@ -1006,7 +917,7 @@ void EditFilterBox(
 		};
 		const auto upperTitle = [=] {
 			auto value = state->title.current();
-			value.text = Ui::Text::Upper(value.text);
+			value.text = value.text.toUpper();
 			return value;
 		};
 		state->title.changes(
@@ -1131,12 +1042,13 @@ void EditFilterBox(
 		).withColorIndex(colorIndex);
 	};
 
-	const auto shareCard = AddFilterSection(
+	Settings::Builder::MogCardTitle(
 		content,
 		rpl::conditional(
 			state->hasLinks.value(),
 			tr::lng_filters_link_has(),
 			tr::lng_filters_link()));
+	const auto shareCard = Settings::Builder::MogCard(content, st::boxBg);
 
 	state->hasLinks.changes() | rpl::on_next([=] {
 		content->resizeToWidth(content->widthNoMargins());
@@ -1211,9 +1123,6 @@ void EditFilterBox(
 			}));
 		}));
 	}, createLink->lifetime());
-	if (!material) {
-		Ui::AddSkip(content);
-	}
 	AddHint(
 		content,
 		rpl::conditional(

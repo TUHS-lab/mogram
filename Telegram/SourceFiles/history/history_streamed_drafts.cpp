@@ -474,8 +474,7 @@ HistoryItem *HistoryStreamedDrafts::adoptIncoming(
 	}
 	if (best == end(_drafts)) {
 		return nullptr;
-	} else if (!CanAdoptInPlace(data)
-		|| _history->owner().message(_history->peer, data.vid().v)) {
+	} else if (!CanAdoptInPlace(data)) {
 		clearByRandomId(best->first);
 		return nullptr;
 	}

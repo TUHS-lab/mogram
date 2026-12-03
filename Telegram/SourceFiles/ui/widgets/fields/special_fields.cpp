@@ -7,9 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/widgets/fields/special_fields.h"
 
-#include "countries/countries_instance.h" // Countries::ValidPhoneCode
 #include "lang/lang_keys.h"
-
+#include "countries/countries_instance.h" // Countries::ValidPhoneCode
 #include "styles/style_widgets.h"
 
 #include <QtCore/QRegularExpression>
@@ -129,7 +128,7 @@ void PhonePartInput::paintAdditionalPlaceholder(QPainter &p) {
 			if (tw < phRect.width()) {
 				phRect.setLeft(phRect.left() + tw);
 				placeholderAdditionalPrepare(p);
-				p.drawText(phRect, ph, Qt::AlignLeft | Qt::AlignVCenter);
+				p.drawText(phRect, ph, style::al_topleft);
 			}
 		}
 	}

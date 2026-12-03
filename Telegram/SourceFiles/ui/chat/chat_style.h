@@ -8,14 +8,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/weak_ptr.h"
-#include "layout/layout_selection.h"
+#include "ui/cached_round_corners.h"
+#include "ui/chat/message_bubble.h"
 #include "ui/chat/chat_style_radius.h"
 #include "ui/controls/swipe_handler_data.h"
 #include "ui/style/style_core_palette.h"
-#include "ui/cached_round_corners.h"
-
-#include "styles/style_basic.h"
+#include "layout/layout_selection.h"
 #include "styles/style_iv.h"
+#include "styles/style_basic.h"
 
 #include <memory>
 #include <vector>
@@ -219,8 +219,6 @@ struct ChatPaintHighlight {
 struct ChatPaintContext {
 	not_null<const ChatStyle*> st;
 	const BubblePattern *bubblesPattern = nullptr;
-	std::optional<QColor> bubblesPatternAverage;
-	std::optional<QColor> backgroundAverage;
 	ReactionPaintInfo *reactionInfo = nullptr;
 	QRect viewport;
 	QRect area;

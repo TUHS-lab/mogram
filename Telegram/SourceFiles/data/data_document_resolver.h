@@ -18,7 +18,7 @@ class HistoryItem;
 
 namespace Core {
 class Settings;
-struct LaunchType;
+enum class NameType : uchar;
 } // namespace Core
 
 namespace Window {
@@ -50,10 +50,10 @@ struct ImageOpenCheck {
 
 [[nodiscard]] bool LauncherWouldWarn(
 	const Core::Settings &settings,
-	const Core::LaunchType &type,
+	Core::NameType nameType,
+	bool isIpReveal,
+	const QString &extension,
 	HistoryItem *item);
-
-void LaunchWithWarning(const QString &name, HistoryItem *item);
 
 base::binary_guard ReadBackgroundImageAsync(
 	not_null<Data::DocumentMedia*> media,

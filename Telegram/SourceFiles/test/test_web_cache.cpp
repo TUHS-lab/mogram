@@ -7,7 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "test/test_web_cache.h"
 
-#if defined _DEBUG || defined TDESKTOP_RELEASE_TEST_HARNESS
+#ifdef _DEBUG
 
 #include "base/random.h"
 #include "core/application.h"
@@ -443,4 +443,4 @@ void AppendWebDocumentCacheSelfTest(not_null<Runner*> runner) {
 
 } // namespace Test
 
-#endif // _DEBUG || TDESKTOP_RELEASE_TEST_HARNESS
+#endif // _DEBUG

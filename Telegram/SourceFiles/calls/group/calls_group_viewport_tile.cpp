@@ -8,12 +8,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "calls/group/calls_group_viewport_tile.h"
 
 #include "calls/group/calls_group_members_row.h"
-#include "lang/lang_keys.h"
-#include "ui/effects/cross_line.h"
-#include "ui/painter.h"
-#include "ui/round_rect.h"
 #include "webrtc/webrtc_video_track.h"
-
+#include "lang/lang_keys.h"
+#include "ui/round_rect.h"
+#include "ui/painter.h"
+#include "ui/effects/cross_line.h"
 #include "styles/style_calls.h"
 
 #include <QtGui/QOpenGLFunctions>
@@ -31,14 +30,12 @@ Viewport::VideoTile::VideoTile(
 	rpl::producer<QSize> trackSize,
 	rpl::producer<bool> pinned,
 	Fn<void()> update,
-	bool self,
-	bool shown)
+	bool self)
 : _endpoint(endpoint)
 , _update(std::move(update))
 , _track(std::move(track))
 , _peer(_track.row->peer())
 , _trackSize(std::move(trackSize))
-, _hasPlaceholder(shown)
 , _rtmp(endpoint.rtmp())
 , _self(self) {
 	Expects(_track.track != nullptr);
@@ -48,7 +45,7 @@ Viewport::VideoTile::VideoTile(
 	) | rpl::filter(
 		_1 == Webrtc::VideoState::Paused
 	) | rpl::take(1) | rpl::on_next([=] {
-		_hasPlaceholder = true;
+		_wasPaused = true;
 	}, _lifetime);
 
 	setup(std::move(pinned));
@@ -89,7 +86,7 @@ QSize Viewport::VideoTile::trackOrUserpicSize() const {
 	if (const auto size = trackSize(); !size.isEmpty()) {
 		return size;
 	}
-	return _hasPlaceholder ? PausedVideoSize() : QSize();
+	return _wasPaused ? PausedVideoSize() : QSize();
 }
 
 bool Viewport::VideoTile::screencast() const {

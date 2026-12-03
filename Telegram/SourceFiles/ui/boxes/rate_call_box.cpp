@@ -8,11 +8,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/boxes/rate_call_box.h"
 
 #include "lang/lang_keys.h"
-#include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/buttons.h"
-
-#include "styles/style_calls.h"
+#include "ui/widgets/fields/input_field.h"
 #include "styles/style_layers.h"
+#include "styles/style_calls.h"
 
 namespace Ui {
 

@@ -5,22 +5,14 @@
 */
 
 #include "ani_p.h"
-#include "util_p.h"
 
+#include <QDebug>
 #include <QImage>
-#include <QLoggingCategory>
 #include <QScopeGuard>
 #include <QVariant>
 #include <QtEndian>
-#include <QtNumeric>
 
 #include <cstring>
-
-#ifdef QT_DEBUG
-Q_LOGGING_CATEGORY(LOG_ANIPLUGIN, "kf.imageformats.plugins.ani", QtDebugMsg)
-#else
-Q_LOGGING_CATEGORY(LOG_ANIPLUGIN, "kf.imageformats.plugins.ani", QtWarningMsg)
-#endif
 
 namespace
 {
@@ -98,12 +90,12 @@ bool ANIHandler::read(QImage *outImage)
     }
 
     const QByteArray frameSizeData = device()->read(sizeof(quint32_le));
-    if (frameSizeData.size() != sizeof(quint32_le)) {
+    if (frameSizeData.count() != sizeof(quint32_le)) {
         return false;
     }
 
     const auto frameSize = *(reinterpret_cast<const quint32_le *>(frameSizeData.data()));
-    if (!frameSize || frameSize > quint32(kMaxQVectorSize)) {
+    if (!frameSize) {
         return false;
     }
 
@@ -265,22 +257,10 @@ int ANIHandler::nextImageDelay() const
         if (previousImage < 0) {
             previousImage = m_displayRates.count() - 1;
         }
-        if (previousImage < m_displayRates.count()) {
-            rate = m_displayRates.at(previousImage);
-        }
+        rate = m_displayRates.at(previousImage);
     }
 
-    int delayNumerator;
-    if (qMulOverflow(rate, 1000, &delayNumerator)) {
-        int delay;
-        // We're losing a bit of precision by dividing first and multiplying later
-        // but this is most probably a broken file so not much of an issue
-        if (qMulOverflow(rate / 60, 1000, &delay)) {
-            return 0;
-        }
-        return delay;
-    }
-    return delayNumerator / 60;
+    return rate * 1000 / 60;
 }
 
 bool ANIHandler::supportsOption(ImageOption option) const
@@ -378,7 +358,7 @@ bool ANIHandler::ensureScanned() const
 
         if (chunkId == "anih") {
             if (chunkSize != sizeof(AniHeader)) {
-                qCWarning(LOG_ANIPLUGIN) << "anih chunk size does not match ANIHEADER size";
+                qWarning() << "anih chunk size does not match ANIHEADER size";
                 return false;
             }
 
@@ -396,18 +376,16 @@ bool ANIHandler::ensureScanned() const
             mutableThis->m_imageCount = aniHeader->nSteps;
             mutableThis->m_displayRate = aniHeader->iDispRate;
         } else if (chunkId == "rate" || chunkId == "seq ") {
-            if (chunkSize % sizeof(quint32_le) != 0) {
+            const QByteArray data = device()->read(chunkSize);
+            if (static_cast<quint32_le>(data.size()) != chunkSize || data.size() % sizeof(quint32_le) != 0) {
                 return false;
             }
 
             // TODO should we check that the number of rate entries matches nSteps?
-            QList<int> list;
-            for (unsigned int i = 0; i < chunkSize; i += sizeof(quint32_le)) {
-                const QByteArray data = device()->read(sizeof(quint32_le));
-                if (data.size() != sizeof(quint32_le)) {
-                    return false;
-                }
-                const auto entry = *(reinterpret_cast<const quint32_le *>(data.data()));
+            auto *dataPtr = data.data();
+            QVector<int> list;
+            for (int i = 0; i < data.count(); i += sizeof(quint32_le)) {
+                const auto entry = *(reinterpret_cast<const quint32_le *>(dataPtr + i));
                 list.append(entry);
             }
 
@@ -431,9 +409,6 @@ bool ANIHandler::ensureScanned() const
             // IART and INAM are technically inside LIST->INFO but "INFO" is supposedly optional
             // so just handle those two attributes wherever we encounter them
         } else if (chunkId == "INAM" || chunkId == "IART") {
-            if (chunkSize > kMaxQVectorSize) {
-                return false;
-            }
             const QByteArray value = device()->read(chunkSize);
 
             if (static_cast<quint32_le>(value.size()) != chunkSize) {
@@ -517,22 +492,22 @@ bool ANIHandler::ensureScanned() const
     }
 
     if (m_imageCount != m_frameCount && m_imageSequence.isEmpty()) {
-        qCWarning(LOG_ANIPLUGIN) << "ANIHandler: 'nSteps' is not equal to 'nFrames' but no 'seq' entries were provided";
+        qWarning("ANIHandler: 'nSteps' is not equal to 'nFrames' but no 'seq' entries were provided");
         return false;
     }
 
     if (!m_imageSequence.isEmpty() && m_imageSequence.count() != m_imageCount) {
-        qCWarning(LOG_ANIPLUGIN) << "ANIHandler: count of entries in 'seq' does not match 'nSteps' in anih";
+        qWarning("ANIHandler: count of entries in 'seq' does not match 'nSteps' in anih");
         return false;
     }
 
     if (!m_displayRates.isEmpty() && m_displayRates.count() != m_imageCount) {
-        qCWarning(LOG_ANIPLUGIN) << "ANIHandler: count of entries in 'rate' does not match 'nSteps' in anih";
+        qWarning("ANIHandler: count of entries in 'rate' does not match 'nSteps' in anih");
         return false;
     }
 
     if (!m_frameOffsets.isEmpty() && m_frameOffsets.count() - 1 != m_frameCount) {
-        qCWarning(LOG_ANIPLUGIN) << "ANIHandler: number of actual frames does not match 'nFrames' in anih";
+        qWarning("ANIHandler: number of actual frames does not match 'nFrames' in anih");
         return false;
     }
 
@@ -543,7 +518,7 @@ bool ANIHandler::ensureScanned() const
 bool ANIHandler::canRead(QIODevice *device)
 {
     if (!device) {
-        qCWarning(LOG_ANIPLUGIN) << "ANIHandler::canRead() called with no device";
+        qWarning("ANIHandler::canRead() called with no device");
         return false;
     }
     if (device->isSequential()) {

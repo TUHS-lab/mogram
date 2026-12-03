@@ -9,11 +9,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0) && !defined DESKTOP_APP_DISABLE_PRIVATE_QT_API
 
-#include "base/platform/base_platform_info.h"
-#include "media/streaming/media_streaming_common.h"
 #include "ui/rhi/rhi_shader.h"
 #include "ui/widgets/shadow.h"
-
+#include "media/streaming/media_streaming_common.h"
+#include "base/platform/base_platform_info.h"
 #include "styles/style_basic.h"
 #include "styles/style_media_view.h"
 #include "styles/style_widgets.h"
@@ -27,10 +26,10 @@ using namespace Ui::GL;
 
 struct PipUniforms {
 	float viewport[2];
-	float fragCoordYUp = 0.;
-	float _pad0 = 0.;
+	float fragCoordYUp;
+	float _pad0;
 	float roundRect[4];
-	float roundRadius = 0.;
+	float roundRadius;
 	float _pad1[3];
 	float fadeColor[4];
 	float h_size[2];
@@ -43,9 +42,9 @@ static_assert(sizeof(PipUniforms) % 16 == 0);
 // The NDC Y flip stays at offset 12 in every block, see NdcFlipY().
 struct ImageUniforms {
 	float viewport[2];
-	float g_opacity = 0.;
-	float flipY = 0.;
-	float o_opacity = 0.;
+	float g_opacity;
+	float flipY;
+	float o_opacity;
 	float _pad0[3];
 };
 static_assert(sizeof(ImageUniforms) % 16 == 0);
@@ -482,9 +481,9 @@ void Pip::RendererRhi::releaseResources() {
 	_trackFrameIndex = -1;
 	_chromaNV12 = false;
 	_usingExternalVideoTextures = false;
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_MAC
 	_metalTextureCache.flush();
-#endif // Q_OS_MACOS
+#endif // Q_OS_MAC
 
 	delete _vertexBuffer;
 	_vertexBuffer = nullptr;
@@ -559,7 +558,7 @@ void Pip::RendererRhi::paintTransformedVideoFrame(
 
 	if (upload) {
 		auto zeroCopied = false;
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_MAC
 		if (nativeTexture && data.nativeFrame
 			&& data.nativeFrame->pixelBuffer) {
 			const auto ok = _metalTextureCache.createTexturesFromPixelBuffer(
@@ -576,7 +575,7 @@ void Pip::RendererRhi::paintTransformedVideoFrame(
 				return;
 			}
 		}
-#endif // Q_OS_MACOS
+#endif // Q_OS_MAC
 		if (!zeroCopied) {
 			if (_usingExternalVideoTextures) {
 				delete _yTexture;
@@ -589,9 +588,9 @@ void Pip::RendererRhi::paintTransformedVideoFrame(
 				_uvTexture = nullptr;
 				_lumaSize = QSize();
 				_chromaSize = QSize();
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_MAC
 				_metalTextureCache.flush();
-#endif // Q_OS_MACOS
+#endif // Q_OS_MAC
 			}
 			if (!yuv || yuv->size.isEmpty()) {
 				return;
@@ -1060,8 +1059,37 @@ void Pip::RendererRhi::paintButton(
 
 auto Pip::RendererRhi::ControlMeta(OverState control, int index)
 -> Control {
-	if (const auto result = FindControlMeta(control, index)) {
-		return *result;
+	Expects(index >= 0);
+
+	switch (control) {
+	case OverState::Close: Assert(index < 1); return {
+		0,
+		&st::pipCloseIcon,
+		&st::pipCloseIconOver,
+	};
+	case OverState::Enlarge: Assert(index < 1); return {
+		1,
+		&st::pipEnlargeIcon,
+		&st::pipEnlargeIconOver,
+	};
+	case OverState::VolumeToggle: Assert(index < 3); return {
+		(2 + index),
+		(index == 0
+			? &st::pipVolumeIcon0
+			: (index == 1)
+			? &st::pipVolumeIcon1
+			: &st::pipVolumeIcon2),
+		(index == 0
+			? &st::pipVolumeIcon0Over
+			: (index == 1)
+			? &st::pipVolumeIcon1Over
+			: &st::pipVolumeIcon2Over),
+	};
+	case OverState::Other: Assert(index < 2); return {
+		(5 + index),
+		(index ? &st::pipPauseIcon : &st::pipPlayIcon),
+		(index ? &st::pipPauseIconOver : &st::pipPlayIconOver),
+	};
 	}
 	Unexpected("Control value in Pip::RendererRhi::ControlIndex.");
 }
@@ -1079,8 +1107,35 @@ void Pip::RendererRhi::validateControls() {
 		ControlMeta(OverState::Other),
 		ControlMeta(OverState::Other, 1),
 	};
-	_controlsImage.setImage(
-		PrepareControlsImage(metas, _controlsTextures, _ifactor));
+	auto maxWidth = 0;
+	auto fullHeight = 0;
+	for (const auto &meta : metas) {
+		Assert(meta.icon->size() == meta.iconOver->size());
+		maxWidth = std::max(meta.icon->width(), maxWidth);
+		fullHeight += 2 * meta.icon->height();
+	}
+	auto image = QImage(
+		QSize(maxWidth, fullHeight) * _ifactor,
+		QImage::Format_ARGB32_Premultiplied);
+	image.fill(Qt::transparent);
+	image.setDevicePixelRatio(_ifactor);
+	{
+		auto p = QPainter(&image);
+		auto index = 0;
+		auto height = 0;
+		const auto paint = [&](not_null<const style::icon*> icon) {
+			icon->paint(p, 0, height, maxWidth);
+			_controlsTextures[index++] = QRect(
+				QPoint(0, height) * _ifactor,
+				icon->size() * _ifactor);
+			height += icon->height();
+		};
+		for (const auto &meta : metas) {
+			paint(meta.icon);
+			paint(meta.iconOver);
+		}
+	}
+	_controlsImage.setImage(std::move(image));
 }
 
 void Pip::RendererRhi::invalidateControls() {

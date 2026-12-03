@@ -7,8 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/sections/settings_shortcuts.h"
 
-#include "base/qt/qt_possible_keys.h"
 #include "base/event_filter.h"
+#include "base/qt/qt_possible_keys.h"
 #include "core/application.h"
 #include "core/shortcuts.h"
 #include "lang/lang_keys.h"
@@ -26,7 +26,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/search_field_controller.h"
 #include "ui/vertical_list.h"
 #include "window/window_session_controller.h"
-
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
 
@@ -140,11 +139,11 @@ struct Labeled {
 		return {};
 	}
 	auto text = key.toString();
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_MAC
 	text.replace(u"Ctrl+"_q, u"Ctrl Cmd Command "_q);
 	text.replace(u"Meta+"_q, u"Meta Control "_q);
 	text.replace(u"Alt+"_q, u"Alt Opt Option "_q);
-#endif // Q_OS_MACOS
+#endif // Q_OS_MAC
 	return SearchWords(text);
 }
 
@@ -187,7 +186,7 @@ struct SetupShortcutsResult {
 		rpl::variable<bool> resetShown = true;
 		rpl::variable<Button*> recording;
 		rpl::variable<QKeySequence> lastKey;
-		Fn<void(Button *button)> showMenuFor;
+		Fn<void(S::Command command)> showMenuFor;
 	};
 	const auto state = content->lifetime().make_state<State>();
 	const auto labeled = Entries();
@@ -215,16 +214,13 @@ struct SetupShortcutsResult {
 		}
 	}
 
-	const auto entryModified = [](const Entry &entry) {
-		auto original = entry.original;
-		auto now = entry.now;
-		ranges::sort(original);
-		ranges::sort(now);
-		return original != now;
-	};
 	const auto checkModified = [=] {
 		for (const auto &entry : state->entries) {
-			if (entryModified(entry)) {
+			auto original = entry.original;
+			auto now = entry.now;
+			ranges::sort(original);
+			ranges::sort(now);
+			if (original != now) {
 				state->modified = true;
 				return;
 			}
@@ -318,7 +314,7 @@ struct SetupShortcutsResult {
 						return;
 					}
 					if (button == Qt::RightButton) {
-						state->showMenuFor(raw);
+						state->showMenuFor(raw->command);
 					} else {
 						S::Pause();
 						state->recording = raw;
@@ -334,111 +330,27 @@ struct SetupShortcutsResult {
 			entry.buttons.pop_back();
 		}
 	};
-	const auto deleteBinding = [=](Button *button) {
-		for (auto &entry : state->entries) {
-			const auto i = ranges::find(
-				entry.buttons,
-				button,
-				&std::unique_ptr<Button>::get);
-			if (i == end(entry.buttons)) {
-				continue;
-			}
-			const auto index = i - begin(entry.buttons);
-			const auto was = entry.now[index];
-			if (was.isEmpty()) {
-				return;
-			}
-			entry.now.erase(begin(entry.now) + index);
-			fill(entry);
-			checkModified();
-			S::Change(was, QKeySequence(), entry.command);
-			return;
-		}
-	};
-	const auto restoreRowDefault = [=](Button *button) {
-		for (auto &entry : state->entries) {
-			const auto i = ranges::find(
-				entry.buttons,
-				button,
-				&std::unique_ptr<Button>::get);
-			if (i == end(entry.buttons)) {
-				continue;
-			}
-			const auto index = i - begin(entry.buttons);
-			const auto was = entry.now[index];
-			const auto restore = ranges::find_if(
-				entry.original,
-				[&](const QKeySequence &k) {
-					return !k.isEmpty() && !ranges::contains(entry.now, k);
-				});
-			if (restore == end(entry.original)) {
-				return;
-			}
-			for (auto &other : state->entries) {
-				if (&other == &entry) {
-					continue;
-				}
-				const auto j = ranges::find(other.now, *restore);
-				if (j != end(other.now)
-					&& !ranges::contains(other.original, *restore)) {
-					other.now.erase(j);
-					fill(other);
-					S::Change(*restore, QKeySequence(), other.command);
-				}
-			}
-			entry.now[index] = *restore;
-			fill(entry);
-			checkModified();
-			S::RestoreDefaultFor(was, *restore, entry.command);
-			return;
-		}
-	};
-	state->showMenuFor = [=](Button *button) {
-		const auto i = ranges::find(
-			state->entries,
-			button->command,
-			&Entry::command);
-		if (i == end(state->entries)) {
-			return;
-		}
-		const auto entry = &*i;
-		const auto key = button->key.current();
-		const auto rowIsDefault = !key.isEmpty()
-			&& ranges::contains(entry->original, key);
-		const auto defaultsKept = ranges::all_of(
-			entry->original,
-			[&](const QKeySequence &k) {
-				return k.isEmpty() || ranges::contains(entry->now, k);
-			});
+	state->showMenuFor = [=](S::Command command) {
 		*menu = Ui::CreateChild<Ui::PopupMenu>(
 			content,
 			st::popupMenuWithIcons);
 		(*menu)->addAction(tr::lng_shortcuts_add_another(tr::now), [=] {
-			S::Pause();
-			const auto j = ranges::find(entry->now, QKeySequence());
-			if (j != end(entry->now)) {
-				state->recording = entry->buttons[j - begin(entry->now)].get();
-			} else {
-				entry->now.push_back(QKeySequence());
-				fill(*entry);
-				state->recording = entry->buttons.back().get();
+			const auto i = ranges::find(
+				state->entries,
+				command,
+				&Entry::command);
+			if (i != end(state->entries)) {
+				S::Pause();
+				const auto j = ranges::find(i->now, QKeySequence());
+				if (j != end(i->now)) {
+					state->recording = i->buttons[j - begin(i->now)].get();
+				} else {
+					i->now.push_back(QKeySequence());
+					fill(*i);
+					state->recording = i->buttons.back().get();
+				}
 			}
 		}, &st::menuIconTopics);
-		if (!key.isEmpty() && !rowIsDefault) {
-			if (!defaultsKept) {
-				(*menu)->addAction(tr::lng_shortcuts_reset(tr::now), [=] {
-					restoreRowDefault(button);
-				}, &st::menuIconRestore);
-			} else {
-				(*menu)->addAction(tr::lng_box_delete(tr::now), [=] {
-					deleteBinding(button);
-				}, &st::menuIconDelete);
-			}
-		} else if (key.isEmpty() && !defaultsKept) {
-			(*menu)->addAction(tr::lng_shortcuts_reset(tr::now), [=] {
-				restoreRowDefault(button);
-			}, &st::menuIconRestore);
-		}
 		(*menu)->popup(QCursor::pos());
 	};
 

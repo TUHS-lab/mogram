@@ -18,11 +18,10 @@
 
 #include <limits>
 
-/*!
- * \namespace KRandom
- * \inmodule KCoreAddons
+/**
+ * \headerfile krandom.h <KRandom>
  *
- * \brief Helper to create random data.
+ * @short Helper class to create random data
  *
  * This namespace provides methods which generate random data.
  * KRandom is not recommended for serious random-number generation needs,
@@ -30,21 +29,34 @@
  */
 namespace KRandom
 {
-/*!
+#if KCOREADDONS_ENABLE_DEPRECATED_SINCE(5, 72)
+/**
+ * Generates a uniform random number.
+ * @return A random number in the range [0, RAND_MAX). The RNG is seeded
+ *   on first use.
+ * @deprecated Since 5.72, use QRandomGenerator::global(). The 1:1 port is bounded(RAND_MAX) but check all the methods that QRandomGenerator provides.
+ */
+KCOREADDONS_EXPORT
+KCOREADDONS_DEPRECATED_VERSION(
+    5,
+    72,
+    "Use QRandomGenerator::global(). The 1:1 port is bounded(RAND_MAX) but check see all the methods that QRandomGenerator provides.")
+int random();
+#endif
+
+/**
  * Generates a random string.  It operates in the range [A-Za-z0-9]
- *
- * \a length Generate a string of this length.
- *
- * Returns the random string
+ * @param length Generate a string of this length.
+ * @return the random string
  */
 KCOREADDONS_EXPORT QString randomString(int length);
 
-/*!
+/**
  * Reorders the elements of the given container randomly using the given random number generator.
  *
  * The container needs to implement size() and T &operator[]
  *
- * \since 5.73
+ * @since 5.73
  */
 template<typename T>
 void shuffle(T &container, QRandomGenerator *generator)
@@ -57,12 +69,12 @@ void shuffle(T &container, QRandomGenerator *generator)
     }
 }
 
-/*!
+/**
  * Reorders the elements of the given container randomly.
  *
  * The container needs to implement size() and T &operator[]
  *
- * \since 5.73
+ * @since 5.73
  */
 template<typename T>
 void shuffle(T &container)

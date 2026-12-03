@@ -13,7 +13,6 @@ def parse_changelog(changelog_path):
         changelog_lines = f.read().splitlines()
 
     releases = []
-    release = None
     for l in changelog_lines:
         version_match = version_re.match(l)
         entry_match = entry_re.match(l)
@@ -24,10 +23,7 @@ def parse_changelog(changelog_path):
                        datetime.datetime.strptime(date, '%d.%m.%y').date(),
                        [])
             releases.append(release)
-        elif l.startswith("Mogram ("):
-            # Mogram: Dated development notes do not have an AppStream version.
-            release = None
-        elif entry_match is not None and release is not None:
+        elif entry_match is not None:
             release[3].append(entry_match.group(1))
 
     return releases

@@ -207,9 +207,7 @@ QPoint Action::prepareRippleStartPosition() const {
 }
 
 QImage Action::prepareRippleMask() const {
-	return MogramStyle::UseMaterial3()
-		? Ui::RippleAnimation::RoundRectMask(size(), size().height() / 2)
-		: Ui::RippleAnimation::RectMask(size());
+	return Ui::RippleAnimation::RoundRectMask(size(), size().height() / 2);
 }
 
 int Action::contentHeight() const {

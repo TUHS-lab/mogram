@@ -8,12 +8,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "editor/editor_trim_timeline.h"
 
 #include "base/event_filter.h"
-#include "ui/text/format_values.h"
 #include "ui/widgets/fields/masked_input_field.h"
 #include "ui/painter.h"
 #include "ui/rect.h"
+#include "ui/text/format_values.h"
 #include "ui/ui_utility.h"
-
 #include "styles/style_editor.h"
 
 #include <QtGui/QPainterPath>
@@ -27,7 +26,6 @@ constexpr auto kZoomStep = 1.2;
 constexpr auto kZoomSnap = 0.001;
 constexpr auto kMinVisibleSpan = crl::time(2000);
 constexpr auto kMinSelection = crl::time(100);
-constexpr auto kCompactZoom = 4;
 constexpr auto kCompactHandleSpans = 3;
 constexpr auto kEdgeScrollFrame = crl::time(16);
 constexpr auto kEdgeScrollSpeed = 9.; // Per second per pixel of overshoot.
@@ -41,14 +39,13 @@ constexpr auto kScrollToSelectionDuration = crl::time(250);
 
 constexpr auto kStampPrecision = 3;
 
-[[nodiscard]] QString Stamp(crl::time value) {
+[[nodiscard]] QString Stamp(crl::time value, int precision = 1) {
+	const auto digits = QString::number(value % 1000).rightJustified(
+		kStampPrecision,
+		'0');
 	return Ui::FormatDurationText(int(value / 1000))
 		+ '.'
-		+ QString::number((value % 1000) / 100);
-}
-
-[[nodiscard]] QString StampRange(crl::time from, crl::time till) {
-	return Stamp(from) + u" \u2013 "_q + Stamp(till);
+		+ digits.left(precision);
 }
 
 [[nodiscard]] bool IsRangeDash(QChar ch) {
@@ -100,14 +97,6 @@ constexpr auto kStampPrecision = 3;
 		milliseconds *= 10;
 	}
 	return (seconds * 60 + wholeValue) * 1000 + milliseconds;
-}
-
-[[nodiscard]] std::optional<crl::time> ParseEditedStamp(
-		QStringView text,
-		crl::time current) {
-	return (text == Stamp(current))
-		? std::optional<crl::time>(current)
-		: ParseStamp(text);
 }
 
 [[nodiscard]] QStringList SplitStamps(const QString &text) {
@@ -212,11 +201,16 @@ TrimTimeline::TrimTimeline(
 		: limit;
 	_cover = std::clamp(descriptor.cover, _from, _till);
 	const auto &font = st::videoTimelineDurationStyle.font;
-	const auto rangeWidth = font->width(StampRange(_duration, _duration));
+	const auto separator = QString::fromUtf8(" – ");
 	if (_trimOnly) {
-		_labelWidth = rangeWidth;
+		_labelWidth = font->width(
+			Stamp(_duration) + separator + Stamp(_duration));
 	}
-	_durationFieldWidth = rangeWidth + st::videoTimelineDurationFieldSkip;
+	const auto widest = Stamp(_duration, kStampPrecision)
+		+ separator
+		+ Stamp(_duration, kStampPrecision);
+	_durationFieldWidth = font->width(widest)
+		+ st::videoTimelineDurationFieldSkip;
 
 	sizeValue(
 	) | rpl::on_next([=] {
@@ -270,7 +264,7 @@ QRect TrimTimeline::labelRect() const {
 TrimTimeline::DurationLabel TrimTimeline::durationLabel() const {
 	const auto text = (_till - _from >= _duration)
 		? Stamp(_till - _from)
-		: StampRange(_from, _till);
+		: (Stamp(_from) + QString::fromUtf8(" – ") + Stamp(_till));
 	const auto label = labelRect();
 	const auto &font = st::videoTimelineDurationStyle.font;
 	const auto width = font->width(text);
@@ -347,7 +341,9 @@ QRect TrimTimeline::durationFieldRect() const {
 }
 
 QString TrimTimeline::durationEditText() const {
-	return StampRange(_from, _till);
+	return Stamp(_from, kStampPrecision)
+		+ QString::fromUtf8(" – ")
+		+ Stamp(_till, kStampPrecision);
 }
 
 void TrimTimeline::updateDurationFieldGeometry() {
@@ -424,11 +420,11 @@ void TrimTimeline::applyDurationText(const QString &text) {
 	if (parts.isEmpty() || parts.size() > 2) {
 		return;
 	}
-	const auto till = ParseEditedStamp(parts.back(), _till);
+	const auto till = ParseStamp(parts.back());
 	const auto from = (parts.size() > 1)
-		? ParseEditedStamp(parts.front(), _from)
+		? ParseStamp(parts.front())
 		: std::optional<crl::time>(_from);
-	if (!from || !till || (*from == _from && *till == _till)) {
+	if (!from || !till) {
 		return;
 	}
 	setTrim(std::min(*from, *till), std::max(*from, *till));
@@ -532,13 +528,7 @@ void TrimTimeline::setSizeLabel(const QString &text) {
 }
 
 float64 TrimTimeline::maxZoom() const {
-	const auto span = _trimOnly
-		? std::clamp(
-			_duration / kCompactZoom,
-			kMinSelection,
-			kMinVisibleSpan)
-		: kMinVisibleSpan;
-	return std::max(_duration / float64(span), 1.);
+	return std::max(_duration / float64(kMinVisibleSpan), 1.);
 }
 
 bool TrimTimeline::setVisibleRange(float64 zoom, float64 from) {
@@ -1004,9 +994,7 @@ void TrimTimeline::paintEvent(QPaintEvent *e) {
 	p.setClipping(false);
 
 	paintSelection(p, strip);
-	if (!_trimOnly) {
-		p.setClipPath(path);
-	}
+	p.setClipPath(path);
 	paintOverview(p, strip);
 	p.setClipping(false);
 	paintHead(p, strip);
@@ -1088,11 +1076,10 @@ void TrimTimeline::paintOverview(QPainter &p, const QRect &strip) {
 	}
 	const auto span = visibleSpan();
 	const auto height = st::videoTimelineScrollHeight;
-	const auto bottom = rect::bottom(strip);
-	const auto skip = st::videoTimelineScrollSkip;
-	const auto top = _trimOnly
-		? (bottom + skip)
-		: (bottom - skip - height);
+	const auto top = strip.y()
+		+ strip.height()
+		- st::videoTimelineScrollSkip
+		- height;
 	const auto radius = height / 2.;
 	p.setPen(Qt::NoPen);
 
@@ -1118,9 +1105,6 @@ void TrimTimeline::paintOverview(QPainter &p, const QRect &strip) {
 	p.setBrush(thumb);
 	p.drawRoundedRect(QRectF(left, top, width, height), radius, radius);
 
-	if (_trimOnly && _from == 0 && _till == _duration) {
-		return;
-	}
 	const auto scale = strip.width() / float64(_duration);
 	const auto selectionHeight = st::videoTimelineOverviewSelectionHeight;
 	const auto selectionLeft = strip.x() + _from * scale;

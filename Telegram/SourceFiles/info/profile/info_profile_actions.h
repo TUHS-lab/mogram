@@ -8,7 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/object_ptr.h"
-#include "ui/wrap/vertical_blocks.h"
+#include "info/profile/info_profile_section_stack.h"
 
 namespace Ui {
 class RpWidget;
@@ -31,11 +31,9 @@ extern const char kOptionShowChannelJoinedBelowAbout[];
 
 struct Origin;
 
-void AddProfileCard(Ui::VerticalBlocks blocks, Ui::VerticalBlocks::Part part);
-
-void AddActionsBlocks(
-	Ui::VerticalBlocks blocks,
+object_ptr<Ui::RpWidget> SetupActions(
 	not_null<Controller*> controller,
+	not_null<Ui::RpWidget*> parent,
 	not_null<PeerData*> peer);
 
 object_ptr<Ui::RpWidget> SetupChannelMembersAndManage(
@@ -43,8 +41,8 @@ object_ptr<Ui::RpWidget> SetupChannelMembersAndManage(
 	not_null<Ui::RpWidget*> parent,
 	not_null<PeerData*> peer);
 
-void AddDetailsBlocks(
-	Ui::VerticalBlocks blocks,
+void BuildProfileDetailsSections(
+	SectionStack &stack,
 	not_null<Controller*> controller,
 	not_null<PeerData*> peer,
 	Data::ForumTopic *topic,

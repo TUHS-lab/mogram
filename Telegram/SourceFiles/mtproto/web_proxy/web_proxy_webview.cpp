@@ -60,7 +60,7 @@ static_assert(kMaxMessageBytes >= kMaxFrameMessageBytes);
 	return result.toString(QUrl::FullyEncoded);
 }
 
-#ifdef _DEBUG
+#ifndef NDEBUG
 [[nodiscard]] QByteArray RestrictionsProbeScript() {
 	return R"JS((()=>{try{
 const probe=w=>typeof w.RTCPeerConnection==='undefined'&&typeof w.WebTransport==='undefined'&&typeof w.WebAssembly==='undefined';
@@ -71,7 +71,7 @@ try{ok=ok&&!!frame.contentWindow&&probe(frame.contentWindow)}finally{frame.remov
 window.external.invoke('d'+(ok?'1':'0'));
 }catch(error){window.external.invoke('d0')}})())JS";
 }
-#endif // _DEBUG
+#endif // !NDEBUG
 
 [[nodiscard]] QByteArray BridgeScript() {
 	return R"JS((()=>{
@@ -253,7 +253,7 @@ void WebviewCarrier::handleMessage(
 		}
 		probeRestrictions();
 		return;
-#ifdef _DEBUG
+#ifndef NDEBUG
 	case 'd':
 		if (data != "d1") {
 			LOG(("Web Proxy Error: "
@@ -261,7 +261,7 @@ void WebviewCarrier::handleMessage(
 				).arg(QString::fromUtf8(data)));
 		}
 		return;
-#endif // _DEBUG
+#endif // !NDEBUG
 	case 'f':
 		fail("bridge script failure");
 		return;
@@ -346,13 +346,13 @@ void WebviewCarrier::extendHandshake() {
 }
 
 void WebviewCarrier::probeRestrictions() {
-#ifdef _DEBUG
+#ifndef NDEBUG
 	if (_probed) {
 		return;
 	}
 	_probed = true;
 	_window->eval(RestrictionsProbeScript());
-#endif // _DEBUG
+#endif // !NDEBUG
 }
 
 void WebviewCarrier::handleBinary(QByteArray frame) {

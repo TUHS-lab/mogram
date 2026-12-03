@@ -253,9 +253,7 @@ if (APPLE)
     )
 endif()
 
-if (MSVC)
-    target_compile_options(lib_tgcalls PRIVATE /wd4996)
-else()
+if (NOT MSVC)
     target_compile_options_if_exists(lib_tgcalls
     PRIVATE
         -Wno-deprecated-volatile

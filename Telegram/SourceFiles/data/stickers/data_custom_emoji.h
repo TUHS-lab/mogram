@@ -7,10 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "base/timer.h"
-#include "base/weak_ptr.h"
 #include "data/stickers/data_stickers_set.h"
 #include "ui/text/custom_emoji_instance.h"
+#include "base/timer.h"
+#include "base/weak_ptr.h"
 
 namespace Main {
 class Session;
@@ -26,7 +26,6 @@ enum class CustomEmojiSizeTag : uchar {
 	Large,
 	Isolated,
 	SetIcon,
-	SettingsIcon,
 
 	kCount,
 };

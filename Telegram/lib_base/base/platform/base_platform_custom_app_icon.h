@@ -10,14 +10,14 @@ class QString;
 
 namespace base::Platform {
 
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_MAC
 
 std::optional<uint64> SetCustomAppIcon(QImage image);
 std::optional<uint64> SetCustomAppIcon(const QString &path);
 std::optional<uint64> CurrentCustomAppIconDigest();
 bool ClearCustomAppIcon();
 
-#else // Q_OS_MACOS
+#else // Q_OS_MAC
 
 inline std::optional<uint64> SetCustomAppIcon(QImage image) {
 	return std::nullopt;
@@ -35,6 +35,6 @@ inline bool ClearCustomAppIcon() {
 	return false;
 }
 
-#endif // Q_OS_MACOS
+#endif // Q_OS_MAC
 
 } // namespace base::Platform

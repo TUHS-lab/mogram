@@ -7,25 +7,24 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/downloads/info_downloads_provider.h"
 
-#include "core/application.h"
-#include "data/data_document.h"
+#include "info/media/info_media_widget.h"
+#include "info/media/info_media_list_section.h"
+#include "info/info_controller.h"
+#include "ui/text/format_song_document_name.h"
+#include "ui/ui_utility.h"
 #include "data/data_download_manager.h"
+#include "data/data_document.h"
 #include "data/data_media_types.h"
 #include "data/data_session.h"
-#include "history/history.h"
-#include "history/history_item.h"
-#include "history/history_item_helpers.h"
-#include "info/media/info_media_list_section.h"
-#include "info/media/info_media_widget.h"
-#include "info/info_controller.h"
-#include "layout/layout_selection.h"
 #include "main/main_account.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "history/history_item.h"
+#include "history/history_item_helpers.h"
+#include "history/history.h"
+#include "core/application.h"
 #include "storage/storage_shared_media.h"
-#include "ui/text/format_song_document_name.h"
-#include "ui/ui_utility.h"
-
+#include "layout/layout_selection.h"
 #include "styles/style_overview.h"
 
 namespace Info::Downloads {
@@ -329,9 +328,6 @@ std::vector<ListSection> Provider::fillSections(
 		} else if (auto layout = getLayout(element, delegate)) {
 			section.addItem(layout);
 		}
-	}
-	if (section.empty()) {
-		return {};
 	}
 	section.finishSection();
 	return result;

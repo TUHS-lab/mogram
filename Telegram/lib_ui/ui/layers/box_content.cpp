@@ -6,7 +6,6 @@
 //
 #include "ui/layers/box_content.h"
 
-#include "ui/mogram_style.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/scroll_area.h"
 #include "ui/widgets/labels.h"
@@ -449,16 +448,8 @@ void BoxContent::paintEvent(QPaintEvent *e) {
 	// Mogram: фон и скругления рисует слой окна, поэтому содержимое
 	// не должно быть непрозрачным, иначе углы получаются квадратными.
 	if (testAttribute(Qt::WA_OpaquePaintEvent)) {
-		if (MogramStyle::UseMaterial3()) {
-			setAttribute(Qt::WA_OpaquePaintEvent, false);
-			update();
-		} else {
-			auto p = Painter(this);
-			const auto &color = getDelegate()->style().bg;
-			for (const auto &rect : e->region()) {
-				p.fillRect(rect, color);
-			}
-		}
+		setAttribute(Qt::WA_OpaquePaintEvent, false);
+		update();
 	}
 }
 

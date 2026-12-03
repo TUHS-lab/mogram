@@ -18,7 +18,6 @@ struct RectWithText {
 
 struct Result {
 	std::vector<RectWithText> items;
-	QSize coordinateSize;
 	bool success = false;
 
 	inline operator bool() const {
@@ -36,8 +35,8 @@ struct Result {
 
 #if defined Q_OS_WINRT || defined Q_OS_WIN
 #include "platform/win/text_recognition_win.h"
-#elif defined Q_OS_MACOS // Q_OS_WINRT || Q_OS_WIN
+#elif defined Q_OS_MAC // Q_OS_WINRT || Q_OS_WIN
 #include "platform/mac/text_recognition_mac.h"
-#else // Q_OS_WINRT || Q_OS_WIN || Q_OS_MACOS
+#else // Q_OS_WINRT || Q_OS_WIN || Q_OS_MAC
 #include "platform/linux/text_recognition_linux.h"
-#endif // else for Q_OS_WINRT || Q_OS_WIN || Q_OS_MACOS
+#endif // else for Q_OS_WINRT || Q_OS_WIN || Q_OS_MAC

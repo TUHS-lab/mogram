@@ -1,4 +1,4 @@
 {
-    "Keys": [ "hdr", "hdr" ],
+    "Keys": [ "hdr" ],
     "MimeTypes": [ "image/x-hdr", "image/vnd.radiance" ]
 }

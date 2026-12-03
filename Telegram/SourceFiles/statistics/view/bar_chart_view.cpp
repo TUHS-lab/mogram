@@ -8,12 +8,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "statistics/view/bar_chart_view.h"
 
 #include "data/data_statistics_chart.h"
-#include "statistics/view/stack_chart_common.h"
 #include "statistics/chart_lines_filter_controller.h"
+#include "statistics/view/stack_chart_common.h"
 #include "ui/effects/animation_value_f.h"
 #include "ui/painter.h"
 #include "ui/rect.h"
-
 #include "styles/style_statistics.h"
 
 namespace Statistic {

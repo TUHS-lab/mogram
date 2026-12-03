@@ -7,8 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "lang_auto.h"
 #include "ui/widgets/fields/time_part_input.h"
+
+#include "lang_auto.h"
 
 namespace Ui {
 

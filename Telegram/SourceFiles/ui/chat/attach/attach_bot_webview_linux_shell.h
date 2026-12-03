@@ -38,12 +38,9 @@ template <typename T>
 	}
 }
 
-#if !defined Q_OS_WIN && !defined Q_OS_MACOS
+#if !defined Q_OS_WIN && !defined Q_OS_MAC
 
-// Mogram: pass the active webview's DevTools setting to the shell.
-[[nodiscard]] QByteArray InstallScript(
-	const QString &shellToken,
-	bool devTools);
+[[nodiscard]] QByteArray InstallScript(const QString &shellToken);
 [[nodiscard]] QByteArray MethodCallScript(
 	const QByteArray &method,
 	const QJsonObject &data,
@@ -57,9 +54,9 @@ template <typename T>
 [[nodiscard]] QJsonObject MenuPalette();
 [[nodiscard]] QJsonObject ColorPayload(const ResolvedColors &colors);
 
-#else // !Q_OS_WIN && !Q_OS_MACOS
+#else // !Q_OS_WIN && !Q_OS_MAC
 
-[[nodiscard]] inline QByteArray InstallScript(const QString &, bool) {
+[[nodiscard]] inline QByteArray InstallScript(const QString &) {
 	return {};
 }
 
@@ -94,6 +91,6 @@ template <typename T>
 	return {};
 }
 
-#endif // Q_OS_WIN || Q_OS_MACOS
+#endif // Q_OS_WIN || Q_OS_MAC
 
 } // namespace Ui::BotWebView::LinuxShell

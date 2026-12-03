@@ -16,12 +16,12 @@ class KAutoSaveFileTest : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
-    static void initTestCase();
+    void initTestCase();
     void test_readWrite();
     void test_fileNameMaxLength();
-    static void test_fileStaleFiles();
+    void test_fileStaleFiles();
     void test_applicationStaleFiles();
-    static void test_locking();
+    void test_locking();
     void cleanupTestCase();
 
 private:

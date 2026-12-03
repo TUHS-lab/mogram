@@ -127,9 +127,7 @@ bool FileLocation::accessEnable() const {
 }
 
 void FileLocation::accessDisable() const {
-	if (_bookmark) {
-		_bookmark->disable();
-	}
+	return _bookmark ? _bookmark->disable() : (void)0;
 }
 
 } // namespace Core

@@ -7,18 +7,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/components/scheduled_messages.h"
 
-#include "api/api_hash.h"
-#include "api/api_text_entities.h"
-#include "apiwrap.h"
 #include "base/unixtime.h"
 #include "data/data_forum_topic.h"
-#include "data/data_messages.h"
 #include "data/data_peer.h"
 #include "data/data_session.h"
+#include "api/api_hash.h"
+#include "api/api_text_entities.h"
+#include "main/main_session.h"
 #include "history/history.h"
 #include "history/history_item_components.h"
 #include "history/history_item_helpers.h"
-#include "main/main_session.h"
+#include "apiwrap.h"
 
 namespace Data {
 namespace {
@@ -550,16 +549,9 @@ HistoryItem *ScheduledMessages::append(
 		not_null<History*> history,
 		List &list,
 		const MTPMessage &message) {
-	if (message.type() != mtpc_message) {
-		LOG(("API Error: Bad type in scheduled messages."));
-		return nullptr;
-	}
-	const auto &data = message.c_message();
-	if (peerFromMTP(data.vpeer_id()) != history->peer->id) {
-		LOG(("API Error: Bad peer in scheduled messages."));
-		return nullptr;
-	}
-	const auto id = data.vid().v;
+	const auto id = message.match([&](const auto &data) {
+		return data.vid().v;
+	});
 	const auto i = list.itemById.find(id);
 	if (i != end(list.itemById)) {
 		const auto existing = i->second;
@@ -590,7 +582,7 @@ HistoryItem *ScheduledMessages::append(
 		PrepareMessage(message),
 		MessageFlags(), // localFlags
 		NewMessageType::Existing);
-	if (!item || item->history() != history || !item->isScheduled()) {
+	if (!item || item->history() != history) {
 		LOG(("API Error: Bad data received in scheduled messages."));
 		return nullptr;
 	}

@@ -60,11 +60,9 @@ API_AVAILABLE(macos(14.0))
 }
 
 - (void)dealloc {
-	[_stream release];
 	if (_swrContext) {
 		swr_free(&_swrContext);
 	}
-	dispatch_release(_audioQueue);
 	[super dealloc];
 }
 
@@ -114,40 +112,30 @@ API_AVAILABLE(macos(14.0))
 	config.height = 2;
 	config.minimumFrameInterval = CMTimeMake(1, 1);
 
-	if (_stream) {
-		auto previous = base::take(_stream);
-		[previous stopCaptureWithCompletionHandler:^(NSError *error) {
-			[previous release];
-		}];
-	}
-	auto stream = [[SCStream alloc]
+	_stream = [[SCStream alloc]
 		initWithFilter:filter
 		configuration:config
 		delegate:self];
-	[filter release];
-	[config release];
 
 	NSError *addError = nil;
-	[stream addStreamOutput:self
+	[_stream addStreamOutput:self
 		type:SCStreamOutputTypeAudio
 		sampleHandlerQueue:_audioQueue
 		error:&addError];
 	if (addError) {
 		_active = false;
-		[stream release];
+		_stream = nil;
 		return;
 	}
-	_stream = stream;
 
 	auto __weak weakCapture = self;
-	[stream startCaptureWithCompletionHandler:^(NSError *startError) {
+	[_stream startCaptureWithCompletionHandler:^(NSError *startError) {
 		if (startError) {
 			if (auto strong = weakCapture) {
+				strong->_active = false;
 				dispatch_async(strong->_audioQueue, ^{
-					auto s = weakCapture;
-					if (s && s->_stream == stream) {
-						s->_active = false;
-						[base::take(s->_stream) release];
+					if (auto s = weakCapture) {
+						s->_stream = nil;
 					}
 				});
 			}
@@ -156,13 +144,15 @@ API_AVAILABLE(macos(14.0))
 }
 
 - (void)stopCapture {
-	_active = false;
+	if (!_active.exchange(false)) {
+		return;
+	}
 	dispatch_semaphore_t sem = dispatch_semaphore_create(0);
 	dispatch_async(_audioQueue, ^{
 		if (self->_stream) {
-			auto stream = base::take(self->_stream);
+			auto stream = self->_stream;
+			self->_stream = nil;
 			[stream stopCaptureWithCompletionHandler:^(NSError *error) {
-				[stream release];
 				dispatch_semaphore_signal(sem);
 			}];
 		} else {
@@ -175,10 +165,6 @@ API_AVAILABLE(macos(14.0))
 	dispatch_semaphore_wait(
 		sem,
 		dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
-	// Even on timeout, an entered sample must not outlive the owner's callback.
-	dispatch_sync(_audioQueue, ^{
-	});
-	dispatch_release(sem);
 }
 
 - (void)stream:(SCStream *)stream didStopWithError:(NSError *)error {
@@ -368,7 +354,6 @@ SystemAudioCaptureMac::SystemAudioCaptureMac(
 
 SystemAudioCaptureMac::~SystemAudioCaptureMac() {
 	stop();
-	[_impl->helper release];
 }
 
 bool SystemAudioCaptureMac::IsSupported() {

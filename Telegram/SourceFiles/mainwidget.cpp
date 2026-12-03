@@ -6,66 +6,68 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "mainwidget.h"
-#include "mogram/tiktok/mogram_tiktok.h"
-#include "mogram/music/mogram_music_ui.h"
-#include "mogram/settings/mogram_settings.h"
 
 #include "api/api_updates.h"
 #include "api/api_views.h"
-#include "apiwrap.h"
-#include "base/options.h"
-#include "base/qthelp_regex.h"
-#include "boxes/peer_list_controllers.h"
-#include "calls/group/calls_group_call.h"
-#include "calls/calls_call.h"
-#include "calls/calls_instance.h"
-#include "calls/calls_top_bar.h"
-#include "chat_helpers/bot_command.h"
-#include "chat_helpers/message_field.h"
-#include "chat_helpers/tabbed_selector.h" // TabbedSelector::refreshStickers
-#include "core/application.h"
-#include "core/changelogs.h"
-#include "core/click_handler_types.h"
-#include "core/mime_type.h"
-#include "core/shortcuts.h"
-#include "core/update_checker.h"
 #include "data/components/scheduled_messages.h"
-#include "data/stickers/data_stickers.h"
-#include "data/data_changes.h"
-#include "data/data_channel.h"
-#include "data/data_chat.h"
-#include "data/data_chat_filters.h"
 #include "data/data_document_media.h"
 #include "data/data_document_resolver.h"
-#include "data/data_file_origin.h"
-#include "data/data_folder.h"
 #include "data/data_forum_topic.h"
+#include "data/data_web_page.h"
 #include "data/data_game.h"
-#include "data/data_histories.h"
 #include "data/data_peer_values.h"
 #include "data/data_saved_sublist.h"
 #include "data/data_session.h"
+#include "data/data_changes.h"
+#include "data/data_folder.h"
+#include "data/data_channel.h"
+#include "data/data_chat.h"
 #include "data/data_user.h"
-#include "data/data_web_page.h"
+#include "data/data_chat_filters.h"
+#include "data/data_file_origin.h"
+#include "data/data_histories.h"
+#include "data/stickers/data_stickers.h"
+#include "ui/chat/chat_theme.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/shadow.h"
+#include "ui/widgets/dropdown_menu.h"
+#include "ui/focus_persister.h"
+#include "ui/resize_area.h"
+#include "ui/text/text_utilities.h"
+#include "ui/toast/toast.h"
+#include "ui/ui_utility.h"
+#include "window/window_connecting_widget.h"
+#include "window/window_top_bar_wrap.h"
+#include "window/notifications_manager.h"
+#include "window/window_saved_windows.h"
+#include "window/window_separate_id.h"
+#include "window/window_slide_animation.h"
+#include "window/window_history_hider.h"
+#include "window/window_controller.h"
+#include "window/window_peer_menu.h"
+#include "window/window_session_controller_link_info.h"
+#include "window/themes/window_theme.h"
+#include "chat_helpers/bot_command.h"
+#include "chat_helpers/tabbed_selector.h" // TabbedSelector::refreshStickers
+#include "chat_helpers/message_field.h"
+#include "info/info_memento.h"
+#include "apiwrap.h"
 #include "dialogs/dialogs_widget.h"
-#include "export/view/export_view_panel_controller.h"
-#include "export/view/export_view_top_bar.h"
-#include "export/export_manager.h"
-#include "export/export_settings.h"
+#include "history/history_widget.h"
+#include "history/history_drag_area.h"
+#include "history/history_item_helpers.h" // GetErrorForSending.
 #include "history/admin_log/history_admin_log_section.h"
 #include "history/view/media/history_view_media.h"
 #include "history/view/history_view_chat_section.h"
 #include "history/view/history_view_pinned_section.h"
 #include "history/view/history_view_scheduled_section.h"
 #include "history/view/history_view_service_message.h"
-#include "history/history_drag_area.h"
-#include "history/history_item_helpers.h" // GetErrorForSending.
-#include "history/history_widget.h"
-#include "info/info_memento.h"
-#include "inline_bots/inline_bot_layout_item.h"
-#include "lang/lang_cloud_manager.h"
 #include "lang/lang_keys.h"
-#include "main/main_app_config.h"
+#include "lang/lang_cloud_manager.h"
+#include "inline_bots/inline_bot_layout_item.h"
+#include "ui/boxes/confirm_box.h"
+#include "boxes/peer_list_controllers.h"
+#include "storage/storage_account.h"
 #include "main/main_domain.h"
 #include "media/audio/media_audio.h"
 #include "media/player/media_player_panel.h"
@@ -92,41 +94,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "export/view/export_view_panel_controller.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
-#include "media/audio/media_audio.h"
-#include "media/player/media_player_dropdown.h"
-#include "media/player/media_player_instance.h"
-#include "media/player/media_player_panel.h"
-#include "media/player/media_player_widget.h"
-#include "mtproto/mtproto_dc_options.h"
+#include "main/main_app_config.h"
 #include "settings/sections/settings_premium.h"
-#include "storage/storage_account.h"
 #include "storage/storage_user_photos.h"
-#include "ui/boxes/confirm_box.h"
-#include "ui/chat/chat_theme.h"
-#include "ui/text/text_utilities.h"
-#include "ui/toast/toast.h"
-#include "ui/widgets/buttons.h"
-#include "ui/widgets/dropdown_menu.h"
-#include "ui/widgets/shadow.h"
-#include "ui/focus_persister.h"
-#include "ui/resize_area.h"
-#include "ui/ui_utility.h"
-#include "window/themes/window_theme.h"
-#include "window/notifications_manager.h"
-#include "window/window_columns.h"
-#include "window/window_connecting_widget.h"
-#include "window/window_controller.h"
-#include "window/window_history_hider.h"
-#include "window/window_peer_menu.h"
-#include "window/window_saved_windows.h"
-#include "window/window_separate_id.h"
-#include "window/window_session_controller_link_info.h"
-#include "window/window_slide_animation.h"
-#include "window/window_text_drop.h"
-#include "window/window_top_bar_wrap.h"
-
-#include "styles/style_chat.h"
 #include "styles/style_dialogs.h"
+#include "styles/style_chat.h"
 #include "styles/style_window.h"
 
 #include <QtCore/QCoreApplication>
@@ -199,14 +171,13 @@ base::options::toggle ForceComposeSearchOneColumn({
 base::options::toggle OptionUseNewChatView({
 	.id = kOptionUseNewChatView,
 	.name = "New chat view",
-	.description = "Open chats through the new section.",
-	.defaultValue = false, // Mogram: наши фичи живут в старом виде чата.
+	.description = "Open chats through the new section."
 });
 
 } // namespace
 
 const char kForceComposeSearchOneColumn[] = "force-compose-search-one-column";
-const char kOptionUseNewChatView[] = "use-modern-chat-view";
+const char kOptionUseNewChatView[] = "use-new-chat-view";
 
 enum StackItemType {
 	HistoryStackItem,
@@ -369,14 +340,6 @@ MainWidget::MainWidget(
 		setupConnectingWidget();
 	}
 
-	// Mogram: reload the open social panel when the service changes.
-	Mogram::TikTok::ServiceChanges() | rpl::on_next([=] {
-		if (tiktokColumnShown()) {
-			destroyThirdSection();
-			updateControlsGeometry();
-		}
-	}, lifetime());
-
 	_history->cancelRequests(
 	) | rpl::on_next([=] {
 		handleHistoryBack();
@@ -438,13 +401,20 @@ MainWidget::MainWidget(
 		});
 	};
 	rpl::merge(
-		_controller->columns().dialogsWithChatWidthRatioChanges(
+		Core::App().settings().dialogsWithChatWidthRatioChanges(
 		) | filter(true) | rpl::to_empty,
-		_controller->columns().dialogsNoChatWidthRatioChanges(
+		Core::App().settings().dialogsNoChatWidthRatioChanges(
 		) | filter(false) | rpl::to_empty,
-		_controller->columns().thirdColumnWidthChanges() | rpl::to_empty
+		Core::App().settings().thirdColumnWidthChanges() | rpl::to_empty
 	) | rpl::on_next([=] {
 		updateControlsGeometry();
+	}, lifetime());
+
+	Core::App().settings().thirdSectionInfoEnabledValue(
+	) | rpl::skip(1) | rpl::on_next([=] {
+		crl::on_main(this, [=] {
+			updateColumnLayout();
+		});
 	}, lifetime());
 
 	session().changes().historyUpdates(
@@ -821,24 +791,6 @@ bool MainWidget::filesOrForwardDrop(
 			: _history->confirmSendingFiles(data));
 		return true;
 	}
-}
-
-void MainWidget::textDrop(
-		not_null<Data::Thread*> thread,
-		not_null<const QMimeData*> data) {
-	const auto text = data->text();
-	if (text.isEmpty()) {
-		return;
-	}
-	Window::DropTextToThread(
-		_controller,
-		thread,
-		text,
-		[=](const QString &text) {
-			(_mainSection
-				? _mainSection->insertTextAtCursor(text)
-				: _history->insertTextAtCursor(text));
-		});
 }
 
 bool MainWidget::notify_switchInlineBotButtonReceived(const QString &query, UserData *samePeerBot, MsgId samePeerReplyTo) {
@@ -1592,7 +1544,7 @@ void MainWidget::showHistory(
 					const auto wasState
 						= _controller->dialogsEntryStateCurrent();
 					if (wasState.key) {
-						info->setInlineReturnTo(wasState);
+						info->inlineReturnTo = wasState;
 					}
 				}
 			}
@@ -1654,7 +1606,6 @@ void MainWidget::showHistory(
 			ChatViewId{ .history = history },
 			showAtMsgId,
 			params.highlight);
-		memento->setSilentMissingMessage(params.silentMissingMessage);
 		using OriginMessage = SectionShow::OriginMessage;
 		if (const auto origin = std::get_if<OriginMessage>(&params.origin)) {
 			if (origin->id && origin->id.peer == peerId) {
@@ -1995,19 +1946,9 @@ void MainWidget::showSection(
 	//	return;
 	}
 
-	const auto thread = [&]() -> base::weak_ptr<Data::Thread> {
-		if (const auto topic = memento->topicForRemoveRequests()) {
-			return topic;
-		}
-		return memento->sublistForRemoveRequests();
-	}();
-	if (preventsCloseSection([=] {
-		// The confirmation can outlive the topic or sublist to be shown.
-		const auto info = dynamic_cast<Info::Memento*>(memento.get());
-		if ((thread.null() || thread) && (!info || info->stackSize() > 0)) {
-			showSection(memento, params);
-		}
-	}, params)) {
+	if (preventsCloseSection(
+		[=] { showSection(memento, params); },
+		params)) {
 		return;
 	}
 
@@ -2019,46 +1960,8 @@ void MainWidget::showSection(
 	showNewSection(std::move(memento), params);
 }
 
-// Mogram: TikTok uses the third column without saving an open site
-// in the account's chat layout preferences.
-bool MainWidget::tiktokColumnShown() const {
-	return property("mogTikTokColumn").toBool();
-}
-
-void MainWidget::clearTikTokColumn() {
-	setProperty("mogTikTokColumn", false);
-}
-
-void MainWidget::toggleTikTokColumn() {
-	if (tiktokColumnShown()) {
-		const auto &columns = _controller->columns();
-		if (columns.thirdSectionInfoEnabled()
-			|| columns.tabbedSelectorSectionEnabled()) {
-			clearTikTokColumn();
-			destroyThirdSection();
-			_thirdShadow.destroy();
-		} else {
-			_controller->closeThirdSection();
-		}
-	} else if (_controller->canShowThirdSection()) {
-		if (Mogram::Settings::Bool(u"lyrics.enabled"_q)) {
-			Mogram::Music::ToggleLyricsPanel(_controller, this);
-		}
-		setProperty("mogTikTokColumn", true);
-		_controller->resizeForThirdSection();
-		destroyThirdSection();
-	}
-	updateControlsGeometry();
-}
-
 void MainWidget::updateColumnLayout() {
 	updateWindowAdaptiveLayout();
-}
-
-void MainWidget::columnsRestored() {
-	destroyThirdSection();
-	_thirdShadow.destroy();
-	updateControlsGeometry();
 }
 
 Window::SectionSlideParams MainWidget::prepareThirdSectionAnimation(Window::SectionWidget *section) {
@@ -2236,11 +2139,6 @@ void MainWidget::showNewSection(
 		? _thirdSection
 		: _mainSection;
 	if (newThirdSection) {
-		// Mogram: an explicit request for another panel replaces TikTok.
-		const auto tiktok = Mogram::TikTok::IsSection(memento.get());
-		if (!tiktok && tiktokColumnShown()) {
-			clearTikTokColumn();
-		}
 		// Mogram: боковая панель плавно выезжает справа, а не появляется сразу.
 		const auto slideIn = !_thirdSection
 			&& !anim::Disabled()
@@ -2259,10 +2157,6 @@ void MainWidget::showNewSection(
 		}
 		_thirdSection->removeRequests(
 		) | rpl::on_next([=] {
-			if (tiktok) {
-				toggleTikTokColumn();
-				return;
-			}
 			destroyThirdSection();
 			_thirdShadow.destroy();
 			updateControlsGeometry();
@@ -2844,7 +2738,7 @@ void MainWidget::updateControlsGeometry() {
 	updateWindowAdaptiveLayout();
 	if (_dialogs) {
 		const auto nochat = !_controller->mainSectionShown();
-		if (_controller->columns().dialogsWidthRatio(nochat) > 0) {
+		if (Core::App().settings().dialogsWidthRatio(nochat) > 0) {
 			_a_dialogsWidth.stop();
 		}
 		if (!_a_dialogsWidth.animating()) {
@@ -2852,14 +2746,7 @@ void MainWidget::updateControlsGeometry() {
 		}
 	}
 	if (isThreeColumn()) {
-		if (!_thirdSection && tiktokColumnShown()) {
-			showNewSection(
-				Mogram::TikTok::MakeSection(),
-				Window::SectionShow(
-					Window::SectionShow::Way::ClearStack,
-					anim::type::instant,
-					anim::activation::background).withThirdColumn());
-		} else if (!_thirdSection
+		if (!_thirdSection
 			&& !_controller->takeThirdSectionFromLayer()) {
 			auto params = Window::SectionShow(
 				Window::SectionShow::Way::ClearStack,
@@ -2867,7 +2754,7 @@ void MainWidget::updateControlsGeometry() {
 				anim::activation::background);
 			const auto active = _controller->activeChatCurrent();
 			if (const auto thread = active.thread()) {
-				if (_controller->columns().tabbedSelectorSectionEnabled()) {
+				if (Core::App().settings().tabbedSelectorSectionEnabled()) {
 					if (_mainSection) {
 						_mainSection->pushTabbedSelectorToThirdSection(
 							thread,
@@ -2877,7 +2764,7 @@ void MainWidget::updateControlsGeometry() {
 							thread,
 							params);
 					}
-				} else if (_controller->columns().thirdSectionInfoEnabled()) {
+				} else if (Core::App().settings().thirdSectionInfoEnabled()) {
 					_controller->showSection(
 						(thread->asTopic()
 							? std::make_shared<Info::Memento>(
@@ -3085,15 +2972,15 @@ void MainWidget::ensureFirstColumnResizeAreaCreated() {
 			? 0.
 			: float64(newWidth) / width();
 		const auto nochat = !_controller->mainSectionShown();
-		_controller->columns().updateDialogsWidthRatio(newRatio, nochat);
+		Core::App().settings().updateDialogsWidthRatio(newRatio, nochat);
 	};
 	auto moveFinishedCallback = [=] {
 		if (isOneColumn()) {
 			return;
 		}
 		const auto nochat = !_controller->mainSectionShown();
-		if (_controller->columns().dialogsWidthRatio(nochat) > 0) {
-			_controller->columns().updateDialogsWidthRatio(
+		if (Core::App().settings().dialogsWidthRatio(nochat) > 0) {
+			Core::App().settings().updateDialogsWidthRatio(
 				float64(_dialogsWidth) / width(),
 				nochat);
 		}
@@ -3110,20 +2997,15 @@ void MainWidget::ensureThirdColumnResizeAreaCreated() {
 		return;
 	}
 	auto moveLeftCallback = [=](int globalLeft) {
-		const auto newWidth = mapToGlobal(QPoint(width(), 0)).x() - globalLeft;
-		if (tiktokColumnShown()) {
-			Mogram::TikTok::SetColumnWidth(*this, newWidth);
-			updateControlsGeometry();
-		} else {
-			_controller->columns().setThirdColumnWidth(newWidth);
-		}
+		auto newWidth = mapToGlobal(QPoint(width(), 0)).x() - globalLeft;
+		Core::App().settings().setThirdColumnWidth(newWidth);
 	};
 	auto moveFinishedCallback = [=] {
-		if (!isThreeColumn() || !_thirdSection || tiktokColumnShown()) {
+		if (!isThreeColumn() || !_thirdSection) {
 			return;
 		}
-		_controller->columns().setThirdColumnWidth(std::clamp(
-			_controller->columns().thirdColumnWidth(),
+		Core::App().settings().setThirdColumnWidth(std::clamp(
+			Core::App().settings().thirdColumnWidth(),
 			st::columnMinimalWidthThird,
 			st::columnMaximalWidthThird));
 		Core::App().saveSettingsDelayed();
@@ -3136,12 +3018,12 @@ void MainWidget::ensureThirdColumnResizeAreaCreated() {
 
 void MainWidget::updateDialogsWidthAnimated() {
 	const auto nochat = !_controller->mainSectionShown();
-	if (!_dialogs || _controller->columns().dialogsWidthRatio(nochat) > 0) {
+	if (!_dialogs || Core::App().settings().dialogsWidthRatio(nochat) > 0) {
 		return;
 	}
 	auto dialogsWidth = _dialogsWidth;
 	updateWindowAdaptiveLayout();
-	if (_controller->columns().dialogsWidthRatio(nochat) == 0.
+	if (Core::App().settings().dialogsWidthRatio(nochat) == 0.
 		&& (_dialogsWidth != dialogsWidth
 			|| _a_dialogsWidth.animating())) {
 		_dialogs->startWidthAnimation();
@@ -3182,10 +3064,6 @@ auto MainWidget::thirdSectionForCurrentMainSection(
 void MainWidget::updateThirdColumnToCurrentChat(
 		Dialogs::Key key,
 		bool canWrite) {
-	// Mogram: the TikTok panel is independent of the current chat.
-	if (tiktokColumnShown()) {
-		return;
-	}
 	auto saveOldThirdSection = [&] {
 		if (saveThirdSectionToStackBack()) {
 			_stack.back()->setThirdSectionMemento(
@@ -3193,7 +3071,7 @@ void MainWidget::updateThirdColumnToCurrentChat(
 			destroyThirdSection();
 		}
 	};
-	auto &columns = _controller->columns();
+	auto &settings = Core::App().settings();
 	auto params = Window::SectionShow(
 		Window::SectionShow::Way::ClearStack,
 		anim::type::instant,
@@ -3205,8 +3083,8 @@ void MainWidget::updateThirdColumnToCurrentChat(
 		// Like in _controller->showPeerInfo()
 		//
 		if (isThreeColumn()
-			&& !columns.thirdSectionInfoEnabled()) {
-			columns.setThirdSectionInfoEnabled(true);
+			&& !settings.thirdSectionInfoEnabled()) {
+			settings.setThirdSectionInfoEnabled(true);
 			Core::App().saveSettingsDelayed();
 		}
 
@@ -3221,19 +3099,19 @@ void MainWidget::updateThirdColumnToCurrentChat(
 			: _history->pushTabbedSelectorToThirdSection(thread, params);
 	};
 	if (isThreeColumn()
-		&& columns.tabbedSelectorSectionEnabled()
+		&& settings.tabbedSelectorSectionEnabled()
 		&& key) {
 		if (!canWrite) {
 			switchInfoFast();
-			columns.setTabbedSelectorSectionEnabled(true);
-			columns.setTabbedReplacedWithInfo(true);
-		} else if (columns.tabbedReplacedWithInfo()
+			settings.setTabbedSelectorSectionEnabled(true);
+			settings.setTabbedReplacedWithInfo(true);
+		} else if (settings.tabbedReplacedWithInfo()
 			&& key.thread()
 			&& switchTabbedFast(key.thread())) {
-			columns.setTabbedReplacedWithInfo(false);
+			settings.setTabbedReplacedWithInfo(false);
 		}
 	} else {
-		columns.setTabbedReplacedWithInfo(false);
+		settings.setTabbedReplacedWithInfo(false);
 		if (!key) {
 			if (_thirdSection) {
 				destroyThirdSection();
@@ -3241,7 +3119,7 @@ void MainWidget::updateThirdColumnToCurrentChat(
 				updateControlsGeometry();
 			}
 		} else if (isThreeColumn()
-			&& columns.thirdSectionInfoEnabled()) {
+			&& settings.thirdSectionInfoEnabled()) {
 			switchInfoFast();
 		}
 	}
@@ -3366,7 +3244,7 @@ void MainWidget::updateWindowAdaptiveLayout() {
 	const auto nochat = !_controller->mainSectionShown();
 
 	auto layout = _controller->computeColumnLayout();
-	auto dialogsWidthRatio = _controller->columns().dialogsWidthRatio(nochat);
+	auto dialogsWidthRatio = Core::App().settings().dialogsWidthRatio(nochat);
 
 	// Check if we are in a single-column layout in a wide enough window
 	// for the normal layout. If so, switch to the normal layout.
@@ -3409,7 +3287,7 @@ void MainWidget::updateWindowAdaptiveLayout() {
 		//}
 	}
 
-	_controller->columns().updateDialogsWidthRatio(dialogsWidthRatio, nochat);
+	Core::App().settings().updateDialogsWidthRatio(dialogsWidthRatio, nochat);
 
 	auto useSmallColumnWidth = !isOneColumn()
 		&& !dialogsWidthRatio
@@ -3454,10 +3332,10 @@ void MainWidget::activate() {
 		Assert(_dialogs != nullptr);
 		_dialogs->setInnerFocus();
 	} else if (!_controller->isLayerShown()) {
-		// A window without a chats list can be empty while its topic loads.
 		if (_history->peer()) {
 			_history->activate();
-		} else if (_dialogs) {
+		} else {
+			Assert(_dialogs != nullptr);
 			_dialogs->setInnerFocus();
 		}
 	}

@@ -18,8 +18,6 @@
 
 #include <libprocstat.h>
 
-#include "kuser.h"
-
 namespace KProcessList
 {
 struct ProcStat {
@@ -80,7 +78,7 @@ public:
     public:
         ProcessIterator(const ProcStatProcesses &processes, unsigned int pos)
             : processes(processes)
-            , pos(pos) { };
+            , pos(pos){};
 
         bool operator!=(const ProcessIterator &other) const
         {
@@ -117,7 +115,7 @@ public:
             }
 
             pid_t pid = proc->ki_pid;
-            QString user = KUser(proc->ki_ruid).loginName();
+            QString user = QString::fromLocal8Bit(proc->ki_login);
             return KProcessInfo(pid, command_line.join(QString::fromLocal8Bit(" ")), command, user);
         }
     };

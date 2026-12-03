@@ -7,7 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "test/test_notify_override.h"
 
-#if defined _DEBUG || defined TDESKTOP_RELEASE_TEST_HARNESS
+#ifdef _DEBUG
 
 #include "apiwrap.h"
 #include "core/application.h"
@@ -1157,4 +1157,4 @@ void AppendNotifyOverrideSelfTest(not_null<Runner*> runner) {
 
 } // namespace Test
 
-#endif // _DEBUG || TDESKTOP_RELEASE_TEST_HARNESS
+#endif // _DEBUG

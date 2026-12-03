@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "iv/markdown/iv_markdown_article.h"
+
 #include "ui/click_handler.h"
 
 #include <memory>
@@ -89,8 +90,7 @@ void SetTextLeaf(
 	Fn<void()> repaint = nullptr,
 	Fn<void(QRect)> repaintRect = nullptr,
 	Fn<bool(const ClickContext&)> spoilerLinkFilter = nullptr,
-	bool richButtonLabel = false,
-	bool keepLeadingSpaces = false);
+	bool richButtonLabel = false);
 
 [[nodiscard]] bool TextHasInlineButton(const TextWithEntities &text);
 [[nodiscard]] QString InlineButtonTooltip(QStringView data);

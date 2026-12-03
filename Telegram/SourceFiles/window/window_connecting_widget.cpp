@@ -7,20 +7,19 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_connecting_widget.h"
 
-#include "boxes/abstract_box.h"
-#include "boxes/connection_box.h"
+#include "ui/widgets/buttons.h"
+#include "ui/effects/radial_animation.h"
+#include "ui/painter.h"
+#include "ui/ui_utility.h"
+#include "mtproto/mtp_instance.h"
+#include "mtproto/facade.h"
+#include "main/main_account.h"
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "core/update_checker.h"
+#include "boxes/connection_box.h"
+#include "boxes/abstract_box.h"
 #include "lang/lang_keys.h"
-#include "main/main_account.h"
-#include "mtproto/facade.h"
-#include "mtproto/mtp_instance.h"
-#include "ui/effects/radial_animation.h"
-#include "ui/widgets/buttons.h"
-#include "ui/painter.h"
-#include "ui/ui_utility.h"
-
 #include "styles/style_window.h"
 
 #include <QtGui/QWindow>
@@ -56,14 +55,7 @@ Progress::Progress(QWidget *parent)
 	setAttribute(Qt::WA_OpaquePaintEvent);
 	setAttribute(Qt::WA_TransparentForMouseEvents);
 	resize(st::connectingRadial.size);
-
-	shownValue() | rpl::on_next([=](bool shown) {
-		if (shown) {
-			_animation.start(st::connectingRadial.sineDuration);
-		} else {
-			_animation.stop(anim::type::instant);
-		}
-	}, lifetime());
+	_animation.start(st::connectingRadial.sineDuration);
 }
 
 void Progress::paintEvent(QPaintEvent *e) {
@@ -265,9 +257,7 @@ void ConnectionState::createWidget() {
 	_widget = base::make_unique_q<Widget>(_parent, _account, _currentLayout);
 	_widget->setVisible(!_forceHidden);
 
-	_parent->widthValue() | rpl::on_next([=] {
-		updateWidth();
-	}, _widget->lifetime());
+	updateWidth();
 
 	rpl::combine(
 		visibility(),
@@ -500,9 +490,7 @@ void ConnectionState::updateWidth() {
 		st::connectingMargin
 	);
 	if (_widget) {
-		const auto minimal = desired.width() - int(current);
-		const auto limit = std::max(_parent->width(), minimal);
-		_widget->resize(std::min(desired.width(), limit), desired.height());
+		_widget->resize(desired.size());
 		_widget->update();
 	}
 	refreshProgressVisibility();
@@ -636,7 +624,6 @@ void ConnectionState::Widget::setLayout(const Layout &layout) {
 	_currentLayout = layout;
 	_proxyIcon->setToggled(_currentLayout.proxyEnabled);
 	refreshRetryLink(_currentLayout.hasRetry);
-	updateRetryGeometry();
 	setAccessibleName(_currentLayout.text);
 }
 

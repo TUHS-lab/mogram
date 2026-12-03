@@ -32,12 +32,6 @@ namespace Info::Media {
 
 using Type = Storage::SharedMediaType;
 
-// Mogram: rows on a profile card have their own hover treatment.
-enum class ButtonLocation {
-	MediaList,
-	Profile,
-};
-
 [[nodiscard]] tr::phrase<lngtag_count> MediaTextPhrase(Type type);
 
 [[nodiscard]] Fn<QString(int)> MediaText(Type type);
@@ -64,8 +58,7 @@ enum class ButtonLocation {
 	Ui::VerticalLayout *parent,
 	rpl::producer<int> &&count,
 	Fn<QString(int)> &&textFromCount,
-	Ui::MultiSlideTracker &tracker,
-	ButtonLocation location = ButtonLocation::Profile);
+	Ui::MultiSlideTracker &tracker);
 
 [[nodiscard]] not_null<Ui::SettingsButton*> AddButton(
 	Ui::VerticalLayout *parent,
@@ -75,7 +68,6 @@ enum class ButtonLocation {
 	Data::SavedSublist *sublist,
 	PeerData *migrated,
 	Type type,
-	Ui::MultiSlideTracker &tracker,
-	ButtonLocation location = ButtonLocation::MediaList);
+	Ui::MultiSlideTracker &tracker);
 
 } // namespace Info::Media

@@ -7,12 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "ui/unread_badge_paint.h"
 #include "ui/widgets/chat_filters_tabs_mode.h"
 #include "ui/widgets/discrete_sliders.h"
-#include "ui/filter_title_icon.h"
-#include "ui/unread_badge_paint.h"
-
-#include <array>
 
 namespace style {
 namespace internal {
@@ -28,26 +25,6 @@ class SettingsSlider;
 
 class ChatsFiltersTabsReorder;
 
-// Mogram: these IDs are stored in settings. Keep existing values stable.
-enum class ChatsFiltersHighlight {
-	Underline = 0,
-	Fill = 1,
-	Outline = 2,
-	Dot = 3,
-	MaterialPrimary = 4,
-};
-
-inline constexpr auto kChatsFiltersHighlights = std::array{
-	ChatsFiltersHighlight::Underline,
-	ChatsFiltersHighlight::Fill,
-	ChatsFiltersHighlight::Outline,
-	ChatsFiltersHighlight::Dot,
-	ChatsFiltersHighlight::MaterialPrimary,
-};
-inline const auto kChatsFiltersHighlightKey = QStringLiteral("folders.highlight");
-
-[[nodiscard]] QString ChatsFiltersHighlightLabel(ChatsFiltersHighlight style);
-
 class ChatsFiltersTabs final : public Ui::SettingsSlider {
 public:
 	ChatsFiltersTabs(
@@ -62,11 +39,7 @@ public:
 	void fitWidthToSections() override;
 	void setUnreadCount(int index, int unreadCount, bool muted);
 	void setTabsMode(ChatsFiltersTabsMode mode);
-	struct SectionIcon {
-		const style::internal::Icon *fallback = nullptr;
-		FilterEmojiIconPaint paintEmoji;
-	};
-	void setSectionIcons(std::vector<SectionIcon> icons);
+	void setSectionIcons(std::vector<const style::internal::Icon*> icons);
 	void setLockedFrom(int index);
 	[[nodiscard]] int lockedFrom() const {
 		return _lockedFrom;
@@ -98,7 +71,6 @@ protected:
 	void mouseMoveEvent(QMouseEvent *e) override;
 	void mouseReleaseEvent(QMouseEvent *e) override;
 	void contextMenuEvent(QContextMenuEvent *e) override;
-	QImage prepareRippleMask(int sectionIndex, const Section &section) override;
 
 	std::vector<ShiftedSection> _sections;
 
@@ -124,8 +96,7 @@ private:
 	const int _unreadSkip;
 	const int _iconSkip;
 	ChatsFiltersTabsMode _tabsMode = ChatsFiltersTabsMode::TextOnly;
-	ChatsFiltersHighlight _highlight = ChatsFiltersHighlight::Underline;
-	std::vector<SectionIcon> _sectionIcons;
+	std::vector<const style::internal::Icon*> _sectionIcons;
 	std::vector<int> _cachedBadgeWidths;
 	int _cachedBadgeHeight = 0;
 	int _lockedFrom = 0;

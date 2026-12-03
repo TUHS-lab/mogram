@@ -27,6 +27,10 @@ rpl::producer<> GiftBoxPack::updated() const {
 	return _premium.updated.events();
 }
 
+rpl::producer<> GiftBoxPack::tonUpdated() const {
+	return _ton.updated.events();
+}
+
 int GiftBoxPack::monthsForStars(int stars) const {
 	if (stars <= 1000) {
 		return 3;

@@ -142,12 +142,7 @@ void ResolveLocationAddress(
 			push([placemark thoroughfare]);
 			push([placemark locality]);
 			push([placemark country]);
-			callback({
-				.name = list.join(u", "_q),
-				.countryIso2 = NS2QString([placemark ISOcountryCode]),
-				.country = NS2QString([placemark country]),
-				.city = NS2QString([placemark locality]),
-			});
+			callback({ .name = list.join(u", "_q) });
 		} else {
 			callback({});
 		}

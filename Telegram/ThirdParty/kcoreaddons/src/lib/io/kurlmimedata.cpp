@@ -28,8 +28,6 @@
 #include "org.kde.KIOFuse.VFS.h"
 #endif
 
-#include "kurlmimedata_p.h"
-
 static QString kdeUriListMime()
 {
     return QStringLiteral("application/x-kde4-urilist");
@@ -106,7 +104,7 @@ static bool isKIOFuseAvailable()
     return available;
 }
 
-bool KUrlMimeData::isDocumentsPortalAvailable()
+static bool isDocumentsPortalAvailable()
 {
     static bool available =
         QDBusConnection::sessionBus().interface() && QDBusConnection::sessionBus().interface()->activatableServiceNames().value().contains(portalServiceName());
@@ -131,12 +129,7 @@ static QList<QUrl> extractPortalUriList(const QMimeData *mimeData)
     }
     auto iface =
         new OrgFreedesktopPortalFileTransferInterface(portalServiceName(), QStringLiteral("/org/freedesktop/portal/documents"), QDBusConnection::sessionBus());
-    const QDBusReply<QStringList> reply = iface->RetrieveFiles(QString::fromUtf8(transferId), {});
-    if (!reply.isValid()) {
-        qCWarning(KCOREADDONS_DEBUG) << "Failed to retrieve files from portal:" << reply.error();
-        return {};
-    }
-    const QStringList list = reply.value();
+    const QStringList list = iface->RetrieveFiles(QString::fromUtf8(transferId), {});
     QList<QUrl> uris;
     uris.reserve(list.size());
     for (const auto &path : list) {
@@ -146,27 +139,6 @@ static QList<QUrl> extractPortalUriList(const QMimeData *mimeData)
     cache = std::make_pair(transferId, uris);
     return uris;
 }
-
-static QString sourceIdMime()
-{
-    return QStringLiteral("application/x-kde-source-id");
-}
-
-static QString sourceId()
-{
-    return QDBusConnection::sessionBus().baseService();
-}
-
-void KUrlMimeData::setSourceId(QMimeData *mimeData)
-{
-    mimeData->setData(sourceIdMime(), sourceId().toUtf8());
-}
-
-static bool hasSameSourceId(const QMimeData *mimeData)
-{
-    return mimeData->hasFormat(sourceIdMime()) && mimeData->data(sourceIdMime()) == sourceId().toUtf8();
-}
-
 #endif
 
 QList<QUrl> KUrlMimeData::urlsFromMimeData(const QMimeData *mimeData, DecodeOptions decodeOptions, MetaDataMap *metaData)
@@ -174,18 +146,13 @@ QList<QUrl> KUrlMimeData::urlsFromMimeData(const QMimeData *mimeData, DecodeOpti
     QList<QUrl> uris;
 
 #if HAVE_QTDBUS
-    if (!hasSameSourceId(mimeData) && isDocumentsPortalAvailable() && mimeData->hasFormat(portalFormat())) {
+    if (isDocumentsPortalAvailable() && mimeData->hasFormat(portalFormat())) {
         uris = extractPortalUriList(mimeData);
-        if (static const auto force = qEnvironmentVariableIntValue("KCOREADDONS_FORCE_DOCUMENTS_PORTAL"); force == 1) {
-            // The environment variable is FOR TESTING ONLY!
-            // It is used to prevent the fallback logic from running.
-            return uris;
-        }
     }
 #endif
 
     if (uris.isEmpty()) {
-        if (decodeOptions.testFlag(PreferLocalUrls)) {
+        if (decodeOptions == PreferLocalUrls) {
             // Extracting uris from text/uri-list, use the much faster QMimeData method urls()
             uris = mimeData->urls();
             if (uris.isEmpty()) {
@@ -247,7 +214,7 @@ static std::optional<QStringList> fuseRedirect(QList<QUrl> urls, bool onlyLocalF
         int urlIndex;
         QString basename;
     };
-    QList<MountRequest> requests;
+    QVector<MountRequest> requests;
     requests.reserve(urls.count());
     for (int i = 0; i < urls.count(); ++i) {
         QUrl url = urls.at(i);
@@ -285,7 +252,8 @@ bool KUrlMimeData::exportUrlsToPortal(QMimeData *mimeData)
     if (!isDocumentsPortalAvailable()) {
         return false;
     }
-    const QList<QUrl> urls = mimeData->urls();
+    QList<QUrl> urls = mimeData->urls();
+
     bool onlyLocalFiles = true;
     for (const auto &url : urls) {
         const auto isLocal = url.isLocalFile();
@@ -309,6 +277,10 @@ bool KUrlMimeData::exportUrlsToPortal(QMimeData *mimeData)
             }
         } else {
             const QFileInfo info(url.toLocalFile());
+            if (info.isDir()) {
+                // XDG Document Portal doesn't support directories and silently drops them.
+                return false;
+            }
             if (info.isSymbolicLink()) {
                 // XDG Document Portal also doesn't support symlinks since it doesn't let us open the fd O_NOFOLLOW.
                 // https://github.com/flatpak/xdg-desktop-portal/issues/961#issuecomment-1573646299
@@ -324,12 +296,9 @@ bool KUrlMimeData::exportUrlsToPortal(QMimeData *mimeData)
     // Otherwise not-wellbehaved clients that read the urls multiple times will trip the automatic-transfer-
     // closing-upon-read inside the portal and have any reads, but the first, not properly resolve anymore.
     const QString transferId = iface->StartTransfer({{QStringLiteral("autostop"), QVariant::fromValue(false)}});
-    auto cleanup = qScopeGuard([transferId, iface] {
-        iface->StopTransfer(transferId);
-        iface->deleteLater();
-    });
+    mimeData->setData(QStringLiteral("application/vnd.portal.filetransfer"), QFile::encodeName(transferId));
 
-    const auto optionalPaths = fuseRedirect(urls, onlyLocalFiles);
+    auto optionalPaths = fuseRedirect(urls, onlyLocalFiles);
     if (!optionalPaths.has_value()) {
         qCWarning(KCOREADDONS_DEBUG) << "Failed to mount with fuse!";
         return false;
@@ -348,16 +317,14 @@ bool KUrlMimeData::exportUrlsToPortal(QMimeData *mimeData)
 
     const auto addFilesAndClear = [transferId, &iface, &pendingFds]() {
         if (pendingFds.isEmpty()) {
-            return true;
+            return;
         }
         auto reply = iface->AddFiles(transferId, pendingFds, {});
         reply.waitForFinished();
         if (reply.isError()) {
             qCWarning(KCOREADDONS_DEBUG) << "Some files could not be exported. " << reply.error();
-            return false;
         }
         pendingFds.clear();
-        return true;
     };
 
     for (const auto &path : optionalPaths.value()) {
@@ -365,23 +332,16 @@ bool KUrlMimeData::exportUrlsToPortal(QMimeData *mimeData)
         if (fd == -1) {
             const int error = errno;
             qCWarning(KCOREADDONS_DEBUG) << "Failed to open" << path << strerror(error);
-            return false;
         }
         pendingFds << QDBusUnixFileDescriptor(fd);
         close(fd);
 
         if (pendingFds.size() >= maximumBatchSize) {
-            if (!addFilesAndClear()) {
-                return false;
-            }
+            addFilesAndClear();
         }
     }
+    addFilesAndClear();
 
-    if (!addFilesAndClear()) {
-        return false;
-    }
-
-    cleanup.dismiss();
     QObject::connect(mimeData, &QObject::destroyed, iface, [transferId, iface] {
         iface->StopTransfer(transferId);
         iface->deleteLater();
@@ -390,11 +350,8 @@ bool KUrlMimeData::exportUrlsToPortal(QMimeData *mimeData)
         iface->deleteLater();
     });
 
-    mimeData->setData(QStringLiteral("application/vnd.portal.filetransfer"), QFile::encodeName(transferId));
-    setSourceId(mimeData);
     return true;
 #else
-    Q_UNUSED(mimeData);
     return false;
 #endif
 }

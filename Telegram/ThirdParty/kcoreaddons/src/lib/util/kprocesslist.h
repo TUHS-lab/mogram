@@ -15,70 +15,48 @@
 #include <QString>
 #include <kcoreaddons_export.h>
 
-/*!
- * \namespace KProcessList
- * \inmodule KCoreAddons
- */
 namespace KProcessList
 {
 class KProcessInfoPrivate;
 
-/*!
- * \class KProcessList::KProcessInfo
- * \inmodule KCoreAddons
- *
- * \brief Contains information about a process.
- *
- * This class is usually not used alone but rather returned by
+/**
+ * @brief Contains information about a process. This class is usually not used alone but rather returned by
  * processInfoList and processInfo. To check if the data contained in this class is valid use the isValid method.
- * \since 5.58
+ * @since 5.58
  */
 class KCOREADDONS_EXPORT KProcessInfo
 {
 public:
-    /*!
-     *
-     */
     KProcessInfo();
-
-    /*!
-     *
-     */
     KProcessInfo(qint64 pid, const QString &command, const QString &user);
-
-    /*!
-     *
-     */
     KProcessInfo(qint64 pid, const QString &command, const QString &name, const QString &user);
 
     KProcessInfo(const KProcessInfo &other);
     ~KProcessInfo();
     KProcessInfo &operator=(const KProcessInfo &other);
-    /*!
-     * If the KProcessInfo contains valid information. If it returns true the pid, name and user function
+    /**
+     * @brief If the KProcessInfo contains valid information. If it returns true the pid, name and user function
      * returns valid information, otherwise they return value is undefined.
      */
     bool isValid() const;
-    /*!
-     * The pid of the process
+    /**
+     * @brief The pid of the process
      */
     qint64 pid() const;
-    /*!
-     * The name of the process.
-     *
-     * The class will try to get the full path to the executable file for the process
+    /**
+     * @brief The name of the process. The class will try to get the full path to the executable file for the process
      * but if it is not available the name of the process will be used instead.
      * e.g /bin/ls
      */
     QString name() const;
-    /*!
-     * The username the process is running under.
+    /**
+     * @brief The username the process is running under.
      */
     QString user() const;
-    /*!
-     * The command line running this process
+    /**
+     * @brief The command line running this process
      * e.g /bin/ls /some/path -R
-     * \since 5.61
+     * @since 5.61
      */
     QString command() const;
 
@@ -86,29 +64,22 @@ private:
     QSharedDataPointer<KProcessInfoPrivate> d_ptr;
 };
 
-/*!
- * \typedef KProcessList::KProcessInfoList
- */
 typedef QList<KProcessInfo> KProcessInfoList;
 
-/*!
- * Retrieves the list of currently active processes.
- * \since 5.58
+/**
+ * @brief Retrieves the list of currently active processes.
+ * @since 5.58
  */
 KCOREADDONS_EXPORT KProcessInfoList processInfoList();
 
-/*!
- * Retrieves process information for a specific process-id. If the process is not found a KProcessInfo with
+/**
+ * @brief Retrieves process information for a specific process-id. If the process is not found a KProcessInfo with
  * isValid == false will be returned.
- *
- * \a pid The process-id to retrieve information for.
- *
- * \since 5.58
+ * @param pid The process-id to retrieve information for.
+ * @since 5.58
  */
 KCOREADDONS_EXPORT KProcessInfo processInfo(qint64 pid);
 
 } // KProcessList namespace
-
-Q_DECLARE_TYPEINFO(KProcessList::KProcessInfo, Q_RELOCATABLE_TYPE);
 
 #endif // KPROCESSLIST_H

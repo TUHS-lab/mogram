@@ -7,79 +7,79 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/sections/settings_chat.h"
 
-#include "base/platform/base_platform_info.h"
+#include "settings/settings_common_session.h"
+
 #include "base/timer_rpl.h"
-#include "boxes/peers/edit_peer_color_box.h"
-#include "boxes/abstract_box.h"
-#include "boxes/background_box.h"
-#include "boxes/background_preview_box.h"
-#include "boxes/connection_box.h"
-#include "boxes/reactions_settings_box.h"
-#include "boxes/stickers_box.h"
-#include "chat_helpers/emoji_sets_manager.h"
-#include "core/application.h"
-#include "core/core_settings.h"
-#include "core/file_utilities.h"
-#include "data/data_cloud_themes.h"
-#include "data/data_file_origin.h"
-#include "data/data_message_reactions.h"
-#include "data/data_peer_values.h"
-#include "data/data_session.h"
-#include "data/data_user.h"
-#include "dialogs/ui/dialogs_quick_action_context.h"
-#include "dialogs/dialogs_quick_action.h"
-#include "history/view/history_view_quick_action.h"
-#include "info/info_memento.h"
-#include "lang/lang_keys.h"
-#include "lottie/lottie_icon.h"
-#include "main/main_session.h"
-#include "main/main_session_settings.h"
-#include "mainwidget.h"
+#include "settings/settings_builder.h"
 #include "settings/sections/settings_advanced.h"
 #include "settings/sections/settings_main.h"
 #include "settings/sections/settings_privacy_security.h"
 #include "settings/sections/settings_shortcuts.h"
-#include "settings/settings_builder.h"
-#include "settings/settings_common_session.h"
-#include "storage/localstorage.h"
-#include "support/support_common.h"
-#include "support/support_templates.h"
-#include "ui/boxes/choose_font_box.h"
+#include "boxes/abstract_box.h"
+#include "boxes/peers/edit_peer_color_box.h"
+#include "boxes/connection_box.h"
+#include "boxes/reactions_settings_box.h"
+#include "boxes/stickers_box.h"
 #include "ui/boxes/confirm_box.h"
-#include "ui/chat/attach/attach_extensions.h"
-#include "ui/chat/chat_style.h"
-#include "ui/chat/chat_theme.h"
-#include "ui/effects/radial_animation.h"
-#include "ui/image/image.h"
-#include "ui/layers/generic_box.h"
-#include "ui/style/style_palette_colorizer.h"
-#include "ui/toast/toast.h"
+#include "boxes/background_box.h"
+#include "boxes/background_preview_box.h"
+#include "dialogs/ui/dialogs_quick_action_context.h"
+#include "dialogs/dialogs_quick_action.h"
+#include "ui/boxes/choose_font_box.h"
+#include "ui/wrap/vertical_layout.h"
+#include "ui/wrap/slide_wrap.h"
 #include "ui/widgets/fields/input_field.h"
-#include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/checkbox.h"
 #include "ui/widgets/color_editor.h"
 #include "ui/widgets/labels.h"
-#include "ui/wrap/slide_wrap.h"
-#include "ui/wrap/vertical_layout.h"
+#include "ui/chat/attach/attach_extensions.h"
+#include "ui/chat/chat_style.h"
+#include "ui/chat/chat_theme.h"
+#include "ui/layers/generic_box.h"
+#include "ui/effects/radial_animation.h"
+#include "ui/style/style_palette_colorizer.h"
+#include "ui/toast/toast.h"
+#include "ui/image/image.h"
 #include "ui/painter.h"
 #include "ui/rect.h"
-#include "ui/ui_utility.h"
 #include "ui/vertical_list.h"
+#include "ui/ui_utility.h"
+#include "ui/widgets/menu/menu_add_action_callback.h"
+#include "history/view/history_view_quick_action.h"
+#include "lang/lang_keys.h"
+#include "lottie/lottie_icon.h"
 #include "window/themes/window_theme.h"
+#include "window/themes/window_themes_embedded.h"
 #include "window/themes/window_theme_editor_box.h"
 #include "window/themes/window_themes_cloud_list.h"
-#include "window/themes/window_themes_embedded.h"
 #include "window/window_adaptive.h"
-#include "window/window_controller.h"
 #include "window/window_session_controller.h"
-
+#include "window/window_controller.h"
+#include "info/info_memento.h"
+#include "storage/localstorage.h"
+#include "core/file_utilities.h"
+#include "core/application.h"
+#include "core/core_settings.h"
+#include "data/data_session.h"
+#include "data/data_cloud_themes.h"
+#include "data/data_file_origin.h"
+#include "data/data_message_reactions.h"
+#include "data/data_peer_values.h"
+#include "data/data_user.h"
+#include "chat_helpers/emoji_sets_manager.h"
+#include "base/platform/base_platform_info.h"
+#include "support/support_common.h"
+#include "support/support_templates.h"
+#include "main/main_session.h"
+#include "main/main_session_settings.h"
+#include "mainwidget.h"
 #include "styles/style_chat_helpers.h" // stickersRemove
-#include "styles/style_dialogs.h"
+#include "styles/style_settings.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
-#include "styles/style_settings.h"
 #include "styles/style_window.h"
+#include "styles/style_dialogs.h"
 
 #include <QAction>
 
@@ -2510,7 +2510,10 @@ void SetupThemeSettings(
 		}
 	}
 
-	auto label = rpl::single(settings->customFontFamily()) | rpl::map([](QString family) {
+	const auto family = container->lifetime().make_state<
+		rpl::variable<QString>
+	>(settings->customFontFamily());
+	auto label = family->value() | rpl::map([](QString family) {
 		return family.isEmpty()
 			? tr::lng_font_default(tr::now)
 			: (family == style::SystemFontTag())
@@ -2523,24 +2526,22 @@ void SetupThemeSettings(
 		std::move(label),
 		st::settingsButton,
 		{ &st::menuIconFont });
+	const auto themeLifetime = container->lifetime().make_state<
+		rpl::lifetime
+	>();
 	fontButton->setClickedCallback([=] {
-		ShowInterfaceFontBox(&controller->window());
-	});
-	if (highlights) {
-		highlights->push_back({
-			u"chat/font"_q,
-			{ fontButton.get(), { .rippleShape = true } },
-		});
-	}
+		const auto save = [=](QString chosen) {
+			*family = chosen;
+			settings->setCustomFontFamily(chosen);
+			Local::writeSettings();
+			Core::Restart();
+		};
 
-	Ui::AddSkip(container, st::settingsCheckboxesSkip);
-}
-
-// Mogram: keep the preview theme for the lifetime of the picker.
-void ShowInterfaceFontBox(not_null<Window::Controller*> window) {
-	window->show(Box([](not_null<Ui::GenericBox*> box) {
+		// Not container->lifetime(): that outlives the box, so every tap
+		// left another dead background subscription behind in it.
+		themeLifetime->destroy();
 		const auto theme = std::shared_ptr<Ui::ChatTheme>(
-			Window::Theme::DefaultChatThemeOn(box->lifetime()));
+			Window::Theme::DefaultChatThemeOn(*themeLifetime));
 		const auto generateBg = [=] {
 			const auto size = st::boxWidth;
 			const auto ratio = style::DevicePixelRatio();
@@ -2554,18 +2555,20 @@ void ShowInterfaceFontBox(not_null<Window::Controller*> window) {
 				QSize(size, size * 3),
 				QRect(0, 0, size, size));
 			p.end();
+
 			return result;
 		};
-		Ui::ChooseFontBox(
-			box,
-			generateBg,
-			Core::App().settings().customFontFamily(),
-			[](QString chosen) {
-				Core::App().settings().setCustomFontFamily(chosen);
-				Local::writeSettings();
-				Core::Restart();
-			});
-	}));
+		controller->show(
+			Box(Ui::ChooseFontBox, generateBg, family->current(), save));
+	});
+	if (highlights) {
+		highlights->push_back({
+			u"chat/font"_q,
+			{ fontButton.get(), { .rippleShape = true } },
+		});
+	}
+
+	Ui::AddSkip(container, st::settingsCheckboxesSkip);
 }
 
 Type ChatId() {

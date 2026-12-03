@@ -19,17 +19,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwidget.h"
 #include "mtproto/dedicated_file_loader.h"
 #include "spellcheck/spellcheck_utils.h"
-#include "ui/effects/animations.h"
+#include "ui/wrap/vertical_layout.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/labels.h"
 #include "ui/widgets/multi_select.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/wrap/slide_wrap.h"
-#include "ui/wrap/vertical_layout.h"
-
+#include "ui/effects/animations.h"
 #include "styles/style_layers.h"
-#include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
+#include "styles/style_menu_icons.h"
 
 namespace Ui {
 namespace {
@@ -115,7 +114,6 @@ Dictionaries Inner::enabledRows() const {
 
 auto AddButtonWithLoader(
 		not_null<Ui::VerticalLayout*> content,
-		int position,
 		not_null<Main::Session*> session,
 		const Spellchecker::Dict &dict,
 		bool buttonEnabled,
@@ -130,8 +128,7 @@ auto AddButtonWithLoader(
 		QLocale::countryToString(locale.country())
 	};
 
-	const auto wrap = content->insert(
-		position,
+	const auto wrap = content->add(
 		object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
 			content,
 			object_ptr<Ui::SettingsButton>(
@@ -308,7 +305,7 @@ auto AddButtonWithLoader(
 	const auto contextMenu = button->lifetime()
 		.make_state<base::unique_qptr<Ui::PopupMenu>>();
 	const auto showMenu = [=] {
-		if (!Spellchecker::DictionaryDownloaded(id)) {
+		if (!DictExists(id)) {
 			return false;
 		}
 		*contextMenu = base::make_unique_q<Ui::PopupMenu>(
@@ -347,46 +344,42 @@ void Inner::setupContent(
 	const auto queryStream = content->lifetime()
 		.make_state<rpl::event_stream<QStringView>>();
 
-	const auto added = content->lifetime().make_state<Dictionaries>();
-	const auto systemRows = content->lifetime().make_state<int>(0);
-	const auto addRow = [=](const Spellchecker::Dict &dict, int position) {
-		const auto id = dict.id;
-		added->push_back(id);
-		const auto row = AddButtonWithLoader(
-			content,
-			position,
-			session,
-			dict,
-			ranges::contains(enabledDictionaries, id),
-			queryStream->events());
-		row->toggledValue(
-		) | rpl::on_next([=](auto enabled) {
-			if (enabled) {
-				_enabledRows.push_back(id);
-			} else {
-				auto &rows = _enabledRows;
-				rows.erase(ranges::remove(rows, id), end(rows));
-			}
-		}, row->lifetime());
-	};
-	// The manifest is fetched lazily, so its rows go after the system ones
+	// Rows are created once, when Spellchecker::Dictionaries() becomes
+	// non-empty. Manifest is fetched lazily and may arrive after the box
+	// opens, so we subscribe to DictionariesChanged and populate rows
+	// then if we haven't already.
+	const auto built = content->lifetime().make_state<bool>(false);
 	const auto buildRows = [=] {
-		for (const auto &dict : Spellchecker::DictionariesFromSystem()) {
-			if (!ranges::contains(*added, dict.id)) {
-				addRow(dict, (*systemRows)++);
-			}
+		if (*built) {
+			return;
 		}
-		for (const auto &dict : Spellchecker::Dictionaries()) {
-			if (!ranges::contains(*added, dict.id)) {
-				addRow(dict, content->count());
-			}
+		const auto dicts = Spellchecker::Dictionaries();
+		if (dicts.empty()) {
+			return;
+		}
+		*built = true;
+		for (const auto &dict : dicts) {
+			const auto id = dict.id;
+			const auto row = AddButtonWithLoader(
+				content,
+				session,
+				dict,
+				ranges::contains(enabledDictionaries, id),
+				queryStream->events());
+			row->toggledValue(
+			) | rpl::on_next([=](auto enabled) {
+				if (enabled) {
+					_enabledRows.push_back(id);
+				} else {
+					auto &rows = _enabledRows;
+					rows.erase(ranges::remove(rows, id), end(rows));
+				}
+			}, row->lifetime());
 		}
 	};
 
 	buildRows();
-	rpl::merge(
-		Spellchecker::DictionariesChanged(),
-		Spellchecker::SystemDictionariesChanged()
+	Spellchecker::DictionariesChanged(
 	) | rpl::on_next(buildRows, content->lifetime());
 	Spellchecker::RefreshDictionariesManifest(session);
 

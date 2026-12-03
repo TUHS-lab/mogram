@@ -33,7 +33,7 @@ public:
 
 protected:
 
-	int _size = 0;
+	int _size;
 
 };
 

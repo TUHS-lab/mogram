@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 #include "boxes/share_box.h"
 #include "data/data_peer.h"
+#include "data/data_saved_music.h"
 #include "data/data_session.h"
 #include "data/data_stories.h"
 #include "data/data_user.h"
@@ -19,20 +20,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/media/info_media_list_widget.h"
 #include "info/peer_gifts/info_peer_gifts_widget.h"
 #include "info/profile/info_profile_actions.h"
-#include "info/profile/info_profile_card_button.h"
 #include "info/profile/info_profile_icon.h"
+#include "info/profile/info_profile_section_stack.h"
 #include "info/profile/info_profile_top_bar.h"
 #include "info/profile/info_profile_values.h"
 #include "info/profile/info_profile_widget.h"
-#include "info/saved/info_saved_music_widget.h"
+#include "info/saved/info_saved_music_common.h"
 #include "info/stories/info_stories_albums.h"
 #include "info/stories/info_stories_widget.h"
 #include "info/info_controller.h"
 #include "info/info_memento.h"
-#include "mogram/appearance/mogram_appearance.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
-#include "media/stories/media_stories_post.h"
 #include "mtproto/sender.h"
 #include "settings/settings_common.h"
 #include "ui/boxes/confirm_box.h"
@@ -46,9 +45,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/popup_menu.h"
 #include "ui/wrap/slide_wrap.h"
 #include "ui/wrap/vertical_layout.h"
-#include "ui/ui_utility.h"
 #include "ui/vertical_list.h"
-
+#include "ui/ui_utility.h"
 #include "styles/style_credits.h"
 #include "styles/style_dialogs.h"
 #include "styles/style_info.h"
@@ -200,25 +198,6 @@ void EditAlbumBox::resizeEvent(QResizeEvent *e) {
 	_content->setGeometry(rect());
 }
 
-[[nodiscard]] object_ptr<Ui::SlideWrap<Ui::SettingsButton>> MakeShortcutButton(
-		Ui::RpWidget *parent,
-		rpl::producer<QString> text,
-		bool inProfileCard) {
-	// Mogram: the profile card and the default row hover share a color.
-	auto button = inProfileCard
-		? object_ptr<Ui::SettingsButton>(object_ptr<Profile::CardButton>(
-			parent,
-			std::move(text),
-			st::infoSharedMediaButton))
-		: object_ptr<Ui::SettingsButton>(
-			parent,
-			std::move(text),
-			st::infoSharedMediaButton);
-	return object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
-		parent,
-		std::move(button));
-}
-
 } // namespace
 
 InnerWidget::InnerWidget(
@@ -271,9 +250,7 @@ void InnerWidget::preloadArchiveCount() {
 	) | rpl::take_while([=] {
 		return !stories->albumIdsCountKnown(_peer->id, kArchive);
 	}) | rpl::on_next([=] {
-		if (_albumsWrap) { // The archive section has no album tabs.
-			refreshAlbumsTabs();
-		}
+		refreshAlbumsTabs();
 	}, lifetime());
 }
 
@@ -303,8 +280,7 @@ void InnerWidget::setupTop() {
 	} else if (_isStackBottom || _myProfile) {
 		if (_peer->isSelf()) {
 			createProfileTop();
-		} else if (_peer->owner().stories().hasArchive(_peer)
-			|| ::Media::Stories::CanPostStory(_peer)) {
+		} else if (_peer->owner().stories().hasArchive(_peer)) {
 			createButtons();
 		} else {
 			startTop();
@@ -327,71 +303,50 @@ void InnerWidget::startTop() {
 void InnerWidget::createProfileTop() {
 	startTop();
 
-	const auto skip = st::infoProfileSkip;
-	Ui::AddSkip(_top, skip);
-	auto blocks = Ui::VerticalBlocks(_top, {
-		.skip = skip,
-		.duration = st::infoSlideDuration,
-	});
-	Profile::AddDetailsBlocks(
-		blocks,
+	Info::Saved::SetupSavedMusic(
+		_top,
+		_controller,
+		_peer,
+		_topBarColor.value());
+
+	using namespace Profile;
+	auto stack = SectionStack(_top);
+	BuildProfileDetailsSections(
+		stack,
 		_controller,
 		_peer,
 		nullptr,
 		nullptr,
 		{ v::null });
 
+	stack.addPlainSeparator();
+	const auto addButton = [&](object_ptr<Ui::SlideWrap<>> button) {
+		const auto raw = button.data();
+		stack.add({
+			.widget = std::move(button),
+			.shown = raw->toggledValue(),
+		});
+		return raw;
+	};
+	const auto buttons = {
+		addButton(makeGiftsButton()),
+		addButton(makeArchiveButton()),
+		addButton(makeRecentButton()),
+	};
+	stack.finalize();
 	// Layout insertion shows even wrappers whose initial toggle is off.
-	if (Mogram::Appearance::UseMaterial3()) {
-		auto actions = object_ptr<Ui::VerticalLayout>(_top);
-		actions->add(makeGiftsButton())->finishAnimating();
-		actions->add(makeArchiveButton())->finishAnimating();
-		actions->add(makeRecentButton())->finishAnimating();
-		Profile::AddProfileCard(blocks, { .widget = std::move(actions) });
-	} else {
-		blocks.addSeparator();
-		blocks.add(makeGiftsButton())->finishAnimating();
-		blocks.add(makeArchiveButton())->finishAnimating();
-		blocks.add(makeRecentButton())->finishAnimating();
+	for (const auto button : buttons) {
+		button->finishAnimating();
 	}
-	Ui::AddSkip(_top, skip);
 
 	finalizeTop(false);
 }
 
 void InnerWidget::createButtons() {
 	startTop();
-	if (auto post = makePostButton()) {
-		_top->add(std::move(post))->finishAnimating();
-	}
 	_top->add(makeArchiveButton())->finishAnimating();
 	_top->add(makeRecentButton())->finishAnimating();
 	finalizeTop();
-}
-
-object_ptr<Ui::SlideWrap<>> InnerWidget::makePostButton() {
-	Expects(_top != nullptr);
-
-	if (!::Media::Stories::CanPostStory(_peer)) {
-		return nullptr;
-	}
-	auto wrap = object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
-		_top,
-		object_ptr<Ui::SettingsButton>(
-			_top,
-			tr::lng_story_post_button(),
-			st::infoSharedMediaButton));
-	const auto post = wrap.data()->entity();
-	post->addClickHandler([=] {
-		::Media::Stories::PostStory(
-			_controller->parentController(),
-			_peer);
-	});
-	object_ptr<Profile::FloatingIcon>(
-		post,
-		st::infoIconMediaStories,
-		st::infoSharedMediaButtonIconPosition)->show();
-	return wrap;
 }
 
 object_ptr<Ui::SlideWrap<>> InnerWidget::makeArchiveButton() {
@@ -415,10 +370,12 @@ object_ptr<Ui::SlideWrap<>> InnerWidget::makeArchiveButton() {
 		return stories->albumIdsCount(_peer->id, kArchive);
 	}) | rpl::start_spawning(_top->lifetime());
 
-	auto wrap = MakeShortcutButton(
-		_top.data(),
-		tr::lng_stories_archive_button(),
-		_peer->isSelf());
+	auto wrap = object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
+		_top,
+		object_ptr<Ui::SettingsButton>(
+			_top,
+			tr::lng_stories_archive_button(),
+			st::infoSharedMediaButton));
 	const auto archiveWrap = wrap.data();
 	archiveWrap->setDuration(
 		st::infoSlideDuration
@@ -450,10 +407,12 @@ object_ptr<Ui::SlideWrap<>> InnerWidget::makeArchiveButton() {
 object_ptr<Ui::SlideWrap<>> InnerWidget::makeRecentButton() {
 	Expects(_top != nullptr);
 
-	auto wrap = MakeShortcutButton(
-		_top.data(),
-		tr::lng_stories_recent_button(),
-		_peer->isSelf());
+	auto wrap = object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
+		_top,
+		object_ptr<Ui::SettingsButton>(
+			_top,
+			tr::lng_stories_recent_button(),
+			st::infoSharedMediaButton));
 	const auto recentWrap = wrap.data();
 
 	using namespace Dialogs::Stories;
@@ -515,10 +474,12 @@ object_ptr<Ui::SlideWrap<>> InnerWidget::makeGiftsButton() {
 		user
 	) | rpl::start_spawning(_top->lifetime());
 
-	auto wrap = MakeShortcutButton(
-		_top.data(),
-		tr::lng_peer_gifts_title(),
-		true);
+	auto wrap = object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
+		_top,
+		object_ptr<Ui::SettingsButton>(
+			_top,
+			tr::lng_peer_gifts_title(),
+			st::infoSharedMediaButton));
 	const auto giftsWrap = wrap.data();
 	giftsWrap->setDuration(
 		st::infoSlideDuration
@@ -569,12 +530,10 @@ base::weak_qptr<Ui::RpWidget> InnerWidget::createPinnedToTop(
 			.peer = _peer,
 			.backToggles = _backToggles.value(),
 			.showFinished = _showFinished.events(),
-			.showSavedMusic = [controller = _controller, peer = _peer] {
-				controller->showSection(Info::Saved::MakeMusic(peer));
-			},
 		});
 	content->backRequest(
 	) | rpl::start_to_stream(_backClicks, content->lifetime());
+	_topBarColor = content->edgeColor();
 	return base::make_weak(not_null<Ui::RpWidget*>{ content });
 }
 
@@ -742,7 +701,7 @@ void InnerWidget::refreshEmpty() {
 		&& albumId
 		&& (albumId != Data::kStoriesAlbumIdArchive)
 		&& _peer->canEditStories();
-	_albumEmpty = albumCanAdd || (albumId == Data::kStoriesAlbumIdSaved);
+	_albumEmpty = albumCanAdd;
 	if (albumCanAdd) {
 		auto empty = object_ptr<Ui::VerticalLayout>(this);
 		empty->add(

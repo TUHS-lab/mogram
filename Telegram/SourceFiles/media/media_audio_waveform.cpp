@@ -85,11 +85,7 @@ bool Decoder::open(const QString &path, const QByteArray &bytes) {
 	if (_streamIndex < 0) {
 		return false;
 	}
-	const auto stream = _input->streams[_streamIndex];
-	_decoder = MakeCodecPointer({
-		.parameters = stream->codecpar,
-		.timeBase = stream->time_base,
-	});
+	_decoder = MakeCodecPointer({ .stream = _input->streams[_streamIndex] });
 	if (!_decoder) {
 		return false;
 	}

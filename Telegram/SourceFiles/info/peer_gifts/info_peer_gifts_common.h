@@ -10,10 +10,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/qt/qt_compare.h"
 #include "base/timer.h"
 #include "data/data_star_gift.h"
+#include "ui/abstract_button.h"
 #include "ui/effects/premium_stars_colored.h"
 #include "ui/text/custom_emoji_helper.h"
 #include "ui/text/text.h"
-#include "ui/abstract_button.h"
 
 class StickerPremiumMark;
 
@@ -221,15 +221,6 @@ public:
 
 private:
 	struct KeptFrame;
-	struct ResalePrice {
-		int64 nanoTon = 0;
-		int stars = 0;
-		bool tonOnly = false;
-
-		friend inline bool operator==(
-			const ResalePrice &,
-			const ResalePrice &) = default;
-	};
 
 	void paintEvent(QPaintEvent *e) override;
 	void resizeEvent(QResizeEvent *e) override;
@@ -289,7 +280,7 @@ private:
 	std::optional<Ui::Premium::ColoredMiniStars> _stars;
 	Ui::Animations::Simple _selectedAnimation;
 	std::unique_ptr<Overview::Layout::Checkbox> _check;
-	ResalePrice _resalePrice;
+	int _resalePrice = 0;
 	GiftButtonMode _mode = GiftButtonMode::Full;
 	GiftSelectionMode _selectionMode = GiftSelectionMode::Border;
 	bool _subscribed : 1 = false;

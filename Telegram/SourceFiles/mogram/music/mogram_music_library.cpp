@@ -4,16 +4,14 @@
 // mogram-id: 8becca5f
 #include "mogram/music/mogram_music_library.h"
 #include "mogram/lang/mogram_lang.h"
-#include "mogram/music/mogram_youtube_music.h"
 
 #include "base/random.h"
 #include "rpl/event_stream.h"
+#include <crl/crl_async.h>
 
-#include <QtCore/QCoreApplication>
 #include <QtCore/QDateTime>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
-#include <QtCore/QFileInfo>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
@@ -21,25 +19,20 @@
 #include <QtCore/QSaveFile>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QUuid>
-#include <QtCore/QTimer>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
-#include <condition_variable>
 #include <map>
 #include <memory>
 #include <mutex>
-#include <optional>
 #include <set>
-#include <thread>
 
 namespace Mogram::Music {
 namespace {
 
 constexpr auto kHistoryLimit = 1000;
 constexpr auto kShownLimit = 500;
-constexpr auto kForYouWaitMs = 2500;
-constexpr auto kSaveDelayMs = 250;
 constexpr qint64 kEarlySkipMs = 30 * 1000;
 constexpr qint64 kFinishedCooldown = 30 * 86400;
 constexpr qint64 kPartialCooldown = 14 * 86400;
@@ -78,8 +71,7 @@ struct Shown {
 	qint64 at = 0;
 };
 
-// Only value data crosses to the writer; event streams and timers stay on UI.
-struct LibraryData {
+struct Library {
 	std::vector<Liked> liked;      // новые сверху
 	std::vector<QString> remoteLikes; // всё, что сейчас лайкнуто в аккаунте SoundCloud
 	std::vector<Listen> history;   // старые сверху
@@ -88,21 +80,10 @@ struct LibraryData {
 	std::vector<Shown> shown;      // что уже попадало в подборку, старые сверху
 	std::vector<RecentItem> recent;
 	std::vector<Playlist> playlists;
-};
-
-class SaveWorker;
-
-struct Library : LibraryData {
-	Library();
-	~Library();
-
 	rpl::event_stream<> playlistsChanged;
 	bool loaded = false;
 	rpl::event_stream<> likesChanged;
 	rpl::event_stream<> recentChanged;
-	QTimer saveTimer;
-	bool savePending = false;
-	std::unique_ptr<SaveWorker> saveWorker;
 };
 
 [[nodiscard]] Library &Lib();
@@ -117,14 +98,9 @@ struct Library : LibraryData {
 	o.insert("id", t.id);
 	o.insert("title", t.title);
 	o.insert("artist", t.artist);
-	o.insert("videoId", t.videoId);
-	o.insert("uploaderName", t.uploaderName);
 	o.insert("art", t.artworkUrl);
 	o.insert("link", t.permalink);
 	o.insert("dur", t.durationMs);
-	if (t.unavailable) {
-		o.insert("unavailable", true);
-	}
 	o.insert("aid", t.artistId);
 	o.insert("artistArt", t.artistArtworkUrl);
 	o.insert("genre", t.genre);
@@ -138,25 +114,17 @@ struct Library : LibraryData {
 [[nodiscard]] Track FromJson(const QJsonObject &o) {
 	auto t = Track();
 	t.id = o.value("id").toString();
-	// id из файла может быть мусором: оставляем только числа,
-	// telegram-треки и ролики YouTube Music.
+	// id из файла может быть мусором: оставляем только числа и telegram-треки.
 	const auto numeric = t.id.toULongLong();
-	const auto youtube = t.id.startsWith(u"yt:"_q);
-	if (!t.id.startsWith(u"telegram:"_q) && !youtube
+	if (!t.id.startsWith(u"telegram:"_q)
 		&& (numeric == 0 || QString::number(numeric) != t.id)) {
 		t.id = QString();
 	}
 	t.title = o.value("title").toString();
 	t.artist = o.value("artist").toString();
-	t.videoId = o.value("videoId").toString();
-	if (t.videoId.isEmpty() && youtube) {
-		t.videoId = t.id.mid(3);
-	}
-	t.uploaderName = o.value("uploaderName").toString();
 	t.artworkUrl = o.value("art").toString();
 	t.permalink = o.value("link").toString();
 	t.durationMs = o.value("dur").toInt();
-	t.unavailable = o.value("unavailable").toBool();
 	t.artistId = o.value("aid").toString();
 	t.artistArtworkUrl = o.value("artistArt").toString();
 	t.genre = o.value("genre").toString();
@@ -169,7 +137,12 @@ struct Library : LibraryData {
 	return t;
 }
 
-[[nodiscard]] QByteArray Serialize(const LibraryData &lib) {
+std::mutex SaveMutex;
+std::uint64_t SaveWritten = 0;
+std::atomic<std::uint64_t> SaveGeneration = 0;
+
+void Save() {
+	auto &lib = Lib();
 	auto liked = QJsonArray();
 	for (const auto &item : lib.liked) {
 		auto o = ToJson(item.track);
@@ -233,9 +206,6 @@ struct Library : LibraryData {
 			album.insert("artist", item.album.artist);
 			album.insert("art", item.album.artworkUrl);
 			album.insert("count", item.album.trackCount);
-			album.insert("artistId", item.album.artistId);
-			album.insert("releaseKind", int(item.album.releaseKind));
-			album.insert("releaseYear", item.album.releaseYear);
 			o.insert("data", album);
 		} else {
 			o.insert("data", ToJson(item.track));
@@ -258,121 +228,21 @@ struct Library : LibraryData {
 		playlists.push_back(item);
 	}
 	root.insert("playlists", playlists);
-	return QJsonDocument(root).toJson(QJsonDocument::Compact);
-}
-
-// A single writer preserves commit order, keeping only the newest queued state.
-class SaveWorker final {
-public:
-	explicit SaveWorker(QString path)
-	: _path(std::move(path))
-	, _thread([this] { run(); }) {
-	}
-
-	~SaveWorker() {
-		{
-			const auto lock = std::lock_guard(_mutex);
-			_stop = true;
+	const auto bytes = QJsonDocument(root).toJson(QJsonDocument::Compact);
+	const auto generation = ++SaveGeneration;
+	crl::async([bytes = std::move(bytes), path = FilePath(), generation] {
+		auto lock = std::lock_guard(SaveMutex);
+		if (generation < SaveWritten) {
+			return;
 		}
-		_condition.notify_all();
-		_thread.join();
-	}
-
-	void post(LibraryData data) {
-		auto pending = std::optional<LibraryData>(std::move(data));
-		{
-			const auto lock = std::lock_guard(_mutex);
-			_pending.swap(pending);
+		SaveWritten = generation;
+		QDir().mkpath(QFileInfo(path).absolutePath());
+		auto file = QSaveFile(path);
+		if (file.open(QIODevice::WriteOnly)) {
+			file.write(bytes);
+			file.commit();
 		}
-		// Destroy superseded snapshots outside the lock used by the UI.
-		_condition.notify_all();
-	}
-
-	void drain() {
-		auto lock = std::unique_lock(_mutex);
-		_condition.wait(lock, [&] { return !_pending && !_writing; });
-	}
-
-private:
-	void run() {
-		auto lock = std::unique_lock(_mutex);
-		while (true) {
-			_condition.wait(lock, [&] { return _stop || _pending.has_value(); });
-			if (!_pending) {
-				break;
-			}
-			{
-				auto data = std::move(*_pending);
-				_pending.reset();
-				_writing = true;
-				lock.unlock();
-				const auto bytes = Serialize(data);
-				QDir().mkpath(QFileInfo(_path).absolutePath());
-				auto file = QSaveFile(_path);
-				if (file.open(QIODevice::WriteOnly)) {
-					if (file.write(bytes) == bytes.size()) {
-						file.commit();
-					} else {
-						file.cancelWriting();
-					}
-				}
-			}
-			lock.lock();
-			_writing = false;
-			_condition.notify_all();
-		}
-	}
-
-	const QString _path;
-	std::mutex _mutex;
-	std::condition_variable _condition;
-	std::optional<LibraryData> _pending;
-	bool _writing = false;
-	bool _stop = false;
-	std::thread _thread;
-};
-
-void FlushSave(Library &lib) {
-	lib.saveTimer.stop();
-	if (!lib.savePending) {
-		return;
-	}
-	if (!lib.saveWorker) {
-		lib.saveWorker = std::make_unique<SaveWorker>(FilePath());
-	}
-	// One immutable snapshot per batch, not per mutation. JSON is built off UI.
-	lib.saveWorker->post(static_cast<const LibraryData&>(lib));
-	lib.savePending = false;
-}
-
-Library::Library() {
-	saveTimer.setSingleShot(true);
-	QObject::connect(&saveTimer, &QTimer::timeout, &saveTimer, [this] {
-		FlushSave(*this);
 	});
-	if (const auto app = QCoreApplication::instance()) {
-		QObject::connect(app, &QCoreApplication::aboutToQuit, &saveTimer, [this] {
-			FlushSave(*this);
-			if (saveWorker) {
-				saveWorker->drain();
-			}
-		});
-	}
-}
-
-Library::~Library() {
-	// Also flush if teardown happens without another event-loop iteration.
-	FlushSave(*this);
-	saveWorker.reset();
-}
-
-void Save() {
-	auto &lib = Lib();
-	lib.savePending = true;
-	if (!lib.saveTimer.isActive()) {
-		// Do not restart: a continuous stream of mutations must still be saved.
-		lib.saveTimer.start(kSaveDelayMs);
-	}
 }
 
 Library &Lib() {
@@ -407,12 +277,6 @@ Library &Lib() {
 					item.album.artist = data.value("artist").toString();
 					item.album.artworkUrl = data.value("art").toString();
 					item.album.trackCount = data.value("count").toInt();
-					item.album.artistId = data.value("artistId").toString();
-					const auto kind = data.value("releaseKind").toInt();
-					item.album.releaseKind = (kind >= int(ReleaseKind::Unknown)
-						&& kind <= int(ReleaseKind::Compilation))
-						? ReleaseKind(kind) : ReleaseKind::Unknown;
-					item.album.releaseYear = data.value("releaseYear").toInt();
 					if (item.album.id.isEmpty()) continue;
 				} else {
 					item.track = FromJson(data);
@@ -854,7 +718,7 @@ struct Candidate {
 struct Collector {
 	std::map<QString, Candidate> candidates;
 	int pending = 0;
-	Fn<void(const Collector&)> finish;
+	Fn<void()> finish;
 };
 
 void Gather(
@@ -862,9 +726,6 @@ void Gather(
 		std::vector<Track> tracks,
 		double seedWeight,
 		bool exploration) {
-	if (!collector->finish) {
-		return;
-	}
 	for (auto &track : tracks) {
 		auto &c = collector->candidates[track.id];
 		if (c.track.id.isEmpty()) {
@@ -874,8 +735,7 @@ void Gather(
 		c.seedHits += seedWeight;
 	}
 	if (--collector->pending == 0) {
-		auto finish = std::move(collector->finish);
-		finish(*collector);
+		collector->finish();
 	}
 }
 
@@ -1067,9 +927,9 @@ void BuildSimilarImpl(SimilarContext context, Fn<void(std::vector<Track>, QStrin
 	}
 
 	const auto collector = std::make_shared<Collector>();
-	collector->finish = [=](const Collector &collector) {
+	collector->finish = [=] {
 		auto scored = std::vector<std::pair<Track, double>>();
-		for (const auto &[id, c] : collector.candidates) {
+		for (const auto &[id, c] : collector->candidates) {
 			const auto &t = c.track;
 			const auto keys = KeysFor(t);
 			auto skip = false;
@@ -1143,7 +1003,7 @@ void BuildSimilarImpl(SimilarContext context, Fn<void(std::vector<Track>, QStrin
 			++genres[track.genre];
 			result.push_back(track);
 		}
-		if (collector.candidates.empty()) {
+		if (collector->candidates.empty()) {
 			done({}, QString::fromUtf8(Mogram::Lang::Tr(
 				"Не нашлось похожего по звучанию. Попробуйте позже.")));
 			return;
@@ -1262,7 +1122,7 @@ void BuildImpl(
 	const auto sessionTags = TopKeys(profile->sessionTag, 1, 0.);
 
 	const auto collector = std::make_shared<Collector>();
-	const auto rank = [=](const Collector &collector) {
+	collector->finish = [=] {
 		const auto &lib = Lib();
 		// Жёсткие исключения: уже играет или стоит в очереди, лайкнуто.
 		auto excluded = std::set<QString>();
@@ -1313,7 +1173,7 @@ void BuildImpl(
 			bool known = false;
 		};
 		auto scored = std::vector<Scored>();
-		for (const auto &[id, c] : collector.candidates) {
+		for (const auto &[id, c] : collector->candidates) {
 			const auto &t = c.track;
 			const auto keys = KeysFor(t);
 			auto skip = false;
@@ -1368,6 +1228,10 @@ void BuildImpl(
 				score -= 2.; // уже предлагали недавно
 			}
 			scored.push_back({ t, score, artistAffinity > 0.3 });
+		}
+		if (scored.empty()) {
+			done({}, QString::fromUtf8(Mogram::Lang::Tr("Не нашлось подходящих треков. Попробуйте позже.")));
+			return;
 		}
 		// Жадный отбор: штрафы за повтор исполнителя и жанра, плавный переход от
 		// предыдущего трека, знакомых авторов около 20% (остальное новое по вайбу).
@@ -1443,18 +1307,8 @@ void BuildImpl(
 				}
 			}
 		}
-		return result;
-	};
-	const auto publish = [done = std::move(done)](std::vector<Track> result) {
-		if (result.empty()) {
-			done({}, QString::fromUtf8(Mogram::Lang::Tr("Не нашлось подходящих треков. Попробуйте позже.")));
-			return;
-		}
 		MarkShown(result);
 		done(std::move(result), QString());
-	};
-	collector->finish = [=](const Collector &collector) {
-		publish(rank(collector));
 	};
 
 	// Запросы кандидатов: related по семенам, поиск по жанрам и тегам.
@@ -1501,27 +1355,6 @@ void BuildImpl(
 	for (const auto &job : jobs) {
 		job();
 	}
-	if (!stream && collector->finish) {
-		// A slow source must not hold up an already complete first batch.
-		QTimer::singleShot(kForYouWaitMs, QCoreApplication::instance(), [
-				weak = std::weak_ptr<Collector>(collector),
-				count,
-				rank,
-				publish] {
-			const auto collector = weak.lock();
-			if (!collector || !collector->finish
-				|| int(collector->candidates.size()) < count) {
-				return;
-			}
-			auto tracks = rank(*collector);
-			if (int(tracks.size()) < count) {
-				return;
-			}
-			collector->finish = nullptr;
-			collector->candidates.clear();
-			publish(std::move(tracks));
-		});
-	}
 }
 
 } // namespace
@@ -1539,12 +1372,7 @@ bool IsLiked(const QString &trackId) {
 	return false;
 }
 
-bool SetLiked(const Track &track, bool liked) {
-	if (liked && (!track.videoId.isEmpty()
-		|| track.id.startsWith(u"yt:"_q)
-		|| (track.unavailable && HasYouTubeMusicMetadata(track)))) {
-		return false;
-	}
+void SetLiked(const Track &track, bool liked) {
 	auto &lib = Lib();
 	const auto i = std::find_if(lib.liked.begin(), lib.liked.end(), [&](const Liked &l) {
 		return l.track.id == track.id;
@@ -1571,13 +1399,13 @@ bool SetLiked(const Track &track, bool liked) {
 			std::erase(lib.remoteLikes, track.id);
 		}
 	} else {
-		return false;
+		return;
 	}
 	if (Music::Account::IsLoggedIn()) {
 		// Постановка лайка в аккаунт идёт фоном: сердечко отвечает мгновенно.
-		if (track.id.toULongLong()) {
+		if (!IsTelegramId(track.id)) {
 			Music::Account::SetTrackLiked(track.id, liked);
-		} else if (IsTelegramId(track.id) && !track.title.trimmed().isEmpty()) {
+		} else if (!track.title.trimmed().isEmpty()) {
 			const auto userId = Music::Account::User().id;
 			Search(track.title, 0, [=](SearchResult result) {
 				if (!result.error.isEmpty()
@@ -1590,13 +1418,16 @@ bool SetLiked(const Track &track, bool liked) {
 				const auto title = track.title.trimmed();
 				auto matches = std::vector<Track>();
 				for (const auto &candidate : result.tracks) {
-					if (candidate.title.trimmed().compare(title, Qt::CaseInsensitive) == 0
-						&& (track.artist.trimmed().isEmpty()
-							|| candidate.artist.trimmed().compare(
-								track.artist.trimmed(), Qt::CaseInsensitive) == 0)
+					if (candidate.title.trimmed() == title
 						&& candidate.id.toULongLong()) {
 						matches.push_back(candidate);
 					}
+				}
+				if (matches.size() > 1) {
+					std::erase_if(matches, [&](const Track &candidate) {
+						return track.artist.trimmed().isEmpty()
+							|| candidate.artist.trimmed() != track.artist.trimmed();
+					});
 				}
 				if (matches.size() == 1) {
 					Music::Account::SetTrackLiked(matches.front().id, liked);
@@ -1606,7 +1437,6 @@ bool SetLiked(const Track &track, bool liked) {
 	}
 	Save();
 	lib.likesChanged.fire({});
-	return true;
 }
 
 std::vector<Track> LikedTracks() {
@@ -1628,7 +1458,6 @@ void NotifyLikesChanged() {
 
 int MergeRemoteLikes(const std::vector<Track> &remote, bool complete) {
 	auto &lib = Lib();
-	auto changed = false;
 	auto remoteIds = std::vector<QString>();
 	remoteIds.reserve(remote.size());
 	for (const auto &track : remote) {
@@ -1637,13 +1466,11 @@ int MergeRemoteLikes(const std::vector<Track> &remote, bool complete) {
 		}
 	}
 	// До последней страницы список аккаунта неполный: сохраняем предыдущий индекс.
-	if (complete && lib.remoteLikes != remoteIds) {
+	if (complete) {
 		lib.remoteLikes = remoteIds;
-		changed = true;
 	}
 	auto remoteSet = std::set<QString>(remoteIds.begin(), remoteIds.end());
 	auto imported = 0;
-	auto fresh = std::vector<Liked>();
 	for (const auto &track : remote) {
 		if (track.id.isEmpty() || IsTelegramId(track.id)) {
 			continue;
@@ -1655,10 +1482,7 @@ int MergeRemoteLikes(const std::vector<Track> &remote, bool complete) {
 			auto copy = track;
 			copy.transcodingUrl.clear();
 			copy.authorization.clear();
-			// Собираем в порядке аккаунта (новые лайки первыми), в начало
-			// списка вставим блоком ниже: по одному в begin порядок
-			// переворачивался и свежие лайки уезжали вниз.
-			fresh.push_back({
+			lib.liked.insert(lib.liked.begin(), {
 				std::move(copy),
 				QDateTime::currentSecsSinceEpoch(),
 				true });
@@ -1671,11 +1495,7 @@ int MergeRemoteLikes(const std::vector<Track> &remote, bool complete) {
 			fresh.track.authorization.clear();
 			fresh.remote = true;
 			*i = std::move(fresh);
-			changed = true;
 		}
-	}
-	if (!fresh.empty()) {
-		lib.liked.insert(lib.liked.begin(), fresh.begin(), fresh.end());
 	}
 	// Лайк сняли в аккаунте — убираем его и из локального списка.
 	auto removed = 0;
@@ -1689,58 +1509,15 @@ int MergeRemoteLikes(const std::vector<Track> &remote, bool complete) {
 			}
 		}
 	}
-	// Порядок лайков из аккаунта: раскладываем их по тем же местам списка
-	// в порядке remoteIds (чинит и уже перевёрнутый список).
-	auto reordered = false;
-	if (complete) {
-		auto slots = std::vector<int>();
-		auto byId = std::map<QString, const Liked*>();
-		for (auto i = 0; i != int(lib.liked.size()); ++i) {
-			const auto &id = lib.liked[i].track.id;
-			if (lib.liked[i].remote && remoteSet.contains(id)) {
-				slots.push_back(i);
-				byId.emplace(id, &lib.liked[i]);
-			}
-		}
-		auto order = std::vector<const Liked*>();
-		order.reserve(slots.size());
-		auto rewrite = false;
-		for (const auto &id : remoteIds) {
-			const auto j = byId.find(id);
-			if (j == byId.end() || order.size() >= slots.size()) {
-				continue;
-			}
-			if (lib.liked[slots[order.size()]].track.id != id) {
-				reordered = true;
-			}
-			rewrite = rewrite
-				|| (&lib.liked[slots[order.size()]] != j->second);
-			order.push_back(j->second);
-		}
-		if (rewrite) {
-			changed = true;
-			auto ordered = std::vector<Liked>();
-			ordered.reserve(order.size());
-			for (const auto item : order) {
-				ordered.push_back(*item);
-			}
-			for (auto i = size_t(0); i != ordered.size(); ++i) {
-				lib.liked[slots[i]] = std::move(ordered[i]);
-			}
-		}
-	}
-	if (imported || removed || reordered) {
+	if (imported || removed) {
 		lib.likesChanged.fire({});
 	}
-	if (changed || imported || removed || reordered) {
-		Save();
-	}
+	Save();
 	return imported;
 }
 
 void ClearRemoteLikes() {
 	auto &lib = Lib();
-	const auto hadRemoteIds = !lib.remoteLikes.empty();
 	auto removed = false;
 	for (auto i = lib.liked.begin(); i != lib.liked.end();) {
 		if (i->remote) {
@@ -1754,9 +1531,7 @@ void ClearRemoteLikes() {
 	if (removed) {
 		lib.likesChanged.fire({});
 	}
-	if (removed || hadRemoteIds) {
-		Save();
-	}
+	Save();
 }
 
 std::vector<Playlist> Playlists() {
@@ -1801,8 +1576,7 @@ void AddPlaylistTracks(const QString &id, const std::vector<Track> &tracks) {
 		if (playlist.id != id) continue;
 		auto changed = false;
 		for (const auto &track : tracks) {
-			if (track.id.isEmpty() || IsTelegramId(track.id)
-				|| (track.unavailable && !HasYouTubeMusicMetadata(track))) continue;
+			if (track.id.isEmpty() || IsTelegramId(track.id) || track.unavailable) continue;
 			if (std::any_of(playlist.tracks.begin(), playlist.tracks.end(), [&](const Track &t) { return t.id == track.id; })) continue;
 			auto copy = track;
 			copy.transcodingUrl.clear();

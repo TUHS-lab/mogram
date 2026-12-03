@@ -8,7 +8,6 @@
 
 #include "ui/dynamic_image.h"
 #include "ui/painter.h"
-
 #include "styles/style_chat_helpers.h"
 
 namespace Ui {

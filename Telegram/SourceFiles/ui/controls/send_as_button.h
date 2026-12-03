@@ -7,8 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "ui/effects/animations.h"
 #include "ui/widgets/buttons.h"
+#include "ui/effects/animations.h"
 
 namespace style {
 struct SendAsButton;

@@ -22,7 +22,6 @@ namespace Settings {
 
 [[nodiscard]] Type MainId();
 [[nodiscard]] Type MogramSettingsId();
-[[nodiscard]] Type MogramImportantId();
 
 void SetupLanguageButton(
 	not_null<Window::Controller*> window,
@@ -43,7 +42,6 @@ void SetupValidatePasswordSuggestion(
 	Fn<void(Type)> showOther);
 
 void OpenFaq(base::weak_ptr<Window::SessionController> weak);
-void OpenFeatures(base::weak_ptr<Window::SessionController> weak);
 void OpenAskQuestionConfirm(not_null<Window::SessionController*> window);
 
 } // namespace Settings

@@ -7,14 +7,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/image/image_location.h"
 
-#include "base/overload.h"
-#include "data/data_file_origin.h"
-#include "data/data_location.h"
-#include "main/main_session.h"
+#include "ui/image/image.h"
 #include "platform/platform_specific.h"
 #include "storage/cache/storage_cache_types.h"
 #include "storage/serialize_common.h"
-#include "ui/image/image.h"
+#include "data/data_file_origin.h"
+#include "base/overload.h"
+#include "main/main_session.h"
 
 #include <QtCore/QBuffer>
 
@@ -464,14 +463,10 @@ Storage::Cache::Key StorageFileLocation::cacheKey() const {
 	switch (_type) {
 	case Type::Legacy:
 	case Type::PeerPhoto:
-		return Key{
-			shifted | sliced | (uint64(uint32(_localId)) << 16),
-			_volumeId };
-
 	case Type::StickerSetThumb:
 		return Key{
 			shifted | sliced | (uint64(uint32(_localId)) << 16),
-			_id };
+			_volumeId };
 
 	case Type::Encrypted:
 	case Type::Secure:
@@ -518,8 +513,8 @@ Storage::Cache::Key StorageFileLocation::bigFileBaseCacheKey() const {
 		const auto high = (uint64(uint32(_localId)) << 24)
 			| ((uint64(_type) + 1) << 16)
 			| ((uint64(_dcId) & 0xFFULL) << 8)
-			| (_id >> 56);
-		const auto low = (_id << 8);
+			| (_volumeId >> 56);
+		const auto low = (_volumeId << 8);
 
 		Ensures((low & 0xFFULL) == 0);
 		return Storage::Cache::Key{ high, low };
@@ -794,9 +789,7 @@ std::optional<StorageImageLocation> StorageImageLocation::FromSerialized(
 }
 
 QByteArray DownloadLocation::serialize() const {
-	if (!valid()) {
-		return QByteArray();
-	} else if (v::is<StorageFileLocation>(data)) {
+	if (!valid() || v::is<StorageFileLocation>(data)) {
 		return v::get<StorageFileLocation>(data).serialize();
 	}
 	auto result = QByteArray();
@@ -837,9 +830,7 @@ QByteArray DownloadLocation::serialize() const {
 }
 
 int DownloadLocation::serializeSize() const {
-	if (!valid()) {
-		return 0;
-	} else if (v::is<StorageFileLocation>(data)) {
+	if (!valid() || v::is<StorageFileLocation>(data)) {
 		return v::get<StorageFileLocation>(data).serializeSize();
 	}
 	auto result = sizeof(quint16) + sizeof(quint8) + sizeof(quint8);
@@ -894,9 +885,6 @@ std::optional<DownloadLocation> DownloadLocation::FromSerialized(
 		qint32 zoom = 0;
 		qint32 scale = 0;
 		stream >> lat >> lon >> access >> width >> height >> zoom >> scale;
-		if (!Data::ValidGeoCoordinates(lat, lon)) {
-			return std::nullopt;
-		}
 		return (stream.status() == QDataStream::Ok)
 			? std::make_optional(
 				DownloadLocation{ GeoPointLocation{
@@ -955,9 +943,7 @@ DownloadLocation DownloadLocation::convertToModernPeerPhoto(
 
 Storage::Cache::Key DownloadLocation::cacheKey() const {
 	return v::match(data, [](const GeoPointLocation &data) {
-		return Data::ValidGeoCoordinates(data.lat, data.lon)
-			? Data::GeoPointCacheKey(data)
-			: Storage::Cache::Key();
+		return Data::GeoPointCacheKey(data);
 	}, [](const StorageFileLocation &data) {
 		return data.valid()
 			? data.cacheKey()
@@ -985,7 +971,7 @@ Storage::Cache::Key DownloadLocation::bigFileBaseCacheKey() const {
 
 bool DownloadLocation::valid() const {
 	return v::match(data, [](const GeoPointLocation &data) {
-		return Data::ValidGeoCoordinates(data.lat, data.lon);
+		return true;
 	}, [](const StorageFileLocation &data) {
 		return data.valid();
 	}, [](const WebFileLocation &data) {

@@ -12,45 +12,29 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/labels.h"
 #include "ui/wrap/padding_wrap.h"
 #include "ui/wrap/vertical_layout.h"
-
 #include "styles/style_layers.h"
 
 namespace Ui {
-namespace {
-
-// Mogram: dividers inside nested layouts use their containing card's inset.
-[[nodiscard]] int SettingsCardInset(const QWidget *widget) {
-	for (; widget; widget = widget->parentWidget()) {
-		if (const auto inset = widget->property("mog-group-inset").toInt()) {
-			return inset;
-		}
-	}
-	return 0;
-}
-
-} // namespace
 
 void AddSkip(not_null<Ui::VerticalLayout*> container) {
 	AddSkip(container, st::defaultVerticalListSkip);
 }
 
 void AddSkip(not_null<Ui::VerticalLayout*> container, int skip) {
-	const auto spacer = container->add(
-		object_ptr<Ui::FixedHeightWidget>(container, skip));
-	// Mogram: the card painter uses this tag to keep edge spacers outside.
-	spacer->setProperty("mog-skip", true);
+	// Mogram: отступ помечен, чтобы карточка настроек не включала его в конец.
+	container->add(object_ptr<Ui::FixedHeightWidget>(
+		container,
+		skip))->setProperty("mog-skip", true);
 }
 
 void AddDivider(
 		not_null<Ui::VerticalLayout*> container,
 		const style::DividerBar &st) {
-	const auto inset = SettingsCardInset(container);
 	const auto divider = container->add(object_ptr<Ui::BoxContentDivider>(
 		container,
 		st::boxDividerHeight,
-		st), style::margins(0, inset, 0, inset));
+		st));
 	divider->setProperty("mog-break", true);
-	divider->setProperty("mog-cut-inset", inset);
 }
 
 not_null<Ui::FlatLabel*> AddDividerText(
@@ -78,15 +62,13 @@ not_null<Ui::FlatLabel*> AddDividerText(
 		std::move(text),
 		st.label);
 	const auto result = label.data();
-	const auto inset = SettingsCardInset(container);
 	const auto divider = container->add(object_ptr<Ui::DividerLabel>(
 		container,
 		std::move(label),
 		margins,
 		st.bar,
-		parts), style::margins(0, inset, 0, inset));
+		parts));
 	divider->setProperty("mog-break", true);
-	divider->setProperty("mog-cut-inset", inset);
 	return result;
 }
 
@@ -95,7 +77,15 @@ not_null<Ui::FlatLabel*> AddSubsectionTitle(
 		rpl::producer<QString> text,
 		style::margins addPadding,
 		const style::FlatLabel *st) {
-	const auto inCard = (SettingsCardInset(container) > 0);
+	// Mogram: внутри карточки настроек заголовок серый, заглавными,
+	// и стоит над карточкой (карточка режется по нему).
+	auto inCard = false;
+	for (QWidget *w = container; w; w = w->parentWidget()) {
+		if (w->property("mog-group-outer").isValid()) {
+			inCard = true;
+			break;
+		}
+	}
 	{
 		text = std::move(text) | rpl::map([](QString value) {
 			return value.toUpper();
@@ -107,15 +97,10 @@ not_null<Ui::FlatLabel*> AddSubsectionTitle(
 			std::move(text),
 			st ? *st : st::defaultSubsectionTitle),
 		inCard
-			? style::margins(
-				style::ConvertScale(12),
-				style::ConvertScale(14),
-				style::ConvertScale(12),
-				style::ConvertScale(6))
+			? style::margins(12, 14, 12, 6)
 			: (st::defaultSubsectionTitlePadding + addPadding));
 	label->setTextColorOverride(st::windowSubTextFg->c);
 	if (inCard) {
-		// Mogram: the card background ends before the heading and resumes after it.
 		label->setProperty("mog-title", true);
 	}
 	return label;

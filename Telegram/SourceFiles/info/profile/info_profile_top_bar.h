@@ -8,19 +8,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/object_ptr.h"
-#include "data/data_boosts.h"
-#include "info/info_controller.h"
+#include "info/info_controller.h" // Key
 #include "info/profile/info_profile_badge.h"
 #include "info/profile/tabs/info_profile_tab_top_bar_bindings.h"
-#include "mogram/music/mogram_music_presence.h"
 #include "ui/controls/swipe_handler_data.h"
 #include "ui/effects/animations.h"
 #include "ui/rp_widget.h"
 #include "ui/userpic_view.h"
-
-namespace Api {
-class Boosts;
-} // namespace Api
 
 namespace Data {
 class ForumTopic;
@@ -92,18 +86,11 @@ struct MenuCallback;
 namespace Info::Profile {
 
 class Badge;
-class PillsRow;
+class BalancePill;
 class StatusLabel;
 class TopBarActionButton;
 
 struct TopBarActionButtonStyle;
-
-enum class TopBarAction : quint64 {
-	AddStory = (1 << 0),
-};
-
-[[nodiscard]] bool TopBarActionHidden(TopBarAction action);
-void SetTopBarActionHidden(TopBarAction action, bool hidden);
 
 class TopBar final : public Ui::RpWidget {
 public:
@@ -123,14 +110,13 @@ public:
 		rpl::producer<bool> backToggles;
 		rpl::producer<> showFinished;
 		rpl::producer<TextWithEntities> customStatus;
-		Fn<void()> showSavedMusic;
 	};
 
 	struct AnimatedPatternPoint {
 		QPointF basePosition;
-		float64 size = 0.;
-		float64 startTime = 0.;
-		float64 endTime = 0.;
+		float64 size;
+		float64 startTime;
+		float64 endTime;
 	};
 
 	TopBar(not_null<Ui::RpWidget*> parent, Descriptor descriptor);
@@ -157,8 +143,11 @@ public:
 	void setColorProfileIndex(std::optional<uint8> index);
 	void setPatternEmojiId(std::optional<DocumentId> patternEmojiId);
 	void setLocalEmojiStatusId(EmojiStatusId emojiStatusId);
+	void addTopBarEditButton(
+		not_null<Window::SessionController*> controller,
+		Wrap wrap);
 
-	rpl::producer<int> desiredHeightValue() const override;
+	rpl::producer<std::optional<QColor>> edgeColor() const;
 
 protected:
 	void resizeEvent(QResizeEvent *e) override;
@@ -172,7 +161,6 @@ private:
 		const QBrush &brush) const;
 	void paintEdges(QPainter &p, const QRect &clip) const;
 	void updateLabelsPosition();
-	[[nodiscard]] float64 progressForHeight(int height) const;
 	[[nodiscard]] int titleMostLeft() const;
 	[[nodiscard]] int statusMostLeft() const;
 	[[nodiscard]] QRect userpicGeometry() const;
@@ -187,23 +175,10 @@ private:
 	void fillTopBarMenu(
 		not_null<Window::SessionController*> controller,
 		const Ui::Menu::MenuCallback &addAction);
-	Fn<void()> setupUserpicButton(
-		not_null<Window::SessionController*> controller);
+	void setupUserpicButton(not_null<Window::SessionController*> controller);
 	void setupBirthdayEffect();
 	void startUploadOverlay();
 	void setupActions(not_null<Window::SessionController*> controller);
-	void setupMyProfileActions(
-		not_null<Window::SessionController*> controller,
-		Fn<void()> choosePhoto);
-	void setupPills(
-		not_null<Window::SessionController*> controller,
-		Fn<void()> showSavedMusic);
-	void applyPillsReserve(int reserve);
-	void openBoostsSectionForStory(
-		not_null<Window::SessionController*> controller);
-	void setupStoryDrop(
-		not_null<TopBarActionButton*> button,
-		not_null<Window::SessionController*> controller);
 	void searchInCommunity(not_null<Window::SessionController*> controller);
 	void finalizeActions(
 		const std::vector<not_null<TopBarActionButton*>> &buttons);
@@ -290,10 +265,10 @@ private:
 	const std::unique_ptr<Badge> _verified;
 
 	const bool _hasActions;
+	const bool _hasBalance;
+	int _balanceReserve = 0;
 	const int _minForProgress;
-	std::unique_ptr<PillsRow> _pills;
-	Mogram::Music::Presence::Track _listeningTrack;
-	rpl::variable<int> _pillsReserve = 0;
+	std::unique_ptr<BalancePill> _balancePill;
 
 	std::unique_ptr<Ui::GlareTooltip> _badgeTooltip;
 	std::vector<std::unique_ptr<Ui::GlareTooltip>> _badgeOldTooltips;
@@ -362,7 +337,6 @@ private:
 	Ui::PeerUserpicView _userpicView;
 	InMemoryKey _userpicUniqueKey;
 	QImage _cachedUserpic;
-	int _cachedUserpicShape = 0;
 	Ui::CommunityUserpicEffect _communityUserpicEffect;
 	bool _communityEffect = false;
 	QImage _monoforumMask;
@@ -380,11 +354,11 @@ private:
 	rpl::event_stream<> _backClicks;
 	Ui::Controls::SwipeBackResult _swipeBackData;
 
+	base::unique_qptr<Ui::IconButton> _topBarButton;
 	base::unique_qptr<Ui::FadeWrap<Ui::IconButton>> _tabMenuToggle;
 	base::unique_qptr<Ui::FadeWrap<Ui::IconButton>> _tabSearchToggle;
 	base::unique_qptr<Ui::FadeWrap<Ui::IconButton>> _tabGroupToggle;
 	base::unique_qptr<Ui::PopupMenu> _peerMenu;
-	base::unique_qptr<Ui::PopupMenu> _actionContextMenu;
 
 	Ui::RpWidget *_actionMore = nullptr;
 
@@ -413,9 +387,6 @@ private:
 	std::vector<Ui::OutlineSegment> _storySegments;
 	bool _hasStories = false;
 	bool _hasLiveStories = false;
-	Api::Boosts *_boostsApi = nullptr;
-	std::optional<Data::BoostStatus> _boostsStatus;
-	rpl::variable<bool> _storyBoostsLoading = false;
 
 	std::optional<uint8> _localColorProfileIndex;
 	std::optional<DocumentId> _localPatternEmojiId;

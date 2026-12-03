@@ -27,7 +27,7 @@ void PreviewWindowFramePaint(QImage &preview, const style::palette &palette, QCo
 
 // Platform dependent implementations.
 
-#ifndef Q_OS_MACOS
+#ifndef Q_OS_MAC
 
 namespace Platform {
 
@@ -41,4 +41,4 @@ inline void PreviewWindowFramePaint(QImage &preview, const style::palette &palet
 
 } // namespace Platform
 
-#endif // !Q_OS_MACOS
+#endif // !Q_OS_MAC

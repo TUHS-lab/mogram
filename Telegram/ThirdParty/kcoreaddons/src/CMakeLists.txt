@@ -1,8 +1,7 @@
 add_subdirectory(lib)
 add_subdirectory(mimetypes)
-if (KCOREADDONS_USE_QML)
-    add_subdirectory(qml)
-endif()
+
+add_subdirectory(desktoptojson)
 
 ecm_qt_install_logging_categories(
     EXPORT KCOREADDONS

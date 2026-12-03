@@ -7,35 +7,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/widgets/chat_filters_tabs_slider.h"
 
-#include "mogram/lang/mogram_lang.h"
-#include "mogram/settings/mogram_settings.h"
 #include "ui/effects/ripple_animation.h"
-#include "ui/painter.h"
 #include "ui/widgets/side_bar_button.h"
-
 #include "styles/style_dialogs.h"
 #include "styles/style_widgets.h"
 
 #include <QScrollBar>
 
 namespace Ui {
-
-QString ChatsFiltersHighlightLabel(ChatsFiltersHighlight style) {
-	using Mogram::Lang::Tr;
-	switch (style) {
-	case ChatsFiltersHighlight::Underline:
-		return QString::fromUtf8(Tr("Стандартная линия"));
-	case ChatsFiltersHighlight::Fill:
-		return QString::fromUtf8(Tr("Плашка"));
-	case ChatsFiltersHighlight::Outline:
-		return QString::fromUtf8(Tr("Контур"));
-	case ChatsFiltersHighlight::Dot:
-		return QString::fromUtf8(Tr("Точка"));
-	case ChatsFiltersHighlight::MaterialPrimary:
-		return QString::fromUtf8(Tr("Индикатор Material 3"));
-	}
-	Unexpected("Folder highlight style.");
-}
 
 ChatsFiltersTabs::ChatsFiltersTabs(
 	not_null<Ui::RpWidget*> parent,
@@ -69,11 +48,6 @@ ChatsFiltersTabs::ChatsFiltersTabs(
 		for (auto &[index, unread] : _unreadCounts) {
 			unread.cache = cacheUnreadCount(unread.count, unread.muted);
 		}
-		update();
-	}, lifetime());
-	Mogram::Settings::IntValue(kChatsFiltersHighlightKey)
-	| rpl::on_next([=](int value) {
-		_highlight = static_cast<ChatsFiltersHighlight>(value);
 		update();
 	}, lifetime());
 	Ui::DiscreteSlider::setSelectOnPress(false);
@@ -114,7 +88,10 @@ void ChatsFiltersTabs::setTabsMode(ChatsFiltersTabsMode mode) {
 }
 
 void ChatsFiltersTabs::setSectionIcons(
-		std::vector<SectionIcon> icons) {
+		std::vector<const style::internal::Icon*> icons) {
+	if (_sectionIcons == icons) {
+		return;
+	}
 	_sectionIcons = std::move(icons);
 	if (_tabsMode != ChatsFiltersTabsMode::TextOnly) {
 		updateSectionsContentWidths();
@@ -129,7 +106,7 @@ auto ChatsFiltersTabs::sectionIcon(int index) const
 		|| index < 0
 		|| index >= int(_sectionIcons.size()))
 		? nullptr
-		: _sectionIcons[index].fallback;
+		: _sectionIcons[index];
 }
 
 int ChatsFiltersTabs::iconExtraWidth(
@@ -260,20 +237,6 @@ QImage ChatsFiltersTabs::cacheUnreadCount(int count, bool muted) const {
 	return image;
 }
 
-QImage ChatsFiltersTabs::prepareRippleMask(int, const Section &section) {
-	const auto size = QSize(section.width, height() - _st.rippleBottomSkip);
-	const auto inset = style::ConvertScale(2);
-	const auto rect = QRectF(QPointF(), QSizeF(size)).adjusted(
-		inset,
-		inset,
-		-inset,
-		-inset);
-	return RippleAnimation::MaskByDrawer(size, false, [&](QPainter &p) {
-		const auto radius = rect.height() / 2.;
-		p.drawRoundedRect(rect, radius, radius);
-	});
-}
-
 void ChatsFiltersTabs::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 
@@ -282,57 +245,30 @@ void ChatsFiltersTabs::paintEvent(QPaintEvent *e) {
 	const auto activeIndex = activeSection();
 	const auto now = crl::now();
 
-	const auto activeHorizontalShift = (activeIndex >= 0
-		&& activeIndex < int(_sections.size()))
-		? _sections[activeIndex].horizontalShift
-		: 0;
-
-	if (range.width > 0
-		&& _highlight != ChatsFiltersHighlight::Underline
-		&& _highlight != ChatsFiltersHighlight::MaterialPrimary) {
-		const auto inset = style::ConvertScale(2);
-		const auto padding = style::ConvertScale(7);
-		const auto rect = myrtlrect(
-			range.left - padding,
-			inset,
-			range.width + 2 * padding,
-			height() - 2 * inset).translated(activeHorizontalShift, 0);
-		const auto radius = rect.height() / 2.;
-		const auto accent = _st.barFgActive->c;
-		auto hq = PainterHighQualityEnabler(p);
-		p.setPen(Qt::NoPen);
-		if (_highlight == ChatsFiltersHighlight::Dot) {
-			p.setBrush(accent);
-			const auto dotRadius = style::ConvertScale(2);
-			p.drawEllipse(
-				QPointF(QRectF(rect).center().x(), height() - 2 * dotRadius),
-				dotRadius,
-				dotRadius);
-		} else if (_highlight == ChatsFiltersHighlight::Fill) {
-			auto fill = accent;
-			fill.setAlphaF(0.16);
-			p.setBrush(fill);
-			p.drawRoundedRect(rect, radius, radius);
-		} else {
-			const auto stroke = style::ConvertScale(1);
-			const auto half = stroke / 2.;
-			p.setPen(QPen(accent, stroke));
-			p.setBrush(Qt::NoBrush);
-			p.drawRoundedRect(
-				QRectF(rect).adjusted(half, half, -half, -half),
-				radius,
-				radius);
-		}
-	}
-
 	auto index = 0;
 	auto raisedIndex = -1;
+	auto activeHorizontalShift = 0;
 	const auto drawSection = [&](Section &section) {
+		// const auto activeWidth = _st.barSnapToLabel
+		// 	? section.contentWidth
+		// 	: section.width;
+
 		const auto horizontalShift = _sections[index].horizontalShift;
 		const auto shiftedLeft = section.left + horizontalShift;
 		if (_sections[index].raise) {
 			raisedIndex = index;
 		}
+		if (index == activeIndex) {
+			activeHorizontalShift = horizontalShift;
+		}
+
+		// const auto activeLeft = shiftedLeft
+		// 	+ (section.width - activeWidth) / 2;
+		// const auto active = 1.
+		// 	- std::clamp(
+		// 		std::abs(range.left - activeLeft) / float64(range.width),
+		// 		0.,
+		// 		1.);
 		const auto active = (index == activeIndex) ? 1. : 0.;
 		if (section.ripple) {
 			const auto color = anim::color(
@@ -346,12 +282,11 @@ void ChatsFiltersTabs::paintEvent(QPaintEvent *e) {
 		}
 		const auto labelLeft = shiftedLeft
 			+ (section.width - section.contentWidth) / 2;
-		const auto fontHeight = _st.labelStyle.font->height;
 		const auto rect = myrtlrect(
 			labelLeft,
 			_st.labelTop,
 			section.contentWidth,
-			fontHeight);
+			_st.labelStyle.font->height);
 		if (rect.intersects(clip)) {
 			const auto locked = (_lockedFrom && (index >= _lockedFrom));
 			if (locked) {
@@ -366,21 +301,13 @@ void ChatsFiltersTabs::paintEvent(QPaintEvent *e) {
 				: section.label.maxWidth();
 			p.setPen(anim::pen(_st.labelFg, _st.labelFgActive, active));
 			if (icon) {
-				const auto size = icon->size();
-				const auto top = _st.labelTop
-					+ (fontHeight - size.height()) / 2;
-				const auto pos = QPoint(labelLeft, top);
-				const auto color = anim::color(
-					_st.labelFg,
-					_st.labelFgActive,
-					active);
-				const auto &entry = _sectionIcons[index];
-				const auto &paintEmoji = entry.paintEmoji;
-				const auto rect = myrtlrect(QRect(pos, size));
-				if (!paintEmoji
-					|| !paintEmoji(p, rect, color)) {
-					icon->paint(p, pos, width(), color);
-				}
+				icon->paint(
+					p,
+					labelLeft,
+					_st.labelTop
+						+ (_st.labelStyle.font->height - icon->height()) / 2,
+					width(),
+					anim::color(_st.labelFg, _st.labelFgActive, active));
 			}
 			if (labelWidth > 0) {
 				section.label.draw(p, {
@@ -424,24 +351,7 @@ void ChatsFiltersTabs::paintEvent(QPaintEvent *e) {
 		index = raisedIndex;
 		drawSection(*_sections[raisedIndex].section);
 	}
-	if (_highlight == ChatsFiltersHighlight::MaterialPrimary && range.width > 0) {
-		const auto stroke = style::ConvertScale(3);
-		const auto indicatorWidth = style::ConvertScale(24);
-		const auto rect = myrtlrect(
-			range.left + (range.width - indicatorWidth) / 2,
-			height() - stroke,
-			indicatorWidth,
-			stroke).translated(activeHorizontalShift, 0);
-		auto hq = PainterHighQualityEnabler(p);
-		// Clip the lower corners to leave a flat bottom edge.
-		p.setClipRect(rect, Qt::IntersectClip);
-		p.setPen(Qt::NoPen);
-		p.setBrush(_st.barFgActive->c);
-		p.drawRoundedRect(
-			QRectF(rect).adjusted(0, 0, 0, stroke),
-			stroke,
-			stroke);
-	} else if (_highlight == ChatsFiltersHighlight::Underline && _st.barSnapToLabel) {
+	if (_st.barSnapToLabel) {
 		const auto drawRect = [&](QRect rect, bool active) {
 			const auto &bar = active ? _barActive : _bar;
 			if (bar) {

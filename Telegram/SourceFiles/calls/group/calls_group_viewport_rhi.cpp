@@ -9,15 +9,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0) && !defined DESKTOP_APP_DISABLE_PRIVATE_QT_API
 
-#include "calls/group/calls_group_members_row.h"
 #include "calls/group/calls_group_viewport_tile.h"
-#include "data/data_peer.h"
-#include "lang/lang_keys.h"
+#include "calls/group/calls_group_members_row.h"
+#include "webrtc/webrtc_video_track.h"
 #include "media/view/media_view_pip.h"
+#include "media/streaming/media_streaming_utility.h"
 #include "ui/rhi/rhi_shader.h"
 #include "ui/painter.h"
-#include "webrtc/webrtc_video_track.h"
-
+#include "data/data_peer.h"
+#include "lang/lang_keys.h"
 #include "styles/style_calls.h"
 #include "styles/style_media_view.h"
 
@@ -29,16 +29,17 @@ namespace {
 using namespace Ui::GL;
 
 constexpr auto kNoiseTextureSize = 256;
+constexpr auto kBlurTextureSizeFactor = 4.;
 constexpr auto kBlurOpacity = 0.65f;
 
 // The NDC Y flip stays at offset 12 in every block, see NdcFlipY().
 struct GroupFrameUniforms {
 	float viewport[2];
-	float _pad0 = 0.;
-	float flipY = 0.;
+	float _pad0;
+	float flipY;
 	float frameBg[4];
 	float shadow[4];
-	float paused = 0.;
+	float paused;
 	float _pad1[3];
 	float roundRect[4];
 	float radiusOutline[2];
@@ -49,15 +50,15 @@ struct GroupFrameUniforms {
 static_assert(sizeof(GroupFrameUniforms) == 128);
 
 struct BlurUniforms {
-	float texelOffset = 0.;
+	float texelOffset;
 	float _pad[3];
 };
 static_assert(sizeof(BlurUniforms) == 16);
 
 struct ImageUniforms {
 	float viewport[2];
-	float g_opacity = 0.;
-	float flipY = 0.;
+	float g_opacity;
+	float flipY;
 };
 static_assert(sizeof(ImageUniforms) == 16);
 
@@ -81,6 +82,50 @@ static_assert(sizeof(ImageUniforms) == 16);
 		-1.f,  1.f * flipY, 0.f, 0.f,
 		 1.f,  1.f * flipY, 1.f, 0.f,
 	} };
+}
+
+[[nodiscard]] bool UseExpandForCamera(QSize original, QSize viewport) {
+	using namespace ::Media::Streaming;
+	return DecideFrameResize(viewport, original).expanding;
+}
+
+[[nodiscard]] QSize NonEmpty(QSize size) {
+	return QSize(std::max(size.width(), 1), std::max(size.height(), 1));
+}
+
+[[nodiscard]] QSize CountBlurredSize(
+		QSize unscaled,
+		QSize outer,
+		float factor) {
+	factor *= kBlurTextureSizeFactor;
+	const auto area = outer / int(base::SafeRound(factor * cScale() / 100));
+	const auto scaled = unscaled.scaled(area, Qt::KeepAspectRatio);
+	return (scaled.width() > unscaled.width()
+		|| scaled.height() > unscaled.height())
+		? unscaled
+		: NonEmpty(scaled);
+}
+
+[[nodiscard]] QSize InterpolateScaledSize(
+		QSize unscaled,
+		QSize size,
+		float64 ratio) {
+	if (ratio == 0.) {
+		return NonEmpty(unscaled.scaled(size, Qt::KeepAspectRatio));
+	} else if (ratio == 1.) {
+		return NonEmpty(unscaled.scaled(
+			size,
+			Qt::KeepAspectRatioByExpanding));
+	}
+	const auto notExpanded = NonEmpty(unscaled.scaled(
+		size,
+		Qt::KeepAspectRatio));
+	const auto expanded = NonEmpty(unscaled.scaled(
+		size,
+		Qt::KeepAspectRatioByExpanding));
+	return QSize(
+		anim::interpolate(notExpanded.width(), expanded.width(), ratio),
+		anim::interpolate(notExpanded.height(), expanded.height(), ratio));
 }
 
 [[nodiscard]] std::array<std::array<float, 2>, 4> CountTexCoords(
@@ -1557,7 +1602,7 @@ void Viewport::RendererRhi::drawControls(
 		const auto pauseIconTop = !_owner->wide()
 			? (y + (height - st::groupCallPaused.height()) / 2)
 			: (pausedSpace < 3 * st::semiboldFont->height)
-			? (y + (pausedSpace / 3))
+			? (pausedSpace / 3)
 			: std::min(
 				y + (height / 2) - pauseIconSkip,
 				(nameTop

@@ -15,7 +15,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/color_contrast.h"
 #include "ui/painter.h"
 #include "ui/power_saving.h"
-
 #include "styles/style_boxes.h"
 #include "styles/style_layers.h"
 
@@ -141,6 +140,7 @@ struct CardFrame {
 };
 
 struct BackgroundRequest {
+	std::array<QImage, 4> corners;
 	QSize size;
 	QColor center;
 	QColor edge;
@@ -280,15 +280,6 @@ struct BackgroundRequest {
 			white,
 			whiteGlyphs ? kWhiteGlyphGlassAlpha : kDarkInkGlassAlpha),
 		.glass = anim::with_alpha(white, kGlassAlpha),
-	};
-}
-
-[[nodiscard]] PeerQrColors ProfileEditorColors() {
-	return {
-		.ink = st::windowActiveTextFg->c,
-		.foreground = st::windowFg->c,
-		.control = st::windowBg->c,
-		.glass = st::boxBg->c,
 	};
 }
 
@@ -521,7 +512,10 @@ void PaintAppearanceGradient(
 	if (request.size.isEmpty() || !request.center.isValid()) {
 		return QImage();
 	}
-	return ComposeColorBackground(request);
+	auto result = ComposeColorBackground(request);
+	return request.corners.front().isNull()
+		? result
+		: Images::Round(std::move(result), request.corners);
 }
 
 [[nodiscard]] float64 FarthestCorner(QPointF center, QSizeF size) {
@@ -957,7 +951,6 @@ struct PeerQrSurface::Card {
 	CardContent content;
 	std::optional<QrSwap> swap;
 	QImage qrMask;
-	QImage profilePreview;
 };
 
 struct PeerQrSurface::Countdown {
@@ -1028,14 +1021,10 @@ QImage RenderPeerQrImage(PeerQrImageArgs args) {
 		.lines = std::move(args.usernameLines),
 	};
 	const auto margin = QSize(2 * args.margin, 2 * args.margin);
-	const auto cardSize = args.profileCard.isNull()
-		? layout.size
-		: QSize(args.cardWidth,
-			args.profileCard.height() * args.cardWidth / args.profileCard.width());
-	const auto size = cardSize + margin;
+	const auto size = layout.size + margin;
 	const auto card = QRectF(
 		QPointF(args.margin, args.margin),
-		QSizeF(cardSize));
+		QSizeF(layout.size));
 	const auto &appearance = args.appearance;
 	auto result = ComposeBackground({
 		.size = size,
@@ -1062,13 +1051,8 @@ QImage RenderPeerQrImage(PeerQrImageArgs args) {
 			card.center() + args.layerOffset,
 			card,
 			args.gift);
-		if (!args.profileCard.isNull()) {
-			p.setRenderHint(QPainter::SmoothPixmapTransform);
-			p.drawImage(card, args.profileCard);
-		} else {
-			p.translate(args.margin, args.margin);
-			PaintCard(p, layout, content, CardFrame());
-		}
+		p.translate(args.margin, args.margin);
+		PaintCard(p, layout, content, CardFrame());
 	}
 	return result;
 }
@@ -1081,6 +1065,7 @@ PeerQrSurface::PeerQrSurface(
 , _colors(ComputePeerQrColors(_appearance))
 , _shownColors(_colors)
 , _card(std::make_unique<Card>())
+, _corners(Images::CornersMask(st::boxRadius))
 , _animation([=](crl::time now) { return animationCallback(now); }) {
 	setAttribute(Qt::WA_AcceptTouchEvents);
 	sizeValue() | rpl::skip(1) | rpl::on_next([=] {
@@ -1169,9 +1154,7 @@ void PeerQrSurface::setCountdown(const QString &countdown) {
 	}
 }
 
-void PeerQrSurface::setCardGeometry(QRect card, QRectF centerReach) {
-	const auto reachChanged = (_cardReach != centerReach);
-	_cardReach = centerReach;
+void PeerQrSurface::setCardGeometry(QRect card) {
 	if (_cardGeometry != card) {
 		const auto moved = (_cardGeometry.center() != card.center());
 		_cardGeometry = card;
@@ -1179,8 +1162,6 @@ void PeerQrSurface::setCardGeometry(QRect card, QRectF centerReach) {
 		if (moved && _appearance.center.isValid()) {
 			composeNow();
 		}
-	} else if (reachChanged) {
-		update();
 	}
 }
 
@@ -1289,9 +1270,7 @@ void PeerQrSurface::setAppearance(
 		_entryPending = _entryPending || wave;
 		checkAnimation();
 	}
-	_colors = _profileCard.isNull()
-		? ComputePeerQrColors(_appearance)
-		: ProfileEditorColors();
+	_colors = ComputePeerQrColors(_appearance);
 	composeNow();
 	if (isEmoji) {
 		_field->setTextColor(_colors.foreground);
@@ -1440,83 +1419,7 @@ PeerQrImageArgs PeerQrSurface::prepareImage() const {
 		.layerOffset = _layer.offset()
 			* (kImageScale * 100. / style::Scale()),
 		.layerBand = metric(st::peerQrLayerBand),
-		.profileCard = _profileCard,
 	};
-}
-
-Fn<bool(QImage&)> PeerQrSurface::prepareProfileGif() {
-	if (_profileCard.isNull() || _cardGeometry.isEmpty()) {
-		return nullptr;
-	}
-	// Bound the encoded pixel count independently of UI scaling and HiDPI.
-	const auto margin = _cardGeometry.left();
-	const auto width = _cardGeometry.width() + 2 * margin;
-	const auto size = QSize(width, _cardGeometry.height() + 2 * margin)
-		.scaled(720, 1080, Qt::KeepAspectRatio);
-	if (size.isEmpty()) {
-		return nullptr;
-	}
-	const auto scale = size.width() / float64(width);
-	const auto card = QRect(
-		QPoint(margin, margin) * scale,
-		_cardGeometry.size() * scale);
-	auto bg = ComposeBackground({
-		.size = size,
-		.center = _appearance.center,
-		.edge = _appearance.edge,
-		.gradientCenter = QRectF(card).center(),
-		.gradientRadius = kGradientRadiusToCard * card.width(),
-	});
-	if (bg.isNull()) {
-		return nullptr;
-	}
-	auto cover = _profileCard.scaled(
-		card.size(),
-		Qt::IgnoreAspectRatio,
-		Qt::SmoothTransformation);
-	if (cover.isNull()) {
-		return nullptr;
-	}
-	cover.setDevicePixelRatio(1.);
-	return [=, bg = std::move(bg), cover = std::move(cover)](QImage &frame) {
-		if (frame.isNull()) {
-			frame = QImage(size, QImage::Format_RGBX8888);
-			if (frame.isNull()) {
-				return false;
-			}
-		}
-		auto p = QPainter(&frame);
-		p.setCompositionMode(QPainter::CompositionMode_Source);
-		p.drawImage(QPoint(), bg);
-		p.setCompositionMode(QPainter::CompositionMode_SourceOver);
-		p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
-		p.scale(scale, scale);
-		const auto now = crl::now();
-		auto args = fieldArgs(now);
-		args.falloff.area = QRectF(QPointF(), QSizeF(size) / scale);
-		args.card = QRectF(QPointF(card.topLeft()) / scale,
-			QSizeF(card.size()) / scale);
-		args.origin = args.card.center() + _layer.offset();
-		if (_field && !_fieldLeaving) {
-			_field->paint(p, args);
-		}
-		if (_giftField) {
-			args.paused = PowerSaving::On(PowerSaving::kStickersChat);
-			_giftField->paint(p, args);
-		}
-		p.resetTransform();
-		p.drawImage(card.topLeft(), cover);
-		p.end();
-		return true;
-	};
-}
-
-void PeerQrSurface::setProfileCard(QImage card) {
-	_profileCard = std::move(card);
-	_card->profilePreview = QImage();
-	_colors = ProfileEditorColors();
-	setShownColors(_colors);
-	update();
 }
 
 void PeerQrSurface::addControl(
@@ -1543,7 +1446,7 @@ void PeerQrSurface::paintEvent(QPaintEvent *e) {
 	if (_wave) {
 		paintWave(p, now, controls.shown);
 	} else {
-		paintBackground(p, e->rect());
+		p.drawImage(0, 0, _background);
 	}
 	if (_cardGeometry.isEmpty()) {
 		return;
@@ -1553,37 +1456,6 @@ void PeerQrSurface::paintEvent(QPaintEvent *e) {
 	}
 	paintLayers(p, now, controls.shown);
 	paintFadingUnderlays(p, now, controls);
-	if (!_profileCard.isNull()) {
-		if (!_startedAt && !anim::Disabled()) {
-			return;
-		}
-		auto bounds = cardRect();
-		if (_blooming && !anim::Disabled()) {
-			const auto progress = std::clamp(
-				double(now - _startedAt) / kFlyInDuration, 0., 1.);
-			const auto eased = anim::easeOutCubic(1., progress);
-			const auto center = bounds.center();
-			bounds.setSize(bounds.size() * (0.90 + 0.10 * eased));
-			bounds.moveCenter(center);
-			p.setOpacity(eased);
-		}
-		const auto ratio = p.device()->devicePixelRatioF();
-		const auto pixels = (bounds.size() * ratio).toSize();
-		if (!pixels.isEmpty()) {
-			auto &preview = _card->profilePreview;
-			if (preview.size() != pixels || preview.devicePixelRatio() != ratio) {
-				preview = _profileCard.scaled(
-					pixels,
-					Qt::IgnoreAspectRatio,
-					Qt::SmoothTransformation);
-				preview.setDevicePixelRatio(ratio);
-			}
-			p.drawImage(QPointF(
-				std::round(bounds.left() * ratio) / ratio,
-				std::round(bounds.top() * ratio) / ratio), preview);
-		}
-		return;
-	}
 	const auto still = anim::Disabled();
 	const auto elapsed = (_startedAt > 0) ? (now - _startedAt) : 0;
 	auto frame = still
@@ -1831,73 +1703,30 @@ QPointF PeerQrSurface::gradientCenter() const {
 		: cardRect().center();
 }
 
-QRectF PeerQrSurface::gradientReach(QPointF center) const {
-	if (_cardGeometry.isEmpty()) {
-		return QRectF(center, center);
-	}
-	const auto &reach = _cardReach;
-	return QRectF(
-		QPointF(
-			std::min({ center.x(), reach.left(), reach.right() }),
-			std::min({ center.y(), reach.top(), reach.bottom() })),
-		QPointF(
-			std::max({ center.x(), reach.left(), reach.right() }),
-			std::max({ center.y(), reach.top(), reach.bottom() })));
-}
-
-QRect PeerQrSurface::backgroundSource(QPointF center) const {
-	const auto ratio = style::DevicePixelRatio();
-	const auto origin = _background.center - center * ratio;
-	return QRect(
-		QPoint(
-			int(base::SafeRound(origin.x())),
-			int(base::SafeRound(origin.y()))),
-		size() * ratio);
-}
-
 bool PeerQrSurface::backgroundStale() const {
-	if (_backgroundComposing
-		|| size().isEmpty()
-		|| !_appearance.center.isValid()) {
-		return false;
-	}
-	const auto reach = gradientReach(gradientCenter());
-	const auto image = QRect(QPoint(), _background.image.size());
-	return !image.contains(backgroundSource(reach.topLeft()))
-		|| !image.contains(backgroundSource(reach.bottomRight()));
+	return !_backgroundComposing
+		&& _appearance.center.isValid()
+		&& (gradientCenter() != _backgroundCenter);
 }
 
-Fn<PeerQrSurface::Background()> PeerQrSurface::prepareBackground() const {
+Fn<QImage()> PeerQrSurface::prepareBackground() {
 	const auto ratio = style::DevicePixelRatio();
-	const auto center = gradientCenter();
-	auto request = BackgroundRequest{ .size = size() * ratio };
-	auto anchor = center * ratio;
-	if (!request.size.isEmpty() && _appearance.center.isValid()) {
+	auto request = BackgroundRequest{
+		.corners = _corners,
+		.size = size() * ratio,
+	};
+	_backgroundCenter = gradientCenter();
+	if (_appearance.center.isValid()) {
 		const auto cardWidth = _cardGeometry.isEmpty()
 			? st::peerQrCardWidth
 			: _cardGeometry.width();
-		const auto reach = gradientReach(center);
-		const auto room = [&](float64 distance) {
-			return int(std::ceil(distance * ratio));
-		};
-		// WHY: the extra room lets the card's centre move anywhere in its
-		// reach while the same image slides under the box, so a panel
-		// transition paints shifted pieces of it instead of composing again.
-		const auto lead = QSize(
-			room(reach.right() - center.x()),
-			room(reach.bottom() - center.y()));
-		const auto tail = QSize(
-			room(center.x() - reach.left()),
-			room(center.y() - reach.top()));
-		anchor += QPointF(lead.width(), lead.height());
-		request.size += lead + tail;
 		request.center = _appearance.center;
 		request.edge = _appearance.edge;
-		request.gradientCenter = anchor;
+		request.gradientCenter = _backgroundCenter * ratio;
 		request.gradientRadius = kGradientRadiusToCard * cardWidth * ratio;
 	}
-	return [request = std::move(request), anchor] {
-		return Background{ ComposeBackground(request), anchor };
+	return [request = std::move(request)] {
+		return ComposeBackground(request);
 	};
 }
 
@@ -1906,11 +1735,11 @@ void PeerQrSurface::requestBackground() {
 	const auto generation = _backgroundGeneration;
 	const auto weak = base::make_weak(this);
 	crl::async([=, compose = prepareBackground()] {
-		auto background = compose();
-		crl::on_main(weak, [=, background = std::move(background)]() mutable {
+		auto image = compose();
+		crl::on_main(weak, [=, image = std::move(image)]() mutable {
 			_backgroundComposing = false;
 			if (_backgroundGeneration == generation) {
-				applyBackground(std::move(background));
+				applyBackground(std::move(image));
 			} else {
 				update();
 			}
@@ -1918,64 +1747,13 @@ void PeerQrSurface::requestBackground() {
 	});
 }
 
-void PeerQrSurface::applyBackground(Background background) {
+void PeerQrSurface::applyBackground(QImage image) {
 	const auto ratio = style::DevicePixelRatio();
-	const auto &image = background.image;
-	if (!image.isNull()
-		&& image.width() >= width() * ratio
-		&& image.height() >= height() * ratio) {
-		_background = std::move(background);
-		_background.image.setDevicePixelRatio(ratio);
+	if (image.size() == size() * ratio) {
+		_background = std::move(image);
+		_background.setDevicePixelRatio(ratio);
 	}
 	update();
-}
-
-void PeerQrSurface::paintBackground(QPainter &p, QRect area) const {
-	const auto &image = _background.image;
-	const auto ratio = style::DevicePixelRatio();
-	const auto viewport = size() * ratio;
-	if (image.isNull() || viewport.isEmpty()) {
-		return;
-	}
-	const auto source = backgroundSource(gradientCenter()).topLeft();
-	const auto origin = QPoint(
-		std::max(std::min(source.x(), image.width() - viewport.width()), 0),
-		std::max(std::min(source.y(), image.height() - viewport.height()), 0));
-	const auto blit = [&](QRect target) {
-		if (!target.isEmpty()) {
-			p.drawImage(target, image, QRect(
-				origin + target.topLeft() * ratio,
-				target.size() * ratio));
-		}
-	};
-	const auto outer = rect();
-	if (!MeetsCorner(outer, area)) {
-		blit(outer);
-		return;
-	}
-	const auto radius = st::boxRadius;
-	const auto w = outer.width();
-	const auto h = outer.height();
-	const auto banded = (w >= 2 * radius) && (h >= 2 * radius);
-	if (banded) {
-		blit(QRect(0, radius, w, h - 2 * radius));
-		blit(QRect(radius, 0, w - 2 * radius, radius));
-		blit(QRect(radius, h - radius, w - 2 * radius, radius));
-	}
-	auto rounded = QPainterPath();
-	rounded.addRoundedRect(QRectF(outer), radius, radius);
-	p.save();
-	p.setRenderHint(QPainter::Antialiasing);
-	p.setClipPath(rounded, Qt::IntersectClip);
-	if (banded) {
-		blit(QRect(0, 0, radius, radius));
-		blit(QRect(w - radius, 0, radius, radius));
-		blit(QRect(0, h - radius, radius, radius));
-		blit(QRect(w - radius, h - radius, radius, radius));
-	} else {
-		blit(outer);
-	}
-	p.restore();
 }
 
 void PeerQrSurface::setCovered(Fn<QRegion()> covered) {
@@ -2459,10 +2237,10 @@ void PeerQrSurface::paintWave(
 		circle.addEllipse(wave.center, radius, radius);
 		p.save();
 		p.setClipPath(circle);
-		paintBackground(p, circle.boundingRect().toAlignedRect());
+		p.drawImage(0, 0, _background);
 		p.restore();
 	} else {
-		paintBackground(p, rect());
+		p.drawImage(0, 0, _background);
 	}
 	PaintWaveGlow(p, rect(), rect(), wave.center, radius, progress, wave.tint);
 }
@@ -2473,7 +2251,7 @@ void PeerQrSurface::paintClean(
 		QRect area,
 		const std::vector<QRect> &parts) const {
 	if (!_wave) {
-		paintBackground(p, area);
+		p.drawImage(0, 0, _background);
 		return;
 	}
 	const auto &wave = *_wave;
@@ -2487,7 +2265,7 @@ void PeerQrSurface::paintClean(
 		? CircleSide(wave.center, radius, parts)
 		: WaveSide::Inside;
 	if (side == WaveSide::Inside) {
-		paintBackground(p, area);
+		p.drawImage(0, 0, _background);
 	} else if (side == WaveSide::Outside) {
 		p.drawImage(0, 0, old);
 	} else {
@@ -2501,27 +2279,26 @@ void PeerQrSurface::paintClean(
 		p.drawImage(0, 0, old);
 		p.restore();
 		p.setClipPath(circle, Qt::IntersectClip);
-		paintBackground(p, area);
+		p.drawImage(0, 0, _background);
 		p.restore();
 	}
 	PaintWaveGlow(p, rect(), area, wave.center, radius, progress, wave.tint);
 }
 
 QImage PeerQrSurface::currentPicture(crl::time now, bool clean) const {
+	if (!_wave) {
+		return _background;
+	}
 	const auto ratio = style::DevicePixelRatio();
 	auto result = QImage(size() * ratio, QImage::Format_ARGB32_Premultiplied);
 	result.setDevicePixelRatio(ratio);
 	result.fill(Qt::transparent);
-	auto p = QPainter(&result);
-	if (_wave) {
-		auto area = QPainterPath();
-		if (clean) {
-			area.addRect(QRectF(rect()));
-		}
-		paintWave(p, now, area);
-	} else {
-		paintBackground(p, rect());
+	auto area = QPainterPath();
+	if (clean) {
+		area.addRect(QRectF(rect()));
 	}
+	auto p = QPainter(&result);
+	paintWave(p, now, area);
 	p.end();
 	return result;
 }

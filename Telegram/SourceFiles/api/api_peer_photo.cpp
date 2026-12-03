@@ -391,58 +391,44 @@ void PeerPhoto::uploadWithVideo(
 	_uploadProgress.fire({ peer, 0. });
 
 	const auto source = photo.video;
-	auto image = base::take(photo.image);
-	crl::async([=, weak = base::make_weak(_session.get())]() mutable {
-		auto prepared = PreparedVideo();
-		if (Media::Encode::CanSkipTranscode(*source)) {
-			auto file = QFile(source->path);
-			if (file.open(QIODevice::ReadOnly)) {
-				prepared = {
-					.content = file.readAll(),
-					.cover = std::move(image),
-					.coverOffset = std::max(
-						source->coverPosition,
-						crl::time(0)),
-				};
+	crl::async([=, weak = base::make_weak(_session.get())] {
+		auto lastReported = -1.;
+		auto result = Media::Encode::TranscodeVideo(*source, [&](
+				float64 value) {
+			if (value - lastReported >= 0.01 || value >= 1.) {
+				lastReported = value;
+				crl::on_main(weak, [=] {
+					const auto i = _uploads.find(fakeId);
+					if (i != end(_uploads) && i->second.transcoding) {
+						_uploadProgress.fire({
+							i->second.peer,
+							value * kTranscodeShare,
+						});
+					}
+				});
 			}
-		} else {
-			auto lastReported = -1.;
-			auto result = Media::Encode::TranscodeVideo(*source, [&](
-					float64 value) {
-				if (value - lastReported >= 0.01 || value >= 1.) {
-					lastReported = value;
-					crl::on_main(weak, [=] {
-						const auto i = _uploads.find(fakeId);
-						if (i != end(_uploads) && i->second.transcoding) {
-							_uploadProgress.fire({
-								i->second.peer,
-								value * kTranscodeShare,
-							});
-						}
-					});
+			return !cancel->load();
+		});
+		crl::on_main([=, result = std::move(result)]() mutable {
+			if (!weak.get()) {
+				if (!result.path.isEmpty()) {
+					QFile::remove(result.path);
 				}
-				return !cancel->load();
-			});
-			if (!result.path.isEmpty()) {
-				auto file = QFile(result.path);
-				if (file.open(QIODevice::ReadOnly)) {
-					prepared = {
-						.content = file.readAll(),
-						.cover = std::move(result.cover),
-						.coverOffset = result.coverOffset,
-					};
-				}
-				file.close();
-				QFile::remove(result.path);
+				return;
 			}
-		}
-		crl::on_main(weak, [=, prepared = std::move(prepared)]() mutable {
-			videoPrepared(fakeId, std::move(prepared));
+			videoTranscoded(fakeId, std::move(result));
 		});
 	});
 }
 
-void PeerPhoto::videoPrepared(FullMsgId msgId, PreparedVideo &&video) {
+void PeerPhoto::videoTranscoded(
+		FullMsgId msgId,
+		Media::Encode::TranscodeResult &&result) {
+	const auto guard = gsl::finally([&] {
+		if (!result.path.isEmpty()) {
+			QFile::remove(result.path);
+		}
+	});
 	const auto i = _uploads.find(msgId);
 	if (i == end(_uploads) || !i->second.transcoding) {
 		return;
@@ -451,10 +437,23 @@ void PeerPhoto::videoPrepared(FullMsgId msgId, PreparedVideo &&video) {
 	value.transcoding = false;
 	value.cancelTranscode = nullptr;
 
-	if (video.content.isEmpty() || video.cover.isNull()) {
+	const auto fail = [&] {
 		const auto peer = value.peer;
 		clearUpload(msgId);
 		_uploadFailed.fire_copy(peer);
+	};
+	if (result.empty() || result.cover.isNull()) {
+		fail();
+		return;
+	}
+	auto content = QByteArray();
+	auto file = QFile(result.path);
+	if (file.open(QIODevice::ReadOnly)) {
+		content = file.readAll();
+	}
+	file.close();
+	if (content.isEmpty()) {
+		fail();
 		return;
 	}
 
@@ -463,7 +462,7 @@ void PeerPhoto::videoPrepared(FullMsgId msgId, PreparedVideo &&video) {
 		peer->id,
 		_session->data().nextLocalMessageId());
 	value.videoId = videoId;
-	value.videoStartTs = video.coverOffset / 1000.;
+	value.videoStartTs = result.coverOffset / 1000.;
 	value.waitingPhoto = true;
 	value.waitingVideo = true;
 	_videoToPhotoId.emplace(videoId, msgId);
@@ -471,10 +470,10 @@ void PeerPhoto::videoPrepared(FullMsgId msgId, PreparedVideo &&video) {
 	const auto prepared = PreparePeerPhoto(
 		_api.instance().mainDcId(),
 		peer->id,
-		std::move(video.cover));
+		std::move(result.cover));
 	value.photoId = prepared->thumbId;
 	_session->uploader().upload(msgId, prepared);
-	_session->uploader().upload(videoId, PreparePeerVideo(video.content));
+	_session->uploader().upload(videoId, PreparePeerVideo(content));
 }
 
 void PeerPhoto::checkVideoUploadDone(FullMsgId msgId) {
@@ -721,9 +720,6 @@ void PeerPhoto::ready(FullMsgId msgId, ReadyFiles &&files) {
 			const auto photoId = _session->data().processPhoto(
 				result.data().vphoto())->id;
 			_session->data().processUsers(result.data().vusers());
-			if (botUserInput) {
-				peer->asUser()->updateFullForced();
-			}
 			if (type == UploadType::Fallback) {
 				_session->storage().add(Storage::UserPhotosSetBack(
 					peerToUser(peer->id),

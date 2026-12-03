@@ -20,7 +20,6 @@ public:
 		QPainter *p,
 		const QStyleOptionGraphicsItem *option,
 		QWidget *widget) override;
-	[[nodiscard]] const QPixmap &pixmap() const;
 protected:
 	[[nodiscard]] QRectF visibleRect() const override;
 	void performFlip() override;

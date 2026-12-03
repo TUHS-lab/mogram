@@ -182,13 +182,13 @@ bool UnsafeShowOpenWithDropdown(const QString &filepath) {
 
 	auto result = false;
 	std::vector<OpenWithApp> handlers;
-	auto pItem = (IShellItem*)nullptr;
+	IShellItem* pItem = nullptr;
 	if (SUCCEEDED(Dlls::SHCreateItemFromParsingName(wstringPath.c_str(), nullptr, IID_PPV_ARGS(&pItem)))) {
-		auto assocHandlers = (IEnumAssocHandlers*)nullptr;
+		IEnumAssocHandlers *assocHandlers = nullptr;
 		if (SUCCEEDED(pItem->BindToHandler(nullptr, BHID_EnumAssocHandlers, IID_PPV_ARGS(&assocHandlers)))) {
 			HRESULT hr = S_FALSE;
 			do {
-				auto handler = (IAssocHandler*)nullptr;
+				IAssocHandler *handler = nullptr;
 				ULONG ulFetched = 0;
 				hr = assocHandlers->Next(1, &handler, &ulFetched);
 				if (FAILED(hr) || hr == S_FALSE || !ulFetched) break;

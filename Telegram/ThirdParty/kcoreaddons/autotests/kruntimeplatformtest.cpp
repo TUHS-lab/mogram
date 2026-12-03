@@ -12,7 +12,7 @@ private Q_SLOTS:
     void testRuntimePlatform()
     {
         qputenv("PLASMA_PLATFORM", "mobile:bigscreen");
-        QStringList expected{QStringLiteral("mobile"), QStringLiteral("bigscreen")};
+        QStringList expected{"mobile", "bigscreen"};
         QCOMPARE(KRuntimePlatform::runtimePlatform(), expected);
     }
 };

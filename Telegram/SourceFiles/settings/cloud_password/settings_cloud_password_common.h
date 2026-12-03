@@ -33,7 +33,7 @@ struct StepData {
 	QString password;
 	QString hint;
 	QString email;
-	int unconfirmedEmailLengthCode = 0;
+	int unconfirmedEmailLengthCode;
 	bool setOnlyRecoveryEmail = false;
 	bool suggestionValidate = false;
 

@@ -6,8 +6,6 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_main_menu.h"
-#include <QtWidgets/QGraphicsOpacityEffect>
-#include "mogram/appearance/mogram_appearance.h"
 #include "mogram/stories/mogram_story_post.h"
 #include "mogram/lang/mogram_lang.h"
 #include "mogram/settings/mogram_settings.h"
@@ -28,14 +26,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/about_box.h"
 #include "boxes/premium_limits_box.h"
 #include "core/update_channel.h"
-#include "boxes/contacts_box.h"
+#include "boxes/peer_list_controllers.h"
 #include "boxes/premium_preview_box.h"
 #include "calls/group/calls_group_common.h"
 #include "calls/calls_box_controller.h"
 #include "calls/calls_instance.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
-#include "core/update_channel.h"
 #include "data/data_changes.h"
 #include "data/data_document_media.h"
 #include "data/data_folder.h"
@@ -43,11 +40,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "data/data_stories.h"
 #include "data/data_user.h"
+#include "info/info_memento.h"
 #include "info/profile/info_profile_badge.h"
+#include "settings/settings_common.h"
 #include "info/profile/info_profile_emoji_status_panel.h"
 #include "info/profile/info_profile_icon.h"
 #include "info/stories/info_stories_widget.h"
-#include "info/info_memento.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
 #include "main/main_app_config.h"
@@ -58,7 +56,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "settings/sections/settings_advanced.h"
 #include "settings/sections/settings_calls.h"
 #include "settings/sections/settings_information.h"
-#include "settings/settings_common.h"
 #include "storage/localstorage.h"
 #include "storage/storage_account.h"
 #include "support/support_templates.h"
@@ -70,6 +67,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/controls/userpic_button.h"
 #include "ui/effects/snowflakes.h"
 #include "ui/effects/toggle_arrow.h"
+#include "ui/new_badges.h"
+#include "ui/painter.h"
 #include "ui/text/text_options.h"
 #include "ui/text/text_utilities.h"
 #include "ui/ui_utility.h"
@@ -78,7 +77,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/wrap/vertical_layout_reorder.h"
 #include "ui/layers/generic_box.h"
 #include "base/algorithm.h"
-#include "ui/widgets/buttons.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/menu/menu_action.h"
@@ -86,18 +84,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/scroll_area.h"
 #include "ui/widgets/shadow.h"
 #include "ui/wrap/slide_wrap.h"
-#include "ui/new_badges.h"
-#include "ui/painter.h"
-#include "ui/ui_utility.h"
-#include "ui/unread_badge_paint.h"
-#include "ui/vertical_list.h"
 #include "wallet/wallet_panel.h"
 #include "window/themes/window_theme.h"
 #include "window/window_controller.h"
 #include "window/window_main_menu_helpers.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
-
 #include "styles/style_chat.h" // popupMenuExpandedSeparator
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
@@ -113,8 +105,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
-
-#include <array>
 
 namespace Main {
 class Session;
@@ -134,11 +124,11 @@ namespace {
 // side: 0 слева, 1 справа, 2 сверху, 3 снизу.
 class DockButton final : public Ui::AbstractButton {
 public:
-	DockButton(QWidget *parent, int side, int size)
+	DockButton(QWidget *parent, int side, int size = 36)
 	: AbstractButton(parent)
 	, _side(side) {
 		setPointerCursor(true);
-		resize(size, size);
+		resize(style::ConvertScale(size), style::ConvertScale(size));
 		Mogram::Settings::Changed() | rpl::on_next([=](const QString &key) {
 			if (key == u"look.menu_pinned"_q || key == u"look.menu_side"_q) {
 				update();
@@ -153,14 +143,6 @@ public:
 				S::SetBool(u"look.menu_pinned"_q, true);
 			}
 		});
-	}
-
-	void setReveal(double value) {
-		if (_reveal != value) {
-			_reveal = value;
-			setVisible(value > 0.);
-			update();
-		}
 	}
 
 private:
@@ -183,7 +165,6 @@ private:
 	void paintEvent(QPaintEvent *e) override {
 		auto p = QPainter(this);
 		auto hq = PainterHighQualityEnabler(p);
-		p.setOpacity(_reveal);
 		const auto over = _hover.value(isOver() ? 1. : 0.);
 		const auto on = active();
 		if (over > 0. || on) {
@@ -212,7 +193,6 @@ private:
 	}
 
 	const int _side = 0;
-	double _reveal = 1.;
 	Ui::Animations::Simple _hover;
 
 };
@@ -492,58 +472,23 @@ private:
 
 };
 
-constexpr auto kDockPillDuration = crl::time(220);
-
-// Mogram: общая пилюля для кнопок закрепления меню.
+// Горизонтальная панель меню у верхнего или нижнего края области чата.
+// Её высота в раскладке задаётся свойством "mog-progress" (0..1), оно анимируется.
+// Выпадашка бургера в узкой панели: пилюля под панелью с кнопками закрепления.
 class DockPill final : public Ui::RpWidget {
 public:
 	explicit DockPill(QWidget *parent) : RpWidget(parent) {
-		for (auto i = 0; i != int(kSides.size()); ++i) {
-			_buttons[i] = Ui::CreateChild<DockButton>(this, kSides[i], ButtonSize());
-			_buttons[i]->show();
-		}
-		resize(FullWidth(), FullHeight());
-	}
-
-	[[nodiscard]] static int FullWidth() {
-		return int(kSides.size()) * (ButtonSize() + Padding()) + Padding();
-	}
-
-	[[nodiscard]] static int FullHeight() {
-		return ButtonSize() + 2 * Padding();
-	}
-
-	void setInlineGeometry(int right, int top, double progress) {
-		const auto shown = int(base::SafeRound(FullWidth() * progress));
-		setGeometry(right - shown, top, shown, FullHeight());
-		setVisible(shown > 0);
+		setAttribute(Qt::WA_TransparentForMouseEvents, false);
 	}
 
 private:
-	static constexpr auto kSides = std::array{ 3, 2, 1, 0 };
-	[[nodiscard]] static int ButtonSize() {
-		return style::ConvertScale(32);
-	}
-	[[nodiscard]] static int Padding() {
-		return style::ConvertScale(4);
-	}
-	void resizeEvent(QResizeEvent *e) override {
-		auto x = width() - FullWidth() + Padding();
-		for (const auto button : _buttons) {
-			button->move(x, Padding());
-			x += button->width() + Padding();
-		}
-	}
 	void paintEvent(QPaintEvent *e) override {
 		auto p = QPainter(this);
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
-		p.setBrush(st::windowBgOver);
-		const auto radius = std::min(width(), height()) / 2.;
-		p.drawRoundedRect(rect(), radius, radius);
+		p.setBrush(st::windowBg);
+		p.drawRoundedRect(rect(), height() / 2., height() / 2.);
 	}
-
-	std::array<DockButton*, kSides.size()> _buttons = {};
 };
 
 // Mogram: ручка перетаскивания строки в окне панели.
@@ -640,15 +585,13 @@ private:
 // Окно по ПКМ на панели: сторона закрепления, показ и порядок значков.
 void ShowBarBox(
 		not_null<SessionController*> controller,
-		std::vector<BarItem> items,
-		QString hiddenKey = u"look.bar_hidden"_q,
-		QString orderKey = u"look.bar_order"_q,
-		QString titleText = QString::fromUtf8(Mogram::Lang::Tr("Панель"))) {
+		std::vector<BarItem> items) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		namespace BP = Mogram::BoxParts;
 		BP::RoundLayer(box);
 		box->setStyle(BP::PillButtonsBox());
-		box->setTitle(rpl::single(titleText));
+		box->setTitle(rpl::single(QString::fromUtf8(
+			Mogram::Lang::Tr("Панель"))));
 		const auto content = box->verticalLayout();
 		const auto outer = BP::kOuterSide;
 
@@ -709,11 +652,11 @@ void ShowBarBox(
 					hidden.push_back(row->id());
 				}
 			}
-			SaveBarList(orderKey, order);
-			SaveBarList(hiddenKey, hidden);
+			SaveBarList(u"look.bar_order"_q, order);
+			SaveBarList(u"look.bar_hidden"_q, hidden);
 		};
-		const auto hidden = BarList(hiddenKey);
-		const auto order = BarList(orderKey);
+		const auto hidden = BarList(u"look.bar_hidden"_q);
+		const auto order = BarList(u"look.bar_order"_q);
 		const auto position = [&](const BarItem &item) {
 			const auto index = order.indexOf(item.id);
 			return (index < 0) ? int(order.size()) : index;
@@ -756,15 +699,13 @@ void ShowBarBox(
 		box->addLeftButton(
 			rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Сбросить"))),
 			[=] {
-				SaveBarList(orderKey, QStringList());
-				SaveBarList(hiddenKey, QStringList());
+				SaveBarList(u"look.bar_order"_q, QStringList());
+				SaveBarList(u"look.bar_hidden"_q, QStringList());
 				box->closeBox();
 			});
 	}));
 }
 
-// Горизонтальная панель меню у верхнего или нижнего края области чата.
-// Её высота в раскладке задаётся свойством "mog-progress" (0..1), оно анимируется.
 class DockBar final : public Ui::RpWidget {
 public:
 	DockBar(QWidget *parent, int side)
@@ -799,8 +740,7 @@ public:
 	}
 
 	~DockBar() {
-		if (_pill && _pill->parentWidget() != this) {
-			_pill->hide();
+		if (_pill) {
 			_pill->deleteLater();
 		}
 	}
@@ -813,6 +753,10 @@ public:
 	}
 	void setAccount(not_null<AccountBarButton*> button) {
 		_account = button.get();
+	}
+	void addDock(not_null<DockButton*> button) {
+		_docks.push_back(QPointer<DockButton>(button.get()));
+		button->hide();
 	}
 	void toggleDocks() {
 		setDocksOpen(!_docksOpen);
@@ -849,14 +793,20 @@ private:
 			return;
 		}
 		_docksOpen = open;
-		if (open && !_pill) {
-			_pill = Ui::CreateChild<DockPill>(this);
+		if (open) {
+			_dropdown = needsDropdown();
+			attachDocks();
+		}
+		for (const auto &dock : _docks) {
+			if (dock && open) {
+				dock->show();
+			}
 		}
 		_docksAnim.start(
 			[=] { docksStep(); },
 			open ? 0. : 1.,
 			open ? 1. : 0.,
-			kDockPillDuration,
+			220,
 			anim::easeOutCubic);
 		if (open) {
 			_collapse.callOnce(5000);
@@ -865,7 +815,18 @@ private:
 		}
 	}
 	void docksStep() {
-		layoutChildren(_docksAnim.value(_docksOpen ? 1. : 0.));
+		const auto value = _docksAnim.value(_docksOpen ? 1. : 0.);
+		if (!_docksOpen && !_docksAnim.animating()) {
+			for (const auto &dock : _docks) {
+				if (dock) {
+					dock->hide();
+				}
+			}
+			if (_pill) {
+				_pill->hide();
+			}
+		}
+		layoutChildren(value);
 		update();
 	}
 	// Закрепление выключено или панель переехала: съезжает и удаляется.
@@ -874,9 +835,6 @@ private:
 			return;
 		}
 		_closing = true;
-		if (_pill) {
-			_pill->hide();
-		}
 		setObjectName(u"mog-bar-closing"_q);
 		_slide.start(
 			[=] { slideStep(); },
@@ -911,36 +869,69 @@ private:
 			deleteLater();
 		}
 	}
+	// Свободного места справа от ряда не хватает на кнопки закрепления: они
+	// открываются вниз отдельной пилюлей, а не наезжают на значки.
+	[[nodiscard]] bool needsDropdown() const {
+		const auto skip = style::ConvertScale(4);
+		const auto margin = skip * 3;
+		const auto full = style::ConvertScale(44);
+		const auto total = int(ordered().size());
+		const auto from = (_account ? _account->x() + _account->width() : margin) + skip;
+		const auto to = width() - margin - (_burger ? _burger->width() : 0) - skip;
+		const auto row = total * full + std::max(total - 1, 0) * skip;
+		const auto dockWidth = _docks.empty() || !_docks.front()
+			? style::ConvertScale(32)
+			: _docks.front()->width();
+		const auto docks = int(_docks.size()) * (dockWidth + skip);
+		return (to - from) - row < docks;
+	}
+	// Кнопки закрепления живут в пилюле (узкая панель) или прямо в панели.
+	void attachDocks() {
+		if (_dropdown && !_pill) {
+			_pill = Ui::CreateChild<DockPill>(parentWidget());
+			_pill->hide();
+		}
+		const auto target = _dropdown
+			? static_cast<QWidget*>(_pill.data())
+			: static_cast<QWidget*>(this);
+		for (const auto &dock : _docks) {
+			if (dock && dock->parentWidget() != target) {
+				dock->setParent(target);
+				dock->hide();
+			}
+		}
+	}
 	void layoutPill(double value) {
 		if (!_pill || !_burger) {
 			return;
-		} else if (value <= 0. || _closing) {
-			_pill->hide();
-			return;
-		}
-		const auto parent = _dropdown
-			? parentWidget()
-			: static_cast<QWidget*>(this);
-		if (_pill->parentWidget() != parent) {
-			_pill->setParent(parent);
 		}
 		const auto skip = style::ConvertScale(4);
-		const auto fullWidth = DockPill::FullWidth();
-		const auto fullHeight = DockPill::FullHeight();
-		if (_dropdown) {
-			const auto shown = int(base::SafeRound(fullHeight * value));
-			const auto right = x() + _burger->x() + _burger->width();
-			const auto top = (_side == 3)
-				? y() - shown - skip
-				: y() + height() + skip;
-			_pill->setGeometry(right - fullWidth, top, fullWidth, shown);
-			_pill->setVisible(shown > 0);
-		} else {
-			_pill->setInlineGeometry(
-				_burger->x() - skip,
-				(height() - fullHeight) / 2,
-				value);
+		const auto pad = skip * 2;
+		auto widthSum = pad;
+		auto heightMax = 0;
+		for (const auto &dock : _docks) {
+			if (dock) {
+				widthSum += dock->width() + skip;
+				heightMax = std::max(heightMax, dock->height());
+			}
 		}
+		widthSum += pad - skip;
+		const auto fullHeight = heightMax + pad * 2;
+		auto x = pad;
+		for (const auto &dock : _docks) {
+			if (dock) {
+				dock->move(x, pad);
+				x += dock->width() + skip;
+			}
+		}
+		const auto shown = int(base::SafeRound(fullHeight * value));
+		const auto right = this->x() + _burger->x() + _burger->width();
+		_pill->setGeometry(
+			right - widthSum,
+			this->y() + height() + skip,
+			widthSum,
+			std::max(shown, 0));
+		_pill->setVisible(shown > 0);
 		_pill->raise();
 	}
 	void layoutChildren(double docksOpen) {
@@ -969,12 +960,6 @@ private:
 			}
 		}
 		const auto total = int(list.size());
-		const auto fullItemsWidth = total * full + std::max(total - 1, 0) * skip;
-		const auto pillSpace = DockPill::FullWidth() + skip;
-		_dropdown = span - fullItemsWidth < pillSpace;
-		const auto itemsSpan = (_pill && !_dropdown)
-			? span - int(base::SafeRound(pillSpace * docksOpen))
-			: span;
 		auto size = full;
 		auto gap = skip;
 		auto capacity = total;
@@ -991,7 +976,7 @@ private:
 		auto x = std::clamp(
 			(width() - itemsWidth) / 2,
 			from,
-			std::max(from + itemsSpan - itemsWidth, from));
+			std::max(to - itemsWidth, from));
 		auto index = 0;
 		for (const auto &button : list) {
 			if (!button) {
@@ -1006,7 +991,22 @@ private:
 			button->move(x, (height() - size) / 2);
 			x += size + gap;
 		}
-		layoutPill(docksOpen);
+		if (_dropdown) {
+			layoutPill(docksOpen);
+			return;
+		}
+		// Четыре кнопки закрепления выезжают влево из бургера.
+		auto offset = 0;
+		for (const auto &dock : _docks) {
+			if (!dock) {
+				continue;
+			}
+			offset += dock->width() + skip;
+			const auto target = burgerLeft - offset;
+			dock->move(
+				int(base::SafeRound(burgerLeft + (target - burgerLeft) * docksOpen)),
+				(height() - dock->height()) / 2);
+		}
 	}
 	void moveEvent(QMoveEvent *e) override {
 		if (_dropdown) {
@@ -1041,13 +1041,14 @@ private:
 	bool _dropdown = false;
 	bool _rightPressed = false;
 	Fn<void()> _context;
-	QPointer<DockPill> _pill;
+	QPointer<Ui::RpWidget> _pill;
 	Ui::Animations::Simple _slide;
 	Ui::Animations::Simple _docksAnim;
 	base::Timer _collapse;
 	QPointer<BarButton> _burger;
 	QPointer<AccountBarButton> _account;
 	std::vector<QPointer<BarButton>> _buttons;
+	std::vector<QPointer<DockButton>> _docks;
 
 };
 
@@ -1280,14 +1281,11 @@ MainMenu::MainMenu(
 	this,
 	_controller->session().user(),
 	[] {
-		if (!Mogram::Appearance::UseMaterial3()) {
-			return std::cref(st::mainMenuUserpic);
-		}
-		// Аватарка в шапке крупнее в Material 3.
+		// Mogram: аватарка в шапке крупнее.
 		static const auto result = [] {
 			auto copy = st::mainMenuUserpic;
-			copy.size = QSize(64, 64);
-			copy.photoSize = 64;
+			copy.size = QSize(style::ConvertScale(96), style::ConvertScale(96));
+			copy.photoSize = style::ConvertScale(96);
 			return copy;
 		}();
 		return std::cref(result);
@@ -1322,11 +1320,6 @@ MainMenu::MainMenu(
 , _telegram(
 	Ui::CreateChild<Ui::FlatLabel>(_footer.get(), st::mainMenuTelegramLabel))
 , _version(AddVersionLabel(_footer)) {
-	// Mogram: keep the pixels outside the rounded right corners transparent
-	// both on screen and in the cached opening animation.
-	setAttribute(
-		Qt::WA_TranslucentBackground,
-		Mogram::Appearance::UseMaterial3());
 	setProperty("mog-main-menu", true);
 
 	// Режим стримера: имя в шапке рисуется без rpl, сбрасываем кэш текста.
@@ -1339,57 +1332,6 @@ MainMenu::MainMenu(
 	setupUserpicButton();
 	setupAccountsToggle();
 	setupSetEmojiStatus();
-	if (Mogram::Appearance::UseMaterial3()) {
-		// Бургер в правом верхнем углу раскрывает пилюлю влево.
-		const auto dockMargin = style::ConvertScale(10);
-		const auto dockGap = style::ConvertScale(8);
-		const auto dockPill = Ui::CreateChild<DockPill>(this);
-		dockPill->hide();
-		const auto dockLabel = QString::fromUtf8(
-			Mogram::Lang::Tr("Куда закрепить панель"));
-		const auto dockToggle = Ui::CreateChild<BarButton>(
-			this,
-			&st::dialogsMenuToggle.icon,
-			dockLabel,
-			Fn<bool()>());
-		const auto dockToggleSize = style::ConvertScale(32);
-		dockToggle->resize(dockToggleSize, dockToggleSize);
-		dockToggle->setReveal(1.);
-		dockToggle->setAccessibleName(dockLabel);
-		struct DockState {
-			Ui::Animations::Simple slide;
-			bool open = false;
-		};
-		const auto dockState = dockToggle->lifetime().make_state<DockState>();
-		const auto layoutDockPill = [=](double progress) {
-			dockPill->setInlineGeometry(
-				dockToggle->x() - dockGap,
-				dockMargin,
-				progress);
-			dockPill->raise();
-			dockToggle->raise();
-			// Раскрытая пилюля не должна перекрывать аватарку: она плавно
-			// гаснет, а имя, статус и список поднимаются на её место.
-			setCoverLift(progress);
-		};
-		dockToggle->setClickedCallback([=] {
-			const auto from = dockState->slide.value(dockState->open ? 1. : 0.);
-			dockState->open = !dockState->open;
-			dockState->slide.start(
-				layoutDockPill,
-				from,
-				dockState->open ? 1. : 0.,
-				kDockPillDuration,
-				anim::easeOutCubic);
-		});
-		widthValue() | rpl::on_next([=](int width) {
-			dockToggle->move(
-				width - dockMargin - dockToggleSize,
-				dockMargin + (DockPill::FullHeight() - dockToggleSize) / 2);
-			layoutDockPill(dockState->slide.value(dockState->open ? 1. : 0.));
-		}, dockToggle->lifetime());
-		dockToggle->show();
-	}
 	rpl::merge(
 		_userpicButton->sizeValue() | rpl::to_empty,
 		_setEmojiStatus->sizeValue() | rpl::to_empty
@@ -1410,25 +1352,8 @@ MainMenu::MainMenu(
 		}
 	});
 
-	// Mogram: ссылки на канал и форум над названием клиента.
-	const auto links = Ui::CreateChild<Ui::FlatLabel>(
-		_footer.get(),
-		st::mainMenuVersionLabel);
-	links->setMarkedText(
-		tr::link(
-			QString::fromUtf8(Mogram::Lang::Tr("Канал")),
-			u"https://t.me/mogram"_q)
-		.append(QChar(' '))
-		.append(QChar(8211))
-		.append(QChar(' '))
-		.append(tr::link(
-			QString::fromUtf8(Mogram::Lang::Tr("Форум")),
-			u"https://t.me/mogforum"_q)));
-	links->setLinksTrusted();
-
 	_footer->heightValue(
 	) | rpl::on_next([=] {
-		links->moveToLeft(st::mainMenuFooterLeft, _footer->height() - st::mainMenuTelegramBottom - _telegram->height() - links->height() - st::lineWidth * 6);
 		_telegram->moveToLeft(st::mainMenuFooterLeft, _footer->height() - st::mainMenuTelegramBottom - _telegram->height());
 		_version->moveToLeft(st::mainMenuFooterLeft, _footer->height() - st::mainMenuVersionBottom - _version->height());
 	}, _footer->lifetime());
@@ -1446,20 +1371,9 @@ MainMenu::MainMenu(
 		u"Mogram Desktop"_q,
 		u"https://github.com/TUHS-lab/mogram"_q));
 	_telegram->setLinksTrusted();
-	// The canary version is too long for the "Version {version}" form.
+	// Mogram: надписи «Версия Beta» нет, только ссылка «О программе».
 	_version->setMarkedText(
-		tr::link(
-			Core::BuildIsCanary
-				? currentVersionShortText()
-				: tr::lng_settings_current_version(
-					tr::now,
-					lt_version,
-					u"Beta"_q),
-			1) // Link 1.
-		.append(QChar(' '))
-		.append(QChar(8211))
-		.append(QChar(' '))
-		.append(tr::link(tr::lng_menu_about(tr::now), 2))); // Link 2.
+		tr::link(tr::lng_menu_about(tr::now), 2)); // Link 2.
 	_version->setLink(
 		1,
 		std::make_shared<UrlClickHandler>(Core::App().changelogLink()));
@@ -1539,8 +1453,8 @@ void MainMenu::moveBadge() {
 		+ st::semiboldFont->spacew;
 	_badge->move(
 		left,
-		st::mainMenuCoverNameTop - _coverLift,
-		st::mainMenuCoverNameTop - _coverLift + st::semiboldFont->height);
+		st::mainMenuCoverNameTop,
+		st::mainMenuCoverNameTop + st::semiboldFont->height);
 }
 
 void MainMenu::setupArchive() {
@@ -1577,7 +1491,6 @@ void MainMenu::setupArchive() {
 	const auto inner = wrap->entity();
 	wrap->toggle(checkArchive(), anim::type::instant);
 
-	const auto material = Mogram::Appearance::UseMaterial3();
 	static const auto archiveStyle = [] {
 		auto result = st::mainMenuButton;
 		result.padding = style::margins(
@@ -1593,12 +1506,10 @@ void MainMenu::setupArchive() {
 		CreateButtonWithIcon(
 			inner,
 			tr::lng_archived_name(),
-			material ? archiveStyle : st::mainMenuButton,
+			archiveStyle,
 			{ &st::menuIconArchiveOpen }),
-		material ? QMargins(style::ConvertScale(10), style::ConvertScale(1), style::ConvertScale(10), style::ConvertScale(1)) : QMargins());
-	if (material) {
-		Mogram::BoxParts::MakePill(button, [] { return st::mainMenuBg->c; });
-	}
+		QMargins(10, 1, 10, 1));
+	Mogram::BoxParts::MakePill(button, [] { return st::mainMenuBg->c; });
 	button->setAcceptBoth(true);
 	button->clicks(
 	) | rpl::on_next([=](Qt::MouseButton which) {
@@ -1709,16 +1620,6 @@ void MainMenu::setupSetEmojiStatus() {
 
 void MainMenu::parentResized() {
 	resize(st::mainMenuWidth, parentWidget()->height());
-	if (!Mogram::Appearance::UseMaterial3()) {
-		return;
-	}
-	const auto radius = style::ConvertScale(28);
-	auto path = QPainterPath();
-	path.addRoundedRect(
-		QRectF(-radius, 0, width() + radius, height()),
-		radius,
-		radius);
-	setMask(QRegion(path.toFillPolygon().toPolygon()));
 }
 
 not_null<Ui::RpWidget*> MainMenu::createDockBar(QWidget *parent, int side) {
@@ -1833,6 +1734,10 @@ not_null<Ui::RpWidget*> MainMenu::createDockBar(QWidget *parent, int side) {
 			QPoint(0, account->height())));
 	});
 	bar->setAccount(account);
+	for (const auto dockSide : { 0, 1, 2, 3 }) {
+		const auto dock = Ui::CreateChild<DockButton>(bar, dockSide, 32);
+		bar->addDock(dock);
+	}
 	bar->show();
 	return bar;
 }
@@ -1853,7 +1758,6 @@ void MainMenu::setupMenu() {
 	using namespace Settings;
 
 	const auto controller = _controller;
-	const auto material = Mogram::Appearance::UseMaterial3();
 	// Mogram: пункты меню отдельными пилюлями с одинаковыми отступами.
 	static const auto rowStyle = [] {
 		auto result = st::mainMenuButton;
@@ -1866,8 +1770,7 @@ void MainMenu::setupMenu() {
 		result.textBg = st::mainMenuBg;
 		return result;
 	}();
-	const auto &buttonStyle = material ? rowStyle : st::mainMenuButton;
-	const auto rowMargins = material ? QMargins(style::ConvertScale(10), style::ConvertScale(1), style::ConvertScale(10), style::ConvertScale(1)) : QMargins();
+	const auto pillMargins = QMargins(10, 1, 10, 1);
 	const auto menuBg = [] { return st::mainMenuBg->c; };
 	const auto addAction = [&](
 			rpl::producer<QString> text,
@@ -1895,27 +1798,15 @@ void MainMenu::setupMenu() {
 			}
 			entry.id = id;
 		}
-		// Mogram: строка в SlideWrap, чтобы её можно было скрыть из окна.
-		const auto wrap = _menu->add(
-			object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
+		const auto button = _menu->add(
+			CreateButtonWithIcon(
 				_menu,
-				CreateButtonWithIcon(
-					_menu,
-					std::move(text),
-					buttonStyle,
-					std::move(descriptor)),
-				rowMargins));
-		const auto button = wrap->entity();
-		if (material) {
-			Mogram::BoxParts::MakePill(button, menuBg);
-		}
+				std::move(text),
+				rowStyle,
+				std::move(descriptor)),
+			pillMargins);
+		Mogram::BoxParts::MakePill(button, menuBg);
 		entry.button = button;
-		entry.row = wrap;
-		entry.setShown = [=](bool shown, bool instant) {
-			wrap->toggle(
-				shown,
-				instant ? anim::type::instant : anim::type::normal);
-		};
 		_barEntries.push_back(std::move(entry));
 		return button;
 	};
@@ -1960,62 +1851,13 @@ void MainMenu::setupMenu() {
 		)->setClickedCallback([=] {
 			controller->show(Box(Mogram::Plugins::PluginsBox, controller));
 		});
-		const auto music = addAction(
+		addAction(
 			rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Музыка"))),
-			{ &st::menuIconSoundOn });
-		music->setClickedCallback([=] {
+			{ &st::menuIconSoundOn }
+		)->setClickedCallback([=] {
 			Mogram::Music::ShowMusicBox(controller);
 		});
-		// Отдельный переход на главную полноэкранного плеера.
-		const auto &homeStyle = material ? []() -> const style::RoundButton & {
-			static const auto result = [] {
-				auto copy = Mogram::BoxParts::PillLight();
-				copy.width = -style::ConvertScale(24);
-				copy.height = style::ConvertScale(32);
-				copy.textTop = (copy.height - copy.style.font->height) / 2;
-				return copy;
-			}();
-			return result;
-		}() : st::defaultBoxButton;
-		const auto home = Ui::CreateChild<Ui::RoundButton>(
-			music,
-			rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Главная"))),
-			homeStyle);
-		home->setTextTransform(Ui::RoundButtonTextTransform::NoTransform);
-		home->setPointerCursor(true);
-		if (material) {
-			home->setFocusPolicy(Qt::TabFocus);
-			home->events() | rpl::on_next([=](not_null<QEvent*> event) {
-				if (event->type() == QEvent::FocusIn) {
-					home->setPenOverride(QPen(
-						st::windowActiveTextFg->c,
-						style::ConvertScale(2)));
-				} else if (event->type() == QEvent::FocusOut) {
-					home->setPenOverride(std::nullopt);
-				}
-			}, home->lifetime());
-		}
-		home->setToolTip(QString::fromUtf8(Mogram::Lang::Tr(
-			"Открыть главную полноэкранного плеера")));
-		const auto inset = style::ConvertScale(12);
-		auto musicPadding = music->st().padding;
-		musicPadding.setRight(home->width() + 2 * inset);
-		music->setPaddingOverride(musicPadding);
-		music->sizeValue() | rpl::on_next([=](QSize size) {
-			home->moveToRight(inset, (size.height() - home->height()) / 2);
-		}, home->lifetime());
-		home->setClickedCallback([=] {
-			crl::on_main(controller, [=] {
-				controller->window().hideSettingsAndLayer(anim::type::instant);
-				Mogram::Music::ShowFullscreenPlayerHome(controller);
-			});
-		});
-		addAction(
-			rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Лента"))),
-			{ &st::menuIconTopics }
-		)->setClickedCallback([=] {
-			Mogram::Feed::Show(controller);
-		});
+		// Mogram: пункт «Лента» убран из боковой панели.
 		addAction(
 			rpl::single(QString::fromUtf8(Mogram::Lang::Tr("Опубликовать историю"))),
 			{ &st::menuIconAdd }
@@ -2037,16 +1879,14 @@ void MainMenu::setupMenu() {
 				CreateButtonWithIcon(
 					_menu,
 					tr::lng_wallet_menu(),
-					buttonStyle,
+					rowStyle,
 					{ &st::walletMenuIcon }),
-				rowMargins));
-		if (material) {
-			Mogram::BoxParts::MakePill(wallet->entity(), menuBg);
-		}
+				pillMargins));
+		Mogram::BoxParts::MakePill(wallet->entity(), menuBg);
 		Ui::NewBadge::AddAfterButtonText(
 			wallet->entity(),
 			tr::lng_wallet_menu(),
-			buttonStyle);
+			rowStyle);
 		wallet->toggleOn(session->appConfig().value(
 		) | rpl::map([=] {
 			return session->appConfig().walletAvailable();
@@ -2152,87 +1992,6 @@ void MainMenu::setupMenu() {
 			_nightThemeSwitches.fire_copy(*darkMode);
 		}
 	}, _nightThemeToggle->lifetime());
-
-	// Mogram: показ и порядок пунктов меню, как в окне панели.
-	applyMenuEntries(true);
-	Mogram::Settings::Changed(
-	) | rpl::filter([](const QString &key) {
-		return key == u"look.menu_hidden"_q || key == u"look.menu_order"_q;
-	}) | rpl::on_next([=] {
-		applyMenuEntries(false);
-	}, lifetime());
-	for (const auto &entry : _barEntries) {
-		if (!entry.button || entry.alt) {
-			continue;
-		}
-		entry.button->events(
-		) | rpl::filter([](not_null<QEvent*> e) {
-			return e->type() == QEvent::MouseButtonRelease
-				&& static_cast<QMouseEvent*>(e.get())->button()
-					== Qt::RightButton;
-		}) | rpl::on_next([=](not_null<QEvent*>) {
-			showMenuEntriesBox();
-		}, entry.button->lifetime());
-	}
-}
-
-void MainMenu::showMenuEntriesBox() {
-	auto items = std::vector<BarItem>();
-	for (const auto &entry : _barEntries) {
-		if (entry.button) {
-			items.push_back({ entry.id, entry.text, entry.icon });
-		}
-	}
-	ShowBarBox(
-		_controller,
-		std::move(items),
-		u"look.menu_hidden"_q,
-		u"look.menu_order"_q,
-		QString::fromUtf8(Mogram::Lang::Tr("Боковое меню")));
-}
-
-void MainMenu::applyMenuEntries(bool instant) {
-	const auto hidden = BarList(u"look.menu_hidden"_q);
-	const auto order = BarList(u"look.menu_order"_q);
-	auto entries = std::vector<const BarEntry*>();
-	for (const auto &entry : _barEntries) {
-		if (entry.row && entry.setShown) {
-			entries.push_back(&entry);
-		}
-	}
-	const auto position = [&](const BarEntry *entry) {
-		const auto index = order.indexOf(entry->id);
-		return (index < 0) ? int(order.size()) : index;
-	};
-	std::stable_sort(entries.begin(), entries.end(), [&](
-			const BarEntry *a,
-			const BarEntry *b) {
-		return position(a) < position(b);
-	});
-	// Строки пунктов занимают свои места в списке, остальные не двигаем.
-	for (auto k = 0; k != int(entries.size()); ++k) {
-		auto slots = std::vector<int>();
-		auto current = -1;
-		for (auto i = 0; i != _menu->count(); ++i) {
-			const auto widget = _menu->widgetAt(i).get();
-			const auto isEntry = std::any_of(
-				entries.begin(),
-				entries.end(),
-				[&](const BarEntry *e) { return e->row.data() == widget; });
-			if (isEntry) {
-				slots.push_back(i);
-			}
-			if (widget == entries[k]->row.data()) {
-				current = i;
-			}
-		}
-		if (current >= 0 && k < int(slots.size()) && slots[k] != current) {
-			_menu->reorderRows(current, slots[k]);
-		}
-	}
-	for (const auto entry : entries) {
-		entry->setShown(!hidden.contains(entry->id), instant);
-	}
 }
 
 void MainMenu::resizeEvent(QResizeEvent *e) {
@@ -2242,8 +2001,9 @@ void MainMenu::resizeEvent(QResizeEvent *e) {
 
 void MainMenu::updateControlsGeometry() {
 	_userpicButton->moveToLeft(
-		(width() - 64) / 2,
-		st::mainMenuUserpicTop - 6 - _coverLift);
+		(width() - _userpicButton->width()) / 2,
+		st::mainMenuUserpicTop - 6);
+	// Mogram: кнопок закрепления меню у аватарки больше нет.
 	if (_resetScaleButton) {
 		_resetScaleButton->moveToRight(0, 0);
 	}
@@ -2251,49 +2011,17 @@ void MainMenu::updateControlsGeometry() {
 		std::max(
 			(width() - _setEmojiStatus->naturalWidth()) / 2,
 			st::mainMenuCoverStatusLeft),
-		st::mainMenuCoverStatusTop - _coverLift,
+		st::mainMenuCoverStatusTop,
 		width());
 	_toggleAccounts->setGeometry(
 		0,
-		st::mainMenuCoverNameTop - _coverLift,
+		st::mainMenuCoverNameTop,
 		width(),
 		st::mainMenuCoverHeight - st::mainMenuCoverNameTop);
 	// Allow cover shadow over the scrolled content.
-	const auto top = coverHeight() - st::lineWidth;
+	const auto top = st::mainMenuCoverHeight - st::lineWidth;
 	_scroll->setGeometry(0, top, width(), height() - top);
 	updateInnerControlsGeometry();
-}
-
-int MainMenu::coverHeight() const {
-	return st::mainMenuCoverHeight - _coverLift;
-}
-
-// Mogram: 0..1, насколько обложка свёрнута (аватарка ушла вверх).
-void MainMenu::setCoverLift(double progress) {
-	const auto lift = int(base::SafeRound(
-		style::ConvertScale(28) * progress));
-	if (progress <= 0.) {
-		_userpicButton->setGraphicsEffect(nullptr);
-		_userpicButton->show();
-	} else if (progress >= 1.) {
-		_userpicButton->hide();
-	} else {
-		auto effect = qobject_cast<QGraphicsOpacityEffect*>(
-			_userpicButton->graphicsEffect());
-		if (!effect) {
-			effect = new QGraphicsOpacityEffect(_userpicButton);
-			_userpicButton->setGraphicsEffect(effect);
-		}
-		effect->setOpacity(1. - progress);
-		_userpicButton->show();
-	}
-	if (_coverLift == lift) {
-		return;
-	}
-	_coverLift = lift;
-	moveBadge();
-	updateControlsGeometry();
-	update();
 }
 
 void MainMenu::updateInnerControlsGeometry() {
@@ -2301,7 +2029,7 @@ void MainMenu::updateInnerControlsGeometry() {
 		+ _shadow->height()
 		+ st::mainMenuSkip
 		+ _menu->height();
-	const auto available = height() - coverHeight() - contentHeight;
+	const auto available = height() - st::mainMenuCoverHeight - contentHeight;
 	const auto footerHeight = std::max(
 		available,
 		st::mainMenuFooterHeightMin);
@@ -2356,19 +2084,29 @@ void MainMenu::hideEvent(QHideEvent *e) {
 void MainMenu::paintEvent(QPaintEvent *e) {
 	auto p = Painter(this);
 	const auto clip = e->rect();
-	const auto cover = QRect(0, 0, width(), coverHeight());
-	auto hq = PainterHighQualityEnabler(p);
+	const auto cover = QRect(0, 0, width(), st::mainMenuCoverHeight);
 
-	if (Mogram::Appearance::UseMaterial3()) {
-		// The mask keeps the rounded corners free from child backgrounds.
-		const auto radius = style::ConvertScale(28);
-		const auto shape = QRectF(-radius, 0, width() + radius, height());
-		p.setPen(Qt::NoPen);
-		p.setBrush(st::mainMenuBg);
-		p.drawRoundedRect(shape, radius, radius);
-	} else {
-		p.fillRect(clip, st::mainMenuBg);
+	// Mogram: углы меню у внутреннего края скруглены, как у профиля.
+	constexpr auto kRadius = 32;
+	const auto shape = (Mogram::Settings::Int(u"look.menu_side"_q) == 1)
+		? QRectF(0, 0, width() + kRadius, height())
+		: QRectF(-kRadius, 0, width() + kRadius, height());
+	auto hq = PainterHighQualityEnabler(p);
+	p.setPen(Qt::NoPen);
+	{
+		// Углы закрашены тем, что под меню, с тем же затемнением слоя.
+		auto corners = QPainterPath();
+		corners.addRect(QRectF(0, 0, width(), height()));
+		auto body = QPainterPath();
+		body.addRoundedRect(shape, kRadius, kRadius);
+		corners = corners.subtracted(body);
+		p.setBrush(property("mog-pinned").toBool()
+			? st::windowBg
+			: st::layerBg);
+		p.drawPath(corners);
 	}
+	p.setBrush(st::mainMenuBg);
+	p.drawRoundedRect(shape, kRadius, kRadius);
 	if (cover.intersects(clip)) {
 		drawName(p);
 	}
@@ -2403,7 +2141,7 @@ void MainMenu::drawName(Painter &p) {
 	_name.drawLeftElided(
 		p,
 		(width() - nameWidth) / 2,
-		st::mainMenuCoverNameTop - _coverLift,
+		st::mainMenuCoverNameTop,
 		nameWidth,
 		width());
 }

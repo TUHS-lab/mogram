@@ -1,7 +1,0 @@
-[default.extend-words]
-fo = "fo"
-pn = "pn"
-mis = "mis"
-
-[files]
-extend-exclude = ["tests/expectations.json", "tests/test262/**/*"]

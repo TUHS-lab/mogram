@@ -39,16 +39,19 @@ namespace details {
 
 struct UpperProjection {
 	[[nodiscard]] QString operator()(const QString &value) const {
-		return Ui::Text::Upper(value);
+		return value.toUpper();
+	}
+	[[nodiscard]] QString operator()(QString &&value) const {
+		return std::move(value).toUpper();
 	}
 	[[nodiscard]] TextWithEntities operator()(
 			const TextWithEntities &value) const {
-		return { Ui::Text::Upper(value.text), value.entities };
+		return { value.text.toUpper(), value.entities };
 	}
 	[[nodiscard]] TextWithEntities operator()(
 			TextWithEntities &&value) const {
 		return {
-			Ui::Text::Upper(value.text),
+			std::move(value.text).toUpper(),
 			std::move(value.entities) };
 	}
 };

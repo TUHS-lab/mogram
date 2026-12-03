@@ -47,7 +47,6 @@ enum class MimeDataState {
 	int previewWidth,
 	bool premium);
 [[nodiscard]] MimeDataState ComputeMimeDataState(const QMimeData *data);
-[[nodiscard]] bool IsAcceptableStoryDragState(MimeDataState state);
 [[nodiscard]] bool ValidatePhotoEditorMediaDragData(
 	not_null<const QMimeData*> data,
 	bool composeAnimated,
@@ -70,8 +69,7 @@ struct PhotoEditorMedia {
 };
 [[nodiscard]] PhotoEditorMedia ReadPhotoEditorMedia(
 	const QString &path,
-	const QByteArray &content,
-	std::optional<int64> maxSize = std::nullopt);
+	const QByteArray &content);
 void ReadPhotoEditorMediaAsync(
 	const QString &path,
 	const QByteArray &content,

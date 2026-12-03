@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "ui/layers/layer_widget.h"
+
 #include "ui/cached_round_corners.h"
 
 namespace Ui {
@@ -31,7 +32,7 @@ protected:
 
 private:
 	Ui::CornersPixmaps _corners;
-	Ui::RpWidget *_content = nullptr;
+	Ui::RpWidget *_content;
 
 };
 

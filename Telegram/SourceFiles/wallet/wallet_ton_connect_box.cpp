@@ -24,7 +24,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/wrap/padding_wrap.h"
 #include "ui/wrap/slide_wrap.h"
 #include "ui/wrap/vertical_layout.h"
-#include "ui/dynamic_image.h"
 #include "ui/painter.h"
 #include "ui/vertical_list.h"
 #include "wallet/wallet_content.h"
@@ -43,10 +42,6 @@ struct AppIcon {
 	WebFileLocation location;
 	QImage image;
 	Data::CloudFile file;
-};
-
-struct HeaderIcon : AppIcon {
-	std::shared_ptr<Ui::DynamicImage> userpic;
 };
 
 struct State {
@@ -495,12 +490,7 @@ auto AddTonConnectHeader(
 			container,
 			st::walletConnectIconSize),
 		st::walletConnectIconMargin);
-	const auto icon = row->lifetime().make_state<HeaderIcon>();
-	row->lifetime().add([=] {
-		if (icon->userpic) {
-			icon->userpic->subscribeToUpdates(nullptr);
-		}
-	});
+	const auto icon = row->lifetime().make_state<AppIcon>();
 	row->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
 		const auto size = row->height();
@@ -509,11 +499,7 @@ auto AddTonConnectHeader(
 			return;
 		}
 		auto p = QPainter(row);
-		if (icon->userpic) {
-			p.drawImage(disc, icon->userpic->image(size));
-		} else {
-			PaintIcon(p, disc, icon->image);
-		}
+		PaintIcon(p, disc, icon->image);
 	}, row->lifetime());
 
 	const auto &loading = st::walletBusyBoxLoading;
@@ -544,17 +530,7 @@ auto AddTonConnectHeader(
 		}
 		domain->toggle(!now.domain.isEmpty(), animated);
 		spinner->setVisible(now.loading);
-		if (icon->userpic != now.userpic) {
-			if (icon->userpic) {
-				icon->userpic->subscribeToUpdates(nullptr);
-			}
-			icon->userpic = now.userpic;
-			if (icon->userpic) {
-				icon->userpic->subscribeToUpdates([=] { row->update(); });
-			}
-			row->update();
-		}
-		if (!icon->userpic && icon->location != now.icon) {
+		if (icon->location != now.icon) {
 			icon->location = now.icon;
 			LoadIcon(icon, session, st::walletConnectIconSize, [=] {
 				row->update();
@@ -566,16 +542,12 @@ auto AddTonConnectHeader(
 TonConnectButtons SetTonConnectButtons(
 		not_null<Ui::GenericBox*> box,
 		rpl::producer<QString> secondary,
-		rpl::producer<QString> primary,
-		Fn<void()> close) {
+		rpl::producer<QString> primary) {
 	Expects(secondary || primary);
 
-	if (!close) {
-		close = [=] { box->closeBox(); };
-	}
 	box->clearButtons();
 	// clearButtons() drops the close button too.
-	box->addTopButton(st::boxTitleClose, std::move(close));
+	box->addTopButton(st::boxTitleClose, [=] { box->closeBox(); });
 
 	const auto pair = (secondary && primary);
 	const auto edge = box->getDelegate()->style().buttonPadding.right();

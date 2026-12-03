@@ -42,7 +42,7 @@ public:
 	}
 
 private:
-	[[nodiscard]] bool ensureCreated(QRhi *rhi);
+	void ensureCreated(QRhi *rhi);
 
 	QImage _image;
 	QImage _storage;

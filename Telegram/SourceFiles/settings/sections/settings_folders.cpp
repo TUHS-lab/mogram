@@ -24,37 +24,29 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_session.h"
-#include "mogram/lang/mogram_lang.h"
-#include "mogram/settings/mogram_settings.h"
-#include "mogram/ui/mogram_box_parts.h"
 #include "settings/sections/settings_main.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/settings_builder.h"
 #include "settings/settings_common_session.h"
 #include "ui/boxes/confirm_box.h"
-#include "ui/layers/generic_box.h"
-#include "ui/text/text_utilities.h"
-#include "ui/widgets/fields/input_field.h"
-#include "ui/widgets/box_content_divider.h"
-#include "ui/widgets/buttons.h"
-#include "ui/widgets/chat_filters_tabs_slider.h"
-#include "ui/widgets/checkbox.h"
-#include "ui/widgets/labels.h"
-#include "ui/wrap/slide_wrap.h"
 #include "ui/empty_userpic.h"
 #include "ui/filter_icons.h"
-#include "ui/filter_title_icon.h"
+#include "ui/layers/generic_box.h"
 #include "ui/painter.h"
-#include "ui/power_saving.h"
 #include "ui/rect.h"
+#include "ui/text/text_utilities.h"
 #include "ui/ui_utility.h"
 #include "ui/vertical_list.h"
+#include "ui/widgets/box_content_divider.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/checkbox.h"
+#include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/labels.h"
+#include "ui/wrap/slide_wrap.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
-
 #include "styles/style_boxes.h"
 #include "styles/style_chat_helpers.h"
-#include "styles/style_dialogs.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
@@ -109,8 +101,6 @@ private:
 	Ui::Text::String _title;
 	QString _status;
 	Ui::FilterIcon _icon = Ui::FilterIcon();
-	Ui::FilterEmojiIconPaint _paintEmoji;
-	rpl::lifetime _titleIconLifetime;
 	std::optional<uint8> _colorIndex;
 	float64 _colorIndexProgress = 1.;
 
@@ -214,24 +204,9 @@ void FilterRowButton::updateData(
 	Expects(_session != nullptr);
 
 	const auto title = filter.title();
-	_titleIconLifetime.destroy();
-	const auto titleIcon = (_state == State::Suggested)
-		? Ui::FilterTitleIcon()
-		: Ui::ResolveFilterTitleIcon(
-			_session,
-			filter,
-			title,
-			this,
-			_titleIconLifetime,
-			[=] { updateData(filter, true); });
-	_paintEmoji = Ui::MakeFilterEmojiIcon(
-		this,
-		titleIcon,
-		title.isStatic,
-		[] { return On(PowerSaving::kEmojiChat); });
 	_title.setMarkedText(
 		st::contactsNameStyle,
-		Ui::FilterTitleWithoutIcon(title.text, titleIcon),
+		title.text,
 		kMarkupTextOptions,
 		Core::TextContext({
 			.session = _session,
@@ -242,8 +217,6 @@ void FilterRowButton::updateData(
 	_colorIndex = filter.colorIndex();
 	if (!ignoreCount) {
 		updateCount(filter);
-	} else {
-		update();
 	}
 }
 
@@ -366,18 +339,6 @@ void FilterRowButton::paintEvent(QPaintEvent *e) {
 
 	if (_state != State::Suggested) {
 		const auto icon = Ui::LookupFilterIcon(_icon).normal;
-		const auto color = (over
-			? st::activeButtonBgOver
-			: st::activeButtonBg)->c;
-		const auto size = st::settingsIconAdd.size();
-		const auto rect = myrtlrect(
-			st::settingsButtonActive.iconLeft,
-			(height() - size.height()) / 2,
-			size.width(),
-			size.height());
-		if (_paintEmoji && _paintEmoji(p, rect, color)) {
-			return;
-		}
 
 		auto hq = PainterHighQualityEnabler(p);
 		const auto iconWidth = icon->width() - style::ConvertScale(9);
@@ -393,7 +354,9 @@ void FilterRowButton::paintEvent(QPaintEvent *e) {
 			0,
 			0,
 			width(),
-			color);
+			(over
+				? st::activeButtonBgOver
+				: st::activeButtonBg)->c);
 	}
 }
 
@@ -405,44 +368,6 @@ struct FoldersState {
 	Ui::Animations::Simple tagsEnabledAnimation;
 	rpl::event_stream<bool> tagsButtonEnabled;
 };
-
-void SetupFilterRowButton(
-		not_null<Window::SessionController*> controller,
-		not_null<FoldersState*> state,
-		not_null<FilterRowButton*> button,
-		Fn<bool()> showLimitReached,
-		Fn<FilterRow*(not_null<FilterRowButton*>)> find) {
-	button->restoreRequests(
-	) | rpl::on_next([=] {
-		if (showLimitReached()) {
-			return;
-		}
-		button->setRemoved(false);
-		find(button)->removed = false;
-	}, button->lifetime());
-	button->setClickedCallback([=] {
-		const auto found = find(button);
-		if (found->removed) {
-			return;
-		}
-		const auto doneCallback = [=](const Data::ChatFilter &result) {
-			find(button)->filter = result;
-			button->updateData(result);
-		};
-		const auto saveAnd = [=](
-				const Data::ChatFilter &data,
-				Fn<void(Data::ChatFilter)> next) {
-			doneCallback(data);
-			state->save(button, next);
-		};
-		controller->window().show(Box(
-			EditFilterBox,
-			controller,
-			found->filter,
-			crl::guard(button, doneCallback),
-			crl::guard(button, saveAnd)));
-	});
-}
 
 not_null<Ui::VerticalLayout*> SetupFoldersList(
 		not_null<Window::SessionController*> controller,
@@ -551,7 +476,36 @@ not_null<Ui::VerticalLayout*> SetupFoldersList(
 		) | rpl::on_next([=] {
 			remove(button);
 		}, button->lifetime());
-		SetupFilterRowButton(controller, state, button, showLimitReached, find);
+		button->restoreRequests(
+		) | rpl::on_next([=] {
+			if (showLimitReached()) {
+				return;
+			}
+			button->setRemoved(false);
+			find(button)->removed = false;
+		}, button->lifetime());
+		button->setClickedCallback([=] {
+			const auto found = find(button);
+			if (found->removed) {
+				return;
+			}
+			const auto doneCallback = [=](const Data::ChatFilter &result) {
+				find(button)->filter = result;
+				button->updateData(result);
+			};
+			const auto saveAnd = [=](
+					const Data::ChatFilter &data,
+					Fn<void(Data::ChatFilter)> next) {
+				doneCallback(data);
+				state->save(button, next);
+			};
+			controller->window().show(Box(
+				EditFilterBox,
+				controller,
+				found->filter,
+				crl::guard(button, doneCallback),
+				crl::guard(button, saveAnd)));
+		});
 		state->rows.push_back({ button, filter });
 		state->count = state->rows.size();
 
@@ -866,7 +820,36 @@ void SetupRecommendedSection(
 			row->removed = true;
 			button->setRemoved(true);
 		}, button->lifetime());
-		SetupFilterRowButton(controller, state, button, showLimitReached, find);
+		button->restoreRequests(
+		) | rpl::on_next([=] {
+			if (showLimitReached()) {
+				return;
+			}
+			button->setRemoved(false);
+			find(button)->removed = false;
+		}, button->lifetime());
+		button->setClickedCallback([=] {
+			const auto found = find(button);
+			if (found->removed) {
+				return;
+			}
+			const auto doneCallback = [=](const Data::ChatFilter &result) {
+				find(button)->filter = result;
+				button->updateData(result);
+			};
+			const auto saveAnd = [=](
+					const Data::ChatFilter &data,
+					Fn<void(Data::ChatFilter)> next) {
+				doneCallback(data);
+				state->save(button, next);
+			};
+			controller->window().show(Box(
+				EditFilterBox,
+				controller,
+				found->filter,
+				crl::guard(button, doneCallback),
+				crl::guard(button, saveAnd)));
+		});
 		state->rows.push_back({ button, filter });
 		state->count = state->rows.size();
 
@@ -1133,27 +1116,6 @@ void BuildTagsSection(SectionBuilder &builder, not_null<FoldersState*> state) {
 	});
 }
 
-void BuildFolderHighlightSetting(SectionBuilder &builder) {
-	const auto controller = builder.controller();
-	builder.addButton({
-		.id = u"folders/highlight"_q,
-		.title = rpl::single(QString::fromUtf8(
-			Mogram::Lang::Tr("Выделение папок сверху"))),
-		.icon = { &st::menuIconPalette },
-		.label = Mogram::Settings::IntValue(Ui::kChatsFiltersHighlightKey)
-			| rpl::map([](int value) {
-				return Ui::ChatsFiltersHighlightLabel(
-					static_cast<Ui::ChatsFiltersHighlight>(value));
-			}),
-		.onClick = [=] {
-			if (controller) {
-				ShowFolderHighlightBox(controller);
-			}
-		},
-		.keywords = { u"highlight"_q, u"color"_q, u"tabs"_q },
-	});
-}
-
 void BuildViewSection(SectionBuilder &builder) {
 	builder.add([](const WidgetContext &ctx) {
 		const auto controller = ctx.controller;
@@ -1309,7 +1271,6 @@ void Folders::setupContent() {
 		BuildFoldersListSection(builder, state.get());
 		BuildTagsSection(builder, state.get());
 		BuildViewSection(builder);
-		BuildFolderHighlightSetting(builder);
 
 		std::move(showFinished) | rpl::on_next([=] {
 			for (const auto &[id, entry] : *highlights) {
@@ -1372,71 +1333,12 @@ const auto kMeta = BuildHelper({
 			.keywords = { u"view"_q, u"layout"_q, u"tabs"_q },
 		};
 	});
-	BuildFolderHighlightSetting(builder);
 });
 
 } // namespace
 
 Type FoldersId() {
 	return Folders::Id();
-}
-
-void ShowFolderHighlightBox(not_null<Window::SessionController*> controller) {
-	controller->show(Box([](not_null<Ui::GenericBox*> box) {
-		using Highlight = Ui::ChatsFiltersHighlight;
-		box->setTitle(rpl::single(QString::fromUtf8(
-			Mogram::Lang::Tr("Выделение папок сверху"))));
-		const auto content = box->verticalLayout();
-		const auto inset = style::ConvertScale(8);
-		const auto side = style::ConvertScale(14);
-		const auto preview = content->add(
-			object_ptr<Ui::RpWidget>(content),
-			QMargins(side, inset, side, inset));
-		preview->resize(preview->width(), st::dialogsSearchTabs.height + 2 * inset);
-		preview->paintOn([=](QPainter &p) {
-			Mogram::BoxParts::PaintCard(p, preview->rect());
-		});
-		const auto tabs = Ui::CreateChild<Ui::ChatsFiltersTabs>(
-			preview,
-			st::dialogsSearchTabs);
-		tabs->setSectionsAndCheckChanged({
-			tr::marked(tr::lng_filters_all_short(tr::now)),
-			tr::marked(QString::fromUtf8(Mogram::Lang::Tr("Работа"))),
-			tr::marked(tr::lng_filters_include_groups(tr::now)),
-		}, {}, nullptr);
-		tabs->setUnreadCount(1, 3, false);
-		tabs->setUnreadCount(2, 8, true);
-		tabs->fitWidthToSections();
-		tabs->setActiveSectionFast(1);
-		preview->widthValue() | rpl::on_next([=](int width) {
-			tabs->moveToLeft(
-				std::max(0, (width - tabs->width()) / 2),
-				inset,
-				width);
-		}, tabs->lifetime());
-
-		const auto group = std::make_shared<Ui::RadioenumGroup<Highlight>>(
-			static_cast<Highlight>(Mogram::Settings::Int(
-				Ui::kChatsFiltersHighlightKey)));
-		for (const auto style : Ui::kChatsFiltersHighlights) {
-			content->add(
-				object_ptr<Ui::Radioenum<Highlight>>(
-					content,
-					group,
-					style,
-					Ui::ChatsFiltersHighlightLabel(style),
-					st::settingsSendType),
-				st::settingsSendTypePadding);
-		}
-		group->setChangedCallback([](Highlight value) {
-			Mogram::Settings::SetInt(Ui::kChatsFiltersHighlightKey, int(value));
-		});
-		Mogram::Settings::IntValue(Ui::kChatsFiltersHighlightKey)
-		| rpl::on_next([=](int value) {
-			group->setValue(static_cast<Highlight>(value));
-		}, box->lifetime());
-		box->addButton(tr::lng_close(), [=] { box->closeBox(); });
-	}));
 }
 
 namespace Builder {

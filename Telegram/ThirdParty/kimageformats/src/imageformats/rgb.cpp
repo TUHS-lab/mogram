@@ -20,24 +20,15 @@
  */
 
 #include "rgb_p.h"
-#include "scanlineconverter_p.h"
 #include "util_p.h"
 
-#include <cstring>
-
-#include <QColorSpace>
-#include <QImage>
-#include <QList>
-#include <QLoggingCategory>
 #include <QMap>
+#include <QVector>
 
-#ifdef QT_DEBUG
-Q_LOGGING_CATEGORY(LOG_RGBPLUGIN, "kf.imageformats.plugins.rgb", QtDebugMsg)
-#else
-Q_LOGGING_CATEGORY(LOG_RGBPLUGIN, "kf.imageformats.plugins.rgb", QtWarningMsg)
-#endif
+#include <QDebug>
+#include <QImage>
 
-class RLEData : public QList<uchar>
+class RLEData : public QVector<uchar>
 {
 public:
     RLEData()
@@ -70,7 +61,7 @@ public:
     {
     }
     uint insert(const uchar *d, uint l);
-    QList<const RLEData *> vector();
+    QVector<const RLEData *> vector();
     void setBaseOffset(uint o)
     {
         _offset = o;
@@ -81,24 +72,14 @@ private:
     uint _offset;
 };
 
-class SGIImagePrivate
+class SGIImage
 {
 public:
-    SGIImagePrivate();
-    ~SGIImagePrivate();
+    SGIImage(QIODevice *device);
+    ~SGIImage();
 
     bool readImage(QImage &);
     bool writeImage(const QImage &);
-
-    bool isValid() const;
-    bool isSupported() const;
-
-    bool peekHeader(QIODevice *device);
-
-    QSize size() const;
-    QImage::Format format() const;
-
-    void setDevice(QIODevice *device);
 
 private:
     enum {
@@ -110,52 +91,45 @@ private:
     QIODevice *_dev;
     QDataStream _stream;
 
-    quint16 _magic = 0;
-    quint8 _rle = 0;
-    quint8 _bpc = 0;
-    quint16 _dim = 0;
-    quint16 _xsize = 0;
-    quint16 _ysize = 0;
-    quint16 _zsize = 0;
-    quint32 _pixmin = 0;
-    quint32 _pixmax = 0;
+    quint8 _rle;
+    quint8 _bpc;
+    quint16 _dim;
+    quint16 _xsize;
+    quint16 _ysize;
+    quint16 _zsize;
+    quint32 _pixmin;
+    quint32 _pixmax;
     char _imagename[80];
-    quint32 _colormap = 0;
-    quint8 _unused[404];
-    quint32 _unused32 = 0;
+    quint32 _colormap;
 
     quint32 *_starttab;
     quint32 *_lengthtab;
     QByteArray _data;
     QByteArray::Iterator _pos;
     RLEMap _rlemap;
-    QList<const RLEData *> _rlevector;
+    QVector<const RLEData *> _rlevector;
     uint _numrows;
 
     bool readData(QImage &);
     bool getRow(uchar *dest);
-    bool readHeader();
 
-    static bool readHeader(QDataStream &ds, SGIImagePrivate *sgi);
-
-    bool writeHeader();
-    bool writeRle();
-    bool writeVerbatim(const QImage &, const QImage::Format&, const QColorSpace&);
-    bool scanData(const QImage &, const QImage::Format&, const QColorSpace&);
+    void writeHeader();
+    void writeRle();
+    void writeVerbatim(const QImage &);
+    bool scanData(const QImage &);
     uint compact(uchar *, uchar *);
     uchar intensity(uchar);
 };
 
-SGIImagePrivate::SGIImagePrivate()
-    : _dev(nullptr)
-    , _starttab(nullptr)
+SGIImage::SGIImage(QIODevice *io)
+    : _starttab(nullptr)
     , _lengthtab(nullptr)
 {
-    std::memset(_imagename, 0, sizeof(_imagename));
-    std::memset(_unused, 0, sizeof(_unused));
+    _dev = io;
+    _stream.setDevice(_dev);
 }
 
-SGIImagePrivate::~SGIImagePrivate()
+SGIImage::~SGIImage()
 {
     delete[] _starttab;
     delete[] _lengthtab;
@@ -163,13 +137,7 @@ SGIImagePrivate::~SGIImagePrivate()
 
 ///////////////////////////////////////////////////////////////////////////////
 
-void SGIImagePrivate::setDevice(QIODevice *device)
-{
-    _dev = device;
-    _stream.setDevice(_dev);
-}
-
-bool SGIImagePrivate::getRow(uchar *dest)
+bool SGIImage::getRow(uchar *dest)
 {
     int n;
     int i;
@@ -212,7 +180,7 @@ bool SGIImagePrivate::getRow(uchar *dest)
     return i == _xsize;
 }
 
-bool SGIImagePrivate::readData(QImage &img)
+bool SGIImage::readData(QImage &img)
 {
     QRgb *c;
     quint32 *start = _starttab;
@@ -232,7 +200,7 @@ bool SGIImagePrivate::readData(QImage &img)
         if (!getRow(line)) {
             return false;
         }
-        c = reinterpret_cast<QRgb *>(img.scanLine(_ysize - y - 1));
+        c = (QRgb *)img.scanLine(_ysize - y - 1);
         for (x = 0; x < _xsize; x++, c++) {
             *c = qRgb(line[x], line[x], line[x]);
         }
@@ -250,7 +218,7 @@ bool SGIImagePrivate::readData(QImage &img)
             if (!getRow(line)) {
                 return false;
             }
-            c = reinterpret_cast<QRgb *>(img.scanLine(_ysize - y - 1));
+            c = (QRgb *)img.scanLine(_ysize - y - 1);
             for (x = 0; x < _xsize; x++, c++) {
                 *c = qRgb(qRed(*c), line[x], line[x]);
             }
@@ -263,7 +231,7 @@ bool SGIImagePrivate::readData(QImage &img)
             if (!getRow(line)) {
                 return false;
             }
-            c = reinterpret_cast<QRgb *>(img.scanLine(_ysize - y - 1));
+            c = (QRgb *)img.scanLine(_ysize - y - 1);
             for (x = 0; x < _xsize; x++, c++) {
                 *c = qRgb(qRed(*c), qGreen(*c), line[x]);
             }
@@ -281,7 +249,7 @@ bool SGIImagePrivate::readData(QImage &img)
         if (!getRow(line)) {
             return false;
         }
-        c = reinterpret_cast<QRgb *>(img.scanLine(_ysize - y - 1));
+        c = (QRgb *)img.scanLine(_ysize - y - 1);
         for (x = 0; x < _xsize; x++, c++) {
             *c = qRgba(qRed(*c), qGreen(*c), qBlue(*c), line[x]);
         }
@@ -290,9 +258,66 @@ bool SGIImagePrivate::readData(QImage &img)
     return true;
 }
 
-bool SGIImagePrivate::readImage(QImage &img)
+bool SGIImage::readImage(QImage &img)
 {
-    if (!readHeader() || !isSupported()) {
+    qint8 u8;
+    qint16 u16;
+    qint32 u32;
+
+    //     qDebug() << "reading rgb ";
+
+    // magic
+    _stream >> u16;
+    if (u16 != 0x01da) {
+        return false;
+    }
+
+    // verbatim/rle
+    _stream >> _rle;
+    //     qDebug() << (_rle ? "RLE" : "verbatim");
+    if (_rle > 1) {
+        return false;
+    }
+
+    // bytes per channel
+    _stream >> _bpc;
+    //     qDebug() << "bytes per channel: " << int(_bpc);
+    if (_bpc == 1) {
+        ;
+    } else if (_bpc == 2) {
+        //         qDebug() << "dropping least significant byte";
+    } else {
+        return false;
+    }
+
+    // number of dimensions
+    _stream >> _dim;
+    //     qDebug() << "dimensions: " << _dim;
+    if (_dim < 1 || _dim > 3) {
+        return false;
+    }
+
+    _stream >> _xsize >> _ysize >> _zsize >> _pixmin >> _pixmax >> u32;
+    //     qDebug() << "x: " << _xsize;
+    //     qDebug() << "y: " << _ysize;
+    //     qDebug() << "z: " << _zsize;
+
+    // name
+    _stream.readRawData(_imagename, 80);
+    _imagename[79] = '\0';
+
+    _stream >> _colormap;
+    //     qDebug() << "colormap: " << _colormap;
+    if (_colormap != NORMAL) {
+        return false; // only NORMAL supported
+    }
+
+    for (int i = 0; i < 404; i++) {
+        _stream >> u8;
+    }
+
+    if (_dim == 1) {
+        //         qDebug() << "1-dimensional images aren't supported yet";
         return false;
     }
 
@@ -300,79 +325,61 @@ bool SGIImagePrivate::readImage(QImage &img)
         return false;
     }
 
-    if (_zsize > KIF_MAX_IMAGE_CHANNELS) {
-        qCDebug(LOG_RGBPLUGIN) << "Too many channels: the plugin is limited to" << KIF_MAX_IMAGE_CHANNELS << "channels";
+    img = imageAlloc(_xsize, _ysize, QImage::Format_RGB32);
+    if (img.isNull()) {
+        qWarning() << "Failed to allocate image, invalid dimensions?" << QSize(_xsize, _ysize);
         return false;
     }
 
-    img = imageAlloc(size(), format());
-    if (img.isNull()) {
-        qCWarning(LOG_RGBPLUGIN) << "Failed to allocate image, invalid dimensions?" << QSize(_xsize, _ysize);
+    if (_zsize == 0) {
         return false;
+    }
+
+    if (_zsize == 2 || _zsize == 4) {
+        img = img.convertToFormat(QImage::Format_ARGB32);
+    } else if (_zsize > 4) {
+        //         qDebug() << "using first 4 of " << _zsize << " channels";
+        // Only let this continue if it won't cause a int overflow later
+        // this is most likely a broken file anyway
+        if (_ysize > std::numeric_limits<int>::max() / _zsize) {
+            return false;
+        }
     }
 
     _numrows = _ysize * _zsize;
 
     if (_rle) {
-        // start table holds file offsets; raster data follows header + both tables
-        const quint32 dataOff = 512 + _numrows * 2 * sizeof(quint32);
         uint l;
-
-        delete[] _starttab;
-        _starttab = new (std::nothrow) quint32[_numrows];
-        if (_starttab == nullptr) {
-            return false;
-        }
+        _starttab = new quint32[_numrows];
         for (l = 0; !_stream.atEnd() && l < _numrows; l++) {
             _stream >> _starttab[l];
-            if (_starttab[l] < dataOff) {
-                return false;
-            }
-            _starttab[l] -= dataOff;
-            if (_stream.status() != QDataStream::Ok) {
-                return false;
-            }
+            _starttab[l] -= 512 + _numrows * 2 * sizeof(quint32);
         }
         for (; l < _numrows; l++) {
             _starttab[l] = 0;
         }
 
-        delete[] _lengthtab;
-        _lengthtab = new (std::nothrow) quint32[_numrows];
-        if (_lengthtab == nullptr) {
-            return false;
-        }
-        for (l = 0; !_stream.atEnd() && l < _numrows; l++) {
+        _lengthtab = new quint32[_numrows];
+        for (l = 0; l < _numrows; l++) {
             _stream >> _lengthtab[l];
-            if (_stream.status() != QDataStream::Ok) {
-                return false;
-            }
-        }
-        for (; l < _numrows; l++) {
-            _lengthtab[l] = 0;
         }
     }
 
-    if (_stream.status() != QDataStream::Ok) {
-        return false;
-    }
-
-    _data = deviceRead(_dev, kMaxQVectorSize);
+    _data = _dev->readAll();
 
     // sanity check
     if (_rle) {
-        const uint dataSize = uint(_data.size());
         for (uint o = 0; o < _numrows; o++) {
-            // don't add start+length: uint32 wrap would pass a corrupt file
-            if (_starttab[o] > dataSize || _lengthtab[o] > dataSize - _starttab[o]) {
-                //                 qCDebug(LOG_RGBPLUGIN) << "image corrupt (sanity check failed)";
+            // don't change to greater-or-equal!
+            if (_starttab[o] + _lengthtab[o] > (uint)_data.size()) {
+                //                 qDebug() << "image corrupt (sanity check failed)";
                 return false;
             }
         }
     }
 
     if (!readData(img)) {
-        //         qCDebug(LOG_RGBPLUGIN) << "image corrupt (incomplete scanline)";
+        //         qDebug() << "image corrupt (incomplete scanline)";
         return false;
     }
 
@@ -414,9 +421,9 @@ uint RLEMap::insert(const uchar *d, uint l)
     return QMap<RLEData, uint>::insert(data, _counter++).value();
 }
 
-QList<const RLEData *> RLEMap::vector()
+QVector<const RLEData *> RLEMap::vector()
 {
-    QList<const RLEData *> v(size());
+    QVector<const RLEData *> v(size());
     for (Iterator it = begin(); it != end(); ++it) {
         v.replace(it.value(), &it.key());
     }
@@ -424,7 +431,7 @@ QList<const RLEData *> RLEMap::vector()
     return v;
 }
 
-uchar SGIImagePrivate::intensity(uchar c)
+uchar SGIImage::intensity(uchar c)
 {
     if (c < _pixmin) {
         _pixmin = c;
@@ -435,7 +442,7 @@ uchar SGIImagePrivate::intensity(uchar c)
     return c;
 }
 
-uint SGIImagePrivate::compact(uchar *d, uchar *s)
+uint SGIImage::compact(uchar *d, uchar *s)
 {
     uchar *dest = d;
     uchar *src = s;
@@ -478,7 +485,7 @@ uint SGIImagePrivate::compact(uchar *d, uchar *s)
     return dest - d;
 }
 
-bool SGIImagePrivate::scanData(const QImage &img, const QImage::Format &tfmt, const QColorSpace &tcs)
+bool SGIImage::scanData(const QImage &img)
 {
     quint32 *start = _starttab;
     QByteArray lineguard(_xsize * 2, 0);
@@ -490,16 +497,14 @@ bool SGIImagePrivate::scanData(const QImage &img, const QImage::Format &tfmt, co
     unsigned y;
     uint len;
 
-    ScanLineConverter scl(tfmt);
-    scl.setTargetColorSpace(tcs);
     for (y = 0; y < _ysize; y++) {
         const int yPos = _ysize - y - 1; // scanline doesn't do any sanity checking
         if (yPos >= img.height()) {
-            qCWarning(LOG_RGBPLUGIN) << "Failed to get scanline for" << yPos;
+            qWarning() << "Failed to get scanline for" << yPos;
             return false;
         }
 
-        c = reinterpret_cast<const QRgb *>(scl.convertedScanLine(img, yPos));
+        c = reinterpret_cast<const QRgb *>(img.scanLine(yPos));
 
         for (x = 0; x < _xsize; x++) {
             buf[x] = intensity(qRed(*c++));
@@ -516,11 +521,11 @@ bool SGIImagePrivate::scanData(const QImage &img, const QImage::Format &tfmt, co
         for (y = 0; y < _ysize; y++) {
             const int yPos = _ysize - y - 1;
             if (yPos >= img.height()) {
-                qCWarning(LOG_RGBPLUGIN) << "Failed to get scanline for" << yPos;
+                qWarning() << "Failed to get scanline for" << yPos;
                 return false;
             }
 
-            c = reinterpret_cast<const QRgb *>(scl.convertedScanLine(img, yPos));
+            c = reinterpret_cast<const QRgb *>(img.scanLine(yPos));
             for (x = 0; x < _xsize; x++) {
                 buf[x] = intensity(qGreen(*c++));
             }
@@ -531,11 +536,11 @@ bool SGIImagePrivate::scanData(const QImage &img, const QImage::Format &tfmt, co
         for (y = 0; y < _ysize; y++) {
             const int yPos = _ysize - y - 1;
             if (yPos >= img.height()) {
-                qCWarning(LOG_RGBPLUGIN) << "Failed to get scanline for" << yPos;
+                qWarning() << "Failed to get scanline for" << yPos;
                 return false;
             }
 
-            c = reinterpret_cast<const QRgb *>(scl.convertedScanLine(img, yPos));
+            c = reinterpret_cast<const QRgb *>(img.scanLine(yPos));
             for (x = 0; x < _xsize; x++) {
                 buf[x] = intensity(qBlue(*c++));
             }
@@ -551,11 +556,11 @@ bool SGIImagePrivate::scanData(const QImage &img, const QImage::Format &tfmt, co
     for (y = 0; y < _ysize; y++) {
         const int yPos = _ysize - y - 1;
         if (yPos >= img.height()) {
-            qCWarning(LOG_RGBPLUGIN) << "Failed to get scanline for" << yPos;
+            qWarning() << "Failed to get scanline for" << yPos;
             return false;
         }
 
-        c = reinterpret_cast<const QRgb *>(scl.convertedScanLine(img, yPos));
+        c = reinterpret_cast<const QRgb *>(img.scanLine(yPos));
         for (x = 0; x < _xsize; x++) {
             buf[x] = intensity(qAlpha(*c++));
         }
@@ -566,105 +571,13 @@ bool SGIImagePrivate::scanData(const QImage &img, const QImage::Format &tfmt, co
     return true;
 }
 
-bool SGIImagePrivate::isValid() const
+void SGIImage::writeHeader()
 {
-    // File signature/magic number
-    if (_magic != 0x01da) {
-        return false;
-    }
-    // Compression, 0 = Uncompressed, 1 = RLE compressed
-    if (_rle > 1) {
-        return false;
-    }
-    // Bytes per pixel, 1 = 8 bit, 2 = 16 bit
-    if (_bpc != 1 && _bpc != 2) {
-        return false;
-    }
-    // Image dimension, 3 for RGBA image
-    if (_dim < 1 || _dim > 3) {
-        return false;
-    }
-    // Number channels in the image file, 4 for RGBA image
-    if (_zsize < 1) {
-        return false;
-    }
-    return true;
-}
-
-bool SGIImagePrivate::isSupported() const
-{
-    if (!isValid()) {
-        return false;
-    }
-    if (_colormap != NORMAL) {
-        return false; // only NORMAL supported
-    }
-    if (_dim == 1) {
-        return false;
-    }
-    return true;
-}
-
-bool SGIImagePrivate::peekHeader(QIODevice *device)
-{
-    QDataStream ds(device->peek(512));
-    return SGIImagePrivate::readHeader(ds, this) && isValid();
-}
-
-QSize SGIImagePrivate::size() const
-{
-    return QSize(_xsize, _ysize);
-}
-
-QImage::Format SGIImagePrivate::format() const
-{
-    if (_zsize == 2 || _zsize == 4) {
-        return QImage::Format_ARGB32;
-    }
-    return QImage::Format_RGB32;
-}
-
-bool SGIImagePrivate::readHeader()
-{
-    return readHeader(_stream, this);
-}
-
-bool SGIImagePrivate::readHeader(QDataStream &ds, SGIImagePrivate *sgi)
-{
-    // magic
-    ds >> sgi->_magic;
-
-    // verbatim/rle
-    ds >> sgi->_rle;
-
-    // bytes per channel
-    ds >> sgi->_bpc;
-
-    // number of dimensions
-    ds >> sgi->_dim;
-
-    ds >> sgi->_xsize >> sgi->_ysize >> sgi->_zsize >> sgi->_pixmin >> sgi->_pixmax >> sgi->_unused32;
-
-    // name
-    ds.readRawData(sgi->_imagename, 80);
-    sgi->_imagename[79] = '\0';
-
-    ds >> sgi->_colormap;
-
-    for (size_t i = 0; i < sizeof(_unused); i++) {
-        ds >> sgi->_unused[i];
-    }
-
-    return ds.status() == QDataStream::Ok;
-}
-
-bool SGIImagePrivate::writeHeader()
-{
-    _stream << _magic;
+    _stream << quint16(0x01da);
     _stream << _rle << _bpc << _dim;
     _stream << _xsize << _ysize << _zsize;
     _stream << _pixmin << _pixmax;
-    _stream << _unused32;
+    _stream << quint32(0);
 
     for (int i = 0; i < 80; i++) {
         _imagename[i] = '\0';
@@ -672,20 +585,16 @@ bool SGIImagePrivate::writeHeader()
     _stream.writeRawData(_imagename, 80);
 
     _stream << _colormap;
-    for (size_t i = 0; i < sizeof(_unused); i++) {
-        _stream << _unused[i];
+    for (int i = 0; i < 404; i++) {
+        _stream << quint8(0);
     }
-    return _stream.status() == QDataStream::Ok;
 }
 
-bool SGIImagePrivate::writeRle()
+void SGIImage::writeRle()
 {
     _rle = 1;
-    //     qCDebug(LOG_RGBPLUGIN) << "writing RLE data";
-    if (!writeHeader()) {
-        return false;
-    }
-
+    //     qDebug() << "writing RLE data";
+    writeHeader();
     uint i;
 
     // write start table
@@ -702,102 +611,89 @@ bool SGIImagePrivate::writeRle()
     for (i = 0; (int)i < _rlevector.size(); i++) {
         const_cast<RLEData *>(_rlevector[i])->write(_stream);
     }
-
-    return _stream.status() == QDataStream::Ok;
 }
 
-bool SGIImagePrivate::writeVerbatim(const QImage &img, const QImage::Format &tfmt, const QColorSpace &tcs)
+void SGIImage::writeVerbatim(const QImage &img)
 {
     _rle = 0;
-    if (!writeHeader()) {
-        return false;
-    }
+    //     qDebug() << "writing verbatim data";
+    writeHeader();
 
     const QRgb *c;
     unsigned x;
     unsigned y;
 
-    ScanLineConverter scl(tfmt);
-    scl.setTargetColorSpace(tcs);
-    QByteArray ba(_xsize, char());
     for (y = 0; y < _ysize; y++) {
-        c = reinterpret_cast<const QRgb *>(scl.convertedScanLine(img, _ysize - y - 1));
+        c = reinterpret_cast<const QRgb *>(img.scanLine(_ysize - y - 1));
         for (x = 0; x < _xsize; x++) {
-            ba[x] = char(qRed(*c++));
+            _stream << quint8(qRed(*c++));
         }
-        _stream.writeRawData(ba.data(), ba.size());
     }
 
     if (_zsize == 1) {
-        return _stream.status() == QDataStream::Ok;
+        return;
     }
 
     if (_zsize != 2) {
         for (y = 0; y < _ysize; y++) {
-            c = reinterpret_cast<const QRgb *>(scl.convertedScanLine(img, _ysize - y - 1));
+            c = reinterpret_cast<const QRgb *>(img.scanLine(_ysize - y - 1));
             for (x = 0; x < _xsize; x++) {
-                ba[x] = char(qGreen(*c++));
+                _stream << quint8(qGreen(*c++));
             }
-            _stream.writeRawData(ba.data(), ba.size());
         }
 
         for (y = 0; y < _ysize; y++) {
-            c = reinterpret_cast<const QRgb *>(scl.convertedScanLine(img, _ysize - y - 1));
+            c = reinterpret_cast<const QRgb *>(img.scanLine(_ysize - y - 1));
             for (x = 0; x < _xsize; x++) {
-                ba[x] = char(qBlue(*c++));
+                _stream << quint8(qBlue(*c++));
             }
-            _stream.writeRawData(ba.data(), ba.size());
         }
 
         if (_zsize == 3) {
-            return _stream.status() == QDataStream::Ok;
+            return;
         }
     }
 
     for (y = 0; y < _ysize; y++) {
-        c = reinterpret_cast<const QRgb *>(scl.convertedScanLine(img, _ysize - y - 1));
+        c = reinterpret_cast<const QRgb *>(img.scanLine(_ysize - y - 1));
         for (x = 0; x < _xsize; x++) {
-            ba[x] = char(qAlpha(*c++));
+            _stream << quint8(qAlpha(*c++));
         }
-        _stream.writeRawData(ba.data(), ba.size());
     }
-
-    return _stream.status() == QDataStream::Ok;
 }
 
-bool SGIImagePrivate::writeImage(const QImage &image)
+bool SGIImage::writeImage(const QImage &image)
 {
-    if (image.allGray()) {
+    //     qDebug() << "writing "; // TODO add filename
+    QImage img = image;
+    if (img.allGray()) {
         _dim = 2, _zsize = 1;
     } else {
         _dim = 3, _zsize = 3;
     }
 
-    auto hasAlpha = image.hasAlphaChannel();
+    auto hasAlpha = img.hasAlphaChannel();
     if (hasAlpha) {
         _dim = 3, _zsize++;
     }
 
-    auto tcs = QColorSpace();
-    auto tfmt = image.format();
-    auto cs = image.colorSpace();
-    if (cs.isValid() && cs.colorModel() == QColorSpace::ColorModel::Cmyk && tfmt == QImage::Format_CMYK8888) {
-        tcs = QColorSpace(QColorSpace::SRgb);
-        tfmt = QImage::Format_RGB32;
-    } else if (hasAlpha && tfmt != QImage::Format_ARGB32) {
-        tfmt = QImage::Format_ARGB32;
-    } else if (!hasAlpha && tfmt != QImage::Format_RGB32) {
-        tfmt = QImage::Format_RGB32;
+    if (hasAlpha && img.format() != QImage::Format_ARGB32) {
+        img = img.convertToFormat(QImage::Format_ARGB32);
+    } else if (!hasAlpha && img.format() != QImage::Format_RGB32) {
+        img = img.convertToFormat(QImage::Format_RGB32);
+    }
+    if (img.isNull()) {
+        //         qDebug() << "can't convert image to depth 32";
+        return false;
     }
 
-    const int w = image.width();
-    const int h = image.height();
+    const int w = img.width();
+    const int h = img.height();
 
     if (w > 65535 || h > 65535) {
         return false;
     }
 
-    _magic = 0x01da;
     _bpc = 1;
     _xsize = w;
     _ysize = h;
@@ -805,15 +701,11 @@ bool SGIImagePrivate::writeImage(const QImage &image)
     _pixmax = 0;
     _colormap = NORMAL;
     _numrows = _ysize * _zsize;
-    delete[] _starttab;
-    _starttab = new (std::nothrow) quint32[_numrows];
-    if (_starttab == nullptr) {
-        return false;
-    }
+    _starttab = new quint32[_numrows];
     _rlemap.setBaseOffset(512 + _numrows * 2 * sizeof(quint32));
 
-    if (!scanData(image, tfmt, tcs)) {
-        //         qCDebug(LOG_RGBPLUGIN) << "this can't happen";
+    if (!scanData(img)) {
+        //         qDebug() << "this can't happen";
         return false;
     }
 
@@ -826,16 +718,16 @@ bool SGIImagePrivate::writeImage(const QImage &image)
     }
 
     if (verbatim_size <= rle_size) {
-        return writeVerbatim(image, tfmt, tcs);
+        writeVerbatim(img);
+    } else {
+        writeRle();
     }
-    return writeRle();
+    return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
 
 RGBHandler::RGBHandler()
-    : QImageIOHandler()
-    , d(new SGIImagePrivate)
 {
 }
 
@@ -850,65 +742,37 @@ bool RGBHandler::canRead() const
 
 bool RGBHandler::read(QImage *outImage)
 {
-    d->setDevice(device());
-    return d->readImage(*outImage);
+    SGIImage sgi(device());
+    return sgi.readImage(*outImage);
 }
 
 bool RGBHandler::write(const QImage &image)
 {
-    d->setDevice(device());
-    return d->writeImage(image);
-}
-
-bool RGBHandler::supportsOption(ImageOption option) const
-{
-    if (option == QImageIOHandler::Size) {
-        return true;
-    }
-    if (option == QImageIOHandler::ImageFormat) {
-        return true;
-    }
-    return false;
-}
-
-QVariant RGBHandler::option(ImageOption option) const
-{
-    QVariant v;
-
-    if (option == QImageIOHandler::Size) {
-        auto &&sgi = d;
-        if (sgi->isSupported()) {
-            v = QVariant::fromValue(sgi->size());
-        } else if (auto dev = device()) {
-            if (d->peekHeader(dev) && sgi->isSupported()) {
-                v = QVariant::fromValue(sgi->size());
-            }
-        }
-    }
-
-    if (option == QImageIOHandler::ImageFormat) {
-        auto &&sgi = d;
-        if (sgi->isSupported()) {
-            v = QVariant::fromValue(sgi->format());
-        } else if (auto dev = device()) {
-            if (d->peekHeader(dev) && sgi->isSupported()) {
-                v = QVariant::fromValue(sgi->format());
-            }
-        }
-    }
-
-    return v;
+    SGIImage sgi(device());
+    return sgi.writeImage(image);
 }
 
 bool RGBHandler::canRead(QIODevice *device)
 {
     if (!device) {
-        qCWarning(LOG_RGBPLUGIN) << "RGBHandler::canRead() called with no device";
+        qWarning("RGBHandler::canRead() called with no device");
         return false;
     }
 
-    SGIImagePrivate sgi;
-    return sgi.peekHeader(device) && sgi.isSupported();
+    const qint64 oldPos = device->pos();
+    const QByteArray head = device->readLine(64);
+    int readBytes = head.size();
+
+    if (device->isSequential()) {
+        while (readBytes > 0) {
+            device->ungetChar(head[readBytes-- - 1]);
+        }
+
+    } else {
+        device->seek(oldPos);
+    }
+
+    return head.size() >= 4 && head.startsWith("\x01\xda") && (head[2] == 0 || head[2] == 1) && (head[3] == 1 || head[3] == 2);
 }
 
 ///////////////////////////////////////////////////////////////////////////////

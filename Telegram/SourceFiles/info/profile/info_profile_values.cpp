@@ -9,34 +9,33 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_chat_participants.h"
 #include "apiwrap.h"
-#include "base/unixtime.h"
-#include "boxes/peers/edit_peer_permissions_box.h"
-#include "chat_helpers/stickers_emoji_pack.h"
+#include "info/profile/info_profile_phone_menu.h"
+#include "info/profile/info_profile_badge.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
 #include "countries/countries_instance.h"
-#include "data/notify/data_notify_settings.h"
-#include "data/stickers/data_custom_emoji.h"
-#include "data/data_changes.h"
-#include "data/data_channel.h"
-#include "data/data_chat.h"
-#include "data/data_folder.h"
-#include "data/data_forum_topic.h"
-#include "data/data_peer_values.h"
-#include "data/data_premium_limits.h"
-#include "data/data_saved_messages.h"
-#include "data/data_saved_sublist.h"
-#include "data/data_session.h"
-#include "data/data_shared_media.h"
-#include "data/data_user.h"
-#include "info/profile/info_profile_badge.h"
-#include "info/profile/info_profile_phone_menu.h"
-#include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
+#include "ui/wrap/slide_wrap.h"
 #include "ui/text/format_values.h" // Ui::FormatPhone
 #include "ui/text/text_utilities.h"
-#include "ui/wrap/slide_wrap.h"
+#include "lang/lang_keys.h"
+#include "data/notify/data_notify_settings.h"
+#include "data/data_peer_values.h"
+#include "data/data_saved_messages.h"
+#include "data/data_saved_sublist.h"
+#include "data/data_shared_media.h"
+#include "data/data_message_reactions.h"
+#include "data/data_folder.h"
+#include "data/data_changes.h"
+#include "data/stickers/data_custom_emoji.h"
+#include "chat_helpers/stickers_emoji_pack.h"
+#include "data/data_channel.h"
+#include "data/data_chat.h"
+#include "data/data_user.h"
+#include "data/data_forum_topic.h"
+#include "data/data_session.h"
+#include "data/data_premium_limits.h"
 #include "boxes/peers/edit_peer_permissions_box.h"
 #include "base/unixtime.h"
 #include "mogram/streamer/mogram_streamer.h"
@@ -152,8 +151,7 @@ rpl::producer<TextWithEntities> PhoneValue(not_null<UserData*> user) {
 	) | rpl::map([=](rpl::empty_value, bool hide) {
 		auto phone = Ui::FormatPhone(user->phone());
 		if (hide && user->isSelf()) {
-			// Режим стримера: глаза вместо точек.
-			return Mogram::Streamer::MaskWithEmoji(
+			phone = Mogram::Streamer::Mask(
 				Mogram::Streamer::Field::Phone,
 				phone);
 		}
@@ -252,11 +250,11 @@ rpl::producer<TextWithEntities> UsernameValue(
 			return tr::marked();
 		}
 		auto shown = '@' + username;
-		return (hide && peer->isSelf())
-			? Mogram::Streamer::MaskWithEmoji(
+		return tr::marked((hide && peer->isSelf())
+			? Mogram::Streamer::Mask(
 				Mogram::Streamer::Field::Username,
 				shown)
-			: tr::marked(shown);
+			: shown);
 	});
 }
 
@@ -286,7 +284,7 @@ rpl::producer<std::vector<TextWithEntities>> UsernamesValue(
 		) | ranges::views::transform([&](const QString &u) {
 			auto link = tr::link(u, UsernameUrl(peer, u));
 			return hide
-				? Mogram::Streamer::MaskWithEmoji(
+				? Mogram::Streamer::Mask(
 					Mogram::Streamer::Field::Username,
 					std::move(link))
 				: link;
@@ -411,7 +409,6 @@ rpl::producer<bool> NotificationsEnabledValue(
 	if (!topic) {
 		return NotificationsEnabledValue(thread->peer());
 	}
-	const auto weak = base::make_weak(topic);
 	return rpl::merge(
 		topic->session().changes().topicFlagsValue(
 			topic,
@@ -422,9 +419,7 @@ rpl::producer<bool> NotificationsEnabledValue(
 			UpdateFlag::Notifications
 		) | rpl::to_empty,
 		topic->owner().notifySettings().defaultUpdates(topic->peer())
-	) | rpl::filter([=] {
-		return (weak.get() != nullptr);
-	}) | rpl::map([=] {
+	) | rpl::map([=] {
 		return !topic->owner().notifySettings().isMuted(topic);
 	}) | rpl::distinct_until_changed();
 }
@@ -774,6 +769,16 @@ rpl::producer<bool> CanAddMemberValue(not_null<PeerData*> peer) {
 	return rpl::single(false);
 }
 
+rpl::producer<int> FullReactionsCountValue(
+		not_null<Main::Session*> session) {
+	const auto reactions = &session->data().reactions();
+	return rpl::single(rpl::empty) | rpl::then(
+		reactions->defaultUpdates()
+	) | rpl::map([=] {
+		return int(reactions->list(Data::Reactions::Type::Active).size());
+	}) | rpl::distinct_until_changed();
+}
+
 rpl::producer<bool> CanViewParticipantsValue(
 		not_null<ChannelData*> megagroup) {
 	if (megagroup->amCreator()) {
@@ -828,21 +833,6 @@ rpl::producer<EmojiStatusId> EmojiStatusIdValue(not_null<PeerData*> peer) {
 		peer,
 		Data::PeerUpdate::Flag::EmojiStatus
 	) | rpl::map([=] { return peer->emojiStatusId(); });
-}
-
-rpl::producer<EmojiStatusId> ShownEmojiStatusIdValue(
-		not_null<PeerData*> peer) {
-	if (peer->isChat()) {
-		return rpl::single(EmojiStatusId());
-	}
-	return rpl::merge(
-		EmojiStatusIdValue(peer) | rpl::to_empty,
-		peer->barSettingsValue() | rpl::to_empty
-	) | rpl::map([=] {
-		return peer->hideEmojiStatus()
-			? EmojiStatusId()
-			: peer->emojiStatusId();
-	}) | rpl::distinct_until_changed();
 }
 
 rpl::producer<QString> BirthdayLabelText(

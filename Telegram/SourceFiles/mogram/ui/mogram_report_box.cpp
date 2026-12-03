@@ -154,8 +154,8 @@ void AddOption(
 		auto path = QPainterPath();
 		path.addRoundedRect(
 			QRectF(-origin.x(), -origin.y(), card->width(), card->height()),
-			style::ConvertScale(kCardRadius),
-			style::ConvertScale(kCardRadius));
+			kCardRadius,
+			kCardRadius);
 		p.save();
 		p.setClipPath(path);
 		row->paintRipple(p, 0, 0);

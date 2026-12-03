@@ -9,13 +9,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "history/view/history_view_cursor_state.h"
 
-HistoryView::TextState LayoutItemBase::getState(
+[[nodiscard]] HistoryView::TextState LayoutItemBase::getState(
 		QPoint point,
 		StateRequest request) const {
 	return {};
 }
 
-TextSelection LayoutItemBase::adjustSelection(
+[[nodiscard]] TextSelection LayoutItemBase::adjustSelection(
 		TextSelection selection,
 		TextSelectType type) const {
 	return selection;

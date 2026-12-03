@@ -12,7 +12,7 @@ namespace Media::Capture {
 struct Result {
 	QByteArray bytes;
 	VoiceWaveform waveform;
-	crl::time duration = 0;
+	crl::time duration;
 	bool video = false;
 };
 

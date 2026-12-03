@@ -7,13 +7,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "base/binary_guard.h"
-#include "base/object_ptr.h"
 #include "base/timer.h"
-#include "ui/controls/swipe_handler_data.h"
-#include "ui/layers/layer_widget.h"
+#include "base/object_ptr.h"
+#include "base/binary_guard.h"
 #include "ui/rp_widget.h"
 #include "ui/unread_badge.h"
+#include "ui/controls/swipe_handler_data.h"
+#include "ui/layers/layer_widget.h"
 
 namespace base {
 enum class EventFilterResult;
@@ -53,10 +53,6 @@ public:
 
 	void parentResized() override;
 	void showFinished() override;
-	[[nodiscard]] crl::time animationDuration() const override {
-		// Mogram: keep the familiar left-to-right reveal, with less abrupt stop.
-		return 260;
-	}
 
 	// Mogram: те же пункты горизонтальной панелью (закрепление сверху или снизу).
 	// side: 2 сверху, 3 снизу.
@@ -75,11 +71,8 @@ private:
 		QPointer<Ui::SettingsButton> button;
 		bool toggle = false;
 		Fn<void()> alt;
-		QPointer<Ui::RpWidget> row;
-		Fn<void(bool shown, bool instant)> setShown;
 	};
 	std::vector<BarEntry> _barEntries;
-	int _coverLift = 0;
 
 	bool eventHook(QEvent *event) override;
 	void paintEvent(QPaintEvent *e) override;
@@ -98,11 +91,7 @@ private:
 	void setupEmojiStatusDismiss();
 	void setupArchive();
 	void setupMenu();
-	void applyMenuEntries(bool instant);
-	void showMenuEntriesBox();
 	void updateControlsGeometry();
-	[[nodiscard]] int coverHeight() const;
-	void setCoverLift(double progress);
 	void updateInnerControlsGeometry();
 	void initResetScaleButton();
 	void toggleAccounts();

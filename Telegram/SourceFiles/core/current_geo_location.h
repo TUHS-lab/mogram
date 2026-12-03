@@ -39,9 +39,6 @@ struct GeoLocation {
 
 struct GeoAddress {
 	QString name;
-	QString countryIso2;
-	QString country;
-	QString city;
 
 	[[nodiscard]] bool empty() const {
 		return name.isEmpty();

@@ -89,7 +89,6 @@ public:
 	struct PlayerData {
 		int64 duration = 0;
 		bool inSetShuffle = false;
-		bool updatingPosition = false;
 	};
 
 	Private();
@@ -115,10 +114,6 @@ public:
 
 	[[nodiscard]] rpl::producer<int64> seekRequests() const {
 		return _seekRequests.events();
-	}
-
-	[[nodiscard]] rpl::producer<float64> playbackRateChangeRequests() const {
-		return _playbackRateChangeRequests.events();
 	}
 
 	[[nodiscard]] rpl::producer<float64> volumeChangeRequests() const {
@@ -162,17 +157,18 @@ private:
 
 		protected:
 			void get_property(GValue *value) override {
-				auto &data = _parent->_parent->_playerData;
-				if (!data.updatingPosition) {
-					data.updatingPosition = true;
+				// prevent recursion via SystemMediaControls::setPosition
+				if (!_updating) {
+					_updating = true;
 					_parent->_parent->_updatePositionRequests.fire({});
-					data.updatingPosition = false;
+					_updating = false;
 				}
 				gi::property<int64>::get_property(value);
 			}
 
 		private:
 			const not_null<Player*> _parent;
+			bool _updating = false;
 		} _position;
 	};
 
@@ -188,7 +184,6 @@ private:
 
 	rpl::event_stream<Command> _commandRequests;
 	rpl::event_stream<int64> _seekRequests;
-	rpl::event_stream<float64> _playbackRateChangeRequests;
 	rpl::event_stream<float64> _volumeChangeRequests;
 	rpl::event_stream<> _updatePositionRequests;
 };
@@ -204,6 +199,7 @@ SystemMediaControls::Private::Private()
 	set_desktop_entry(QGuiApplication::desktopFileName().toStdString());
 	set_identity(QGuiApplication::desktopFileName().toStdString());
 	player().set_can_control(true);
+	player().set_can_seek(true);
 	player().set_maximum_rate(1.0);
 	player().set_minimum_rate(1.0);
 	player().set_playback_status("Stopped");
@@ -267,18 +263,6 @@ SystemMediaControls::Private::Private()
 			_commandRequests.fire_copy(Command::Shuffle);
 		});
 	});
-	player().property_rate().signal_notify().connect([=](
-			GObject::Object,
-			GObject::ParamSpec) {
-		base::Integration::Instance().enterFromEventLoop([&] {
-			const auto rate = player().get_rate();
-			// the spec asks to pause on rate 0
-			if (rate == 0.) {
-				_commandRequests.fire_copy(Command::Pause);
-			}
-			_playbackRateChangeRequests.fire_copy(rate);
-		});
-	});
 	player().property_volume().signal_notify().connect([=](
 			GObject::Object,
 			GObject::ParamSpec) {
@@ -292,7 +276,6 @@ void SystemMediaControls::Private::init() {
 	if (!_dbus.connection || _dbus.ownId) {
 		return;
 	}
-	const auto instanceHash = Integration::Instance().instanceHash();
 	auto object = Mpris::ObjectSkeleton::new_("/org/mpris/MediaPlayer2");
 	object.set_media_player2(*this);
 	object.set_media_player2_player(player());
@@ -301,13 +284,11 @@ void SystemMediaControls::Private::init() {
 	_dbus.objectManager.set_connection(_dbus.connection);
 	_dbus.ownId = Gio::bus_own_name_on_connection(
 		_dbus.connection,
-		std::format("org.mpris.MediaPlayer2.{}{}",
-			KSandbox::isFlatpak()
-				? qEnvironmentVariable("FLATPAK_ID").toStdString()
-				: KSandbox::isSnap()
-				? qEnvironmentVariable("SNAP_INSTANCE_NAME").toStdString()
-				: QCoreApplication::applicationName().toStdString(),
-			instanceHash.empty() ? "" : std::format("._{}", instanceHash)),
+		"org.mpris.MediaPlayer2." + (KSandbox::isFlatpak()
+			? qEnvironmentVariable("FLATPAK_ID").toStdString()
+			: KSandbox::isSnap()
+			? qEnvironmentVariable("SNAP_INSTANCE_NAME").toStdString()
+			: QCoreApplication::applicationName().toStdString()),
 		Gio::BusNameOwnerFlags::NONE_);
 }
 
@@ -361,10 +342,6 @@ void SystemMediaControls::setIsPlayPauseEnabled(bool value) {
 void SystemMediaControls::setIsStopEnabled(bool value) {
 }
 
-void SystemMediaControls::setIsSeekEnabled(bool value) {
-	_private->player().set_can_seek(value);
-}
-
 void SystemMediaControls::setPlaybackStatus(PlaybackStatus status) {
 	_private->player().set_playback_status(ConvertPlaybackStatus(status));
 }
@@ -416,7 +393,7 @@ void SystemMediaControls::setThumbnail(const QImage &thumbnail) {
 }
 
 void SystemMediaControls::setDuration(int duration) {
-	_private->playerData().duration = duration * 1000LL;
+	_private->playerData().duration = duration * 1000;
 	auto metadata = GLib::VariantDict::new_(
 		_private->player().get_metadata());
 	metadata.insert_value(
@@ -426,22 +403,27 @@ void SystemMediaControls::setDuration(int duration) {
 }
 
 void SystemMediaControls::setPosition(int position) {
-	_private->player().set_position(position * 1000LL);
-	// a reply to updatePositionRequests is not a seek
-	if (!_private->playerData().updatingPosition) {
-		_private->player().emit_seeked(position * 1000LL);
+	// get_position reads the value directly from variable
+	// in the generated C code and doesn't account for the
+	// property override. It's possible to override get_position
+	// but the C++ bindings don't let do this due to
+	// https://gitlab.gnome.org/GNOME/gobject-introspection/-/issues/183
+	//
+	// Once this is fixed, Player should be able to override get_position
+	// and it will be possible to use (get|set)_position here
+	// like other functions do with properties.
+	auto prop = _private->player().property_position();
+	const auto was = prop.get();
+	prop.set(position * 1000);
+	const auto playerPosition = prop.get();
+
+	const auto positionDifference = was - playerPosition;
+	if (positionDifference > 1000000 || positionDifference < -1000000) {
+		_private->player().emit_seeked(playerPosition);
 	}
 }
 
 void SystemMediaControls::setPlaybackRate(float64 rate) {
-	_private->player().set_rate(rate);
-}
-
-void SystemMediaControls::setPlaybackRateRange(
-		float64 minimum,
-		float64 maximum) {
-	_private->player().set_minimum_rate(minimum);
-	_private->player().set_maximum_rate(maximum);
 }
 
 void SystemMediaControls::setVolume(float64 volume) {
@@ -481,11 +463,6 @@ rpl::producer<float64> SystemMediaControls::seekRequests() const {
 	) | rpl::map([=](int64 position) {
 		return float64(position) / _private->playerData().duration;
 	});
-}
-
-auto SystemMediaControls::playbackRateChangeRequests() const
--> rpl::producer<float64> {
-	return _private->playbackRateChangeRequests();
 }
 
 rpl::producer<float64> SystemMediaControls::volumeChangeRequests() const {

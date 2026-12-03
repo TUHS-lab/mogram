@@ -35,7 +35,7 @@ static inline BOOL queryFullProcessImageName(HANDLE h, DWORD flags, LPWSTR buffe
 {
     // Resolve required symbols from the kernel32.dll
     typedef BOOL(WINAPI * QueryFullProcessImageNameWProtoType)(HANDLE, DWORD, LPWSTR, PDWORD);
-    static QueryFullProcessImageNameWProtoType queryFullProcessImageNameW = nullptr;
+    static QueryFullProcessImageNameWProtoType queryFullProcessImageNameW = 0;
     if (!queryFullProcessImageNameW) {
         QLibrary kernel32Lib(QLatin1String("kernel32.dll"), 0);
         if (kernel32Lib.isLoaded() || kernel32Lib.load()) {
@@ -59,18 +59,18 @@ static inline ProcessInfo winProcessInfo(DWORD processId)
     HANDLE handle = OpenProcess(PROCESS_QUERY_INFORMATION, TOKEN_READ, processId);
     if (handle == INVALID_HANDLE_VALUE)
         return pi;
-    HANDLE processTokenHandle = nullptr;
+    HANDLE processTokenHandle = NULL;
     if (!OpenProcessToken(handle, TOKEN_READ, &processTokenHandle) || !processTokenHandle)
         return pi;
 
     TCHAR fullProcessPath[MAX_PATH] = {0};
     DWORD fullProcessPathLength = MAX_PATH;
     if (queryFullProcessImageName(handle, 0, fullProcessPath, &fullProcessPathLength)) {
-        pi.fullPath = QString::fromUtf16(reinterpret_cast<const char16_t *>(fullProcessPath));
+        pi.fullPath = QString::fromUtf16(reinterpret_cast<const ushort *>(fullProcessPath));
     }
 
     DWORD size = 0;
-    GetTokenInformation(processTokenHandle, TokenUser, nullptr, 0, &size);
+    GetTokenInformation(processTokenHandle, TokenUser, NULL, 0, &size);
 
     if (GetLastError() == ERROR_INSUFFICIENT_BUFFER) {
         QByteArray buf;
@@ -83,8 +83,8 @@ static inline ProcessInfo winProcessInfo(DWORD processId)
             TCHAR domain[MAX_PATH] = {0};
             DWORD domainNameLength = MAX_PATH;
 
-            if (LookupAccountSid(nullptr, userToken->User.Sid, user, &userNameLength, domain, &domainNameLength, &sidNameUse))
-                pi.processOwner = QString::fromUtf16(reinterpret_cast<const char16_t *>(user));
+            if (LookupAccountSid(NULL, userToken->User.Sid, user, &userNameLength, domain, &domainNameLength, &sidNameUse))
+                pi.processOwner = QString::fromUtf16(reinterpret_cast<const ushort *>(user));
         }
     }
 
@@ -105,7 +105,7 @@ KProcessInfoList KProcessList::processInfoList()
 
     for (bool hasNext = Process32First(snapshot, &pe); hasNext; hasNext = Process32Next(snapshot, &pe)) {
         const ProcessInfo processInf = winProcessInfo(pe.th32ProcessID);
-        const QString commandName = QString::fromUtf16(reinterpret_cast<char16_t *>(pe.szExeFile));
+        const QString commandName = QString::fromUtf16(reinterpret_cast<ushort *>(pe.szExeFile));
         if (processInf.fullPath.isEmpty()) {
             rc.push_back(KProcessInfo(pe.th32ProcessID, commandName, processInf.processOwner));
         } else {

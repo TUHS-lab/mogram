@@ -142,7 +142,6 @@ struct GhostHistory {
 	int64 loadedFrom = 0;
 	bool loaded = false;
 	bool loading = false;
-	bool relinkScheduled = false;
 	base::flat_set<int64> created; // Исходные id, повторно не создаём.
 	base::flat_map<int64, HistoryItem*> byOrigin; // Для ответов на призраков.
 };
@@ -181,14 +180,7 @@ struct GhostSession {
 	session->data().itemRemoved(
 	) | rpl::on_next([=](not_null<const HistoryItem*> item) {
 		raw->items.remove(const_cast<HistoryItem*>(item.get()));
-		const auto original = raw->origin.find(const_cast<HistoryItem*>(item.get()));
-		if (original != end(raw->origin)) {
-			const auto state = raw->histories.find(item->history());
-			if (state != end(raw->histories)) {
-				state->second.byOrigin.remove(original->second);
-			}
-			raw->origin.erase(original);
-		}
+		raw->origin.remove(const_cast<HistoryItem*>(item.get()));
 	}, raw->lifetime);
 	session->lifetime().add([=] {
 		AllGhosts().erase(session);
@@ -310,7 +302,6 @@ void RelinkReplies(
 	for (const auto &block : history->blocks) {
 		for (const auto &element : block->messages) {
 			const auto item = element->data();
-			item->restoreGhostReply();
 			const auto reply = item->Get<HistoryMessageReply>();
 			if (!reply
 				|| reply->externalPeerId()
@@ -329,8 +320,7 @@ void RelinkReplies(
 // Создаёт призраков и один раз вставляет их в блоки по дате.
 void CreateGhosts(
 		not_null<Main::Session*> session,
-		std::vector<Snapshot> rows,
-		bool relink = true) {
+		std::vector<Snapshot> rows) {
 	if (!GhostsEnabled()) {
 		return;
 	}
@@ -408,15 +398,13 @@ void CreateGhosts(
 	for (const auto &history : touched) {
 		history->checkLocalMessages();
 	}
-	if (relink) {
-		for (const auto &row : rows) {
-			if (const auto history = session->data().historyLoaded(PeerId(row.peer))) {
-				touched.emplace(history);
-			}
+	for (const auto &row : rows) {
+		if (const auto history = session->data().historyLoaded(PeerId(row.peer))) {
+			touched.emplace(history);
 		}
-		for (const auto &history : touched) {
-			RelinkReplies(history, ghosts.histories[history].byOrigin);
-		}
+	}
+	for (const auto &history : touched) {
+		RelinkReplies(history, ghosts.histories[history].byOrigin);
 	}
 	if (!qEnvironmentVariableIsEmpty("MOGRAM_DEBUG_CMD")) {
 		for (const auto &item : made) {
@@ -432,62 +420,7 @@ void CreateGhosts(
 	}
 }
 
-// Восстановление больших страниц не должно занимать главный поток целиком.
-struct GhostQueue {
-	struct Page {
-		base::weak_ptr<Main::Session> session;
-		std::vector<Snapshot> rows;
-		size_t offset = 0;
-	};
-	std::deque<Page> pending;
-	base::Timer timer;
-};
-
-[[nodiscard]] GhostQueue &GhostPages() {
-	static auto result = new GhostQueue();
-	return *result;
-}
-
-void ProcessGhostPages() {
-	auto &queue = GhostPages();
-	if (queue.pending.empty()) {
-		return;
-	}
-	auto &page = queue.pending.front();
-	if (const auto session = page.session.get(); session && GhostsEnabled()) {
-		const auto end = std::min(page.offset + size_t(50), page.rows.size());
-		auto rows = std::vector<Snapshot>();
-		rows.reserve(end - page.offset);
-		while (page.offset != end) {
-			rows.push_back(std::move(page.rows[page.offset++]));
-		}
-		CreateGhosts(session, std::move(rows), end == page.rows.size());
-	} else {
-		page.offset = page.rows.size();
-	}
-	if (page.offset == page.rows.size()) {
-		queue.pending.pop_front();
-	}
-	if (!queue.pending.empty()) {
-		queue.timer.callOnce(10);
-	}
-}
-
-void QueueGhostPage(not_null<Main::Session*> session, std::vector<Snapshot> rows) {
-	if (rows.empty()) {
-		return;
-	}
-	auto &queue = GhostPages();
-	queue.pending.push_back({ base::make_weak(session), std::move(rows) });
-	if (!queue.timer.isActive()) {
-		queue.timer.setCallback(ProcessGhostPages);
-		queue.timer.callOnce(1);
-	}
-}
-
 void DestroyAllGhosts() {
-	GhostPages().timer.cancel();
-	GhostPages().pending.clear();
 	for (const auto &[session, ghosts] : AllGhosts()) {
 		auto list = std::vector<not_null<HistoryItem*>>(
 			ghosts->items.begin(),
@@ -705,63 +638,35 @@ Store &StoreFor(not_null<Main::Session*> session) {
 	return *raw;
 }
 
-std::vector<not_null<HistoryItem*>> RetainedItems(not_null<::History*> history) {
-	auto result = std::vector<not_null<HistoryItem*>>();
-	const auto ghosts = GhostsIfExist(&history->session());
-	if (!ghosts || !GhostPeerAllowed(history->peer)) {
-		return result;
-	}
-	const auto state = ghosts->histories.find(history);
-	if (state != end(ghosts->histories)) {
-		for (const auto &[id, item] : state->second.byOrigin) {
-			if (!item->isLocal() && !item->mainView()) {
-				result.push_back(item);
-			}
+void OnServerDeleted(const std::vector<not_null<HistoryItem*>> &items) {
+	auto ghosts = std::vector<Snapshot>();
+	Main::Session *ghostSession = nullptr;
+	for (const auto &item : items) {
+		if (!Eligible(item, Kind::Deleted)) {
+			continue;
 		}
+		const auto session = &item->history()->session();
+		SaveFiles(item);
+		auto snapshot = MakeSnapshot(item, Kind::Deleted);
+		if (GhostsEnabled()) {
+			ghostSession = session;
+			ghosts.push_back(snapshot);
+		}
+		StoreFor(session).push(std::move(snapshot));
 	}
-	return result;
-}
-
-bool OnServerDeleted(not_null<HistoryItem*> item) {
-	if (IsGhost(item)) {
-		return true;
+	if (ghosts.empty()) {
+		return;
 	}
-	if (!Eligible(item, Kind::Deleted)) {
-		return false;
-	}
-	const auto history = item->history();
-	const auto session = &history->session();
-	SaveFiles(item);
-	StoreFor(session).push(MakeSnapshot(item, Kind::Deleted));
-	if (!GhostsEnabled()) {
-		return false;
-	}
-
-	auto &ghosts = GhostsFor(session);
-	auto &state = ghosts.histories[history];
-	const auto id = item->id;
-	state.created.emplace(id.bare);
-	state.byOrigin.emplace(id.bare, item);
-	ghosts.items.emplace(item);
-	ghosts.origin.emplace(item, id.bare);
-	item->retainAfterServerDeletion();
-	if (!state.relinkScheduled) {
-		state.relinkScheduled = true;
-		const auto peer = history->peer->id;
-		crl::on_main(base::make_weak(session), [=] {
-			const auto loaded = session->data().historyLoaded(peer);
-			const auto ghosts = GhostsIfExist(session);
-			if (!loaded || !ghosts) {
-				return;
-			}
-			const auto i = ghosts->histories.find(loaded);
-			if (i != end(ghosts->histories)) {
-				i->second.relinkScheduled = false;
-				RelinkReplies(loaded, i->second.byOrigin);
-			}
-		});
-	}
-	return true;
+	// Оригиналы ещё не уничтожены: призраков создаём после, в главном цикле.
+	std::sort(ghosts.begin(), ghosts.end(), [](const auto &a, const auto &b) {
+		return a.id < b.id;
+	});
+	const auto weak = base::make_weak(ghostSession);
+	crl::on_main(weak, [=, rows = std::move(ghosts)]() mutable {
+		if (const auto strong = weak.get()) {
+			CreateGhosts(strong, std::move(rows));
+		}
+	});
 }
 
 namespace {
@@ -784,9 +689,7 @@ constexpr auto kSeenChunk = 150;
 constexpr auto kSeenRecent = 5000;
 
 void JournalNow(not_null<HistoryItem*> item, bool replace) {
-	if ((!Eligible(item, Kind::Deleted)
-		&& !(replace && Eligible(item, Kind::Edited)))
-		|| !IsServerMsgId(item->id)) {
+	if (!Eligible(item, Kind::Deleted) || !IsServerMsgId(item->id)) {
 		return;
 	}
 	StoreFor(&item->history()->session()).journal(
@@ -893,141 +796,12 @@ void OnBeforeEdit(
 namespace Mogram::History {
 
 bool IsGhost(not_null<const HistoryItem*> item) {
+	if (!item->isLocal()) {
+		return false;
+	}
 	const auto ghosts = GhostsIfExist(&item->history()->session());
 	return ghosts
 		&& ghosts->items.contains(const_cast<HistoryItem*>(item.get()));
-}
-
-HistoryItem *FindGhost(not_null<Main::Session*> session, FullMsgId original) {
-	const auto history = session->data().historyLoaded(original.peer);
-	const auto ghosts = GhostsIfExist(session);
-	if (!history || !ghosts) {
-		return nullptr;
-	}
-	const auto state = ghosts->histories.find(history);
-	if (state == end(ghosts->histories)) {
-		return nullptr;
-	}
-	const auto item = state->second.byOrigin.find(original.msg.bare);
-	return (item != end(state->second.byOrigin)) ? item->second : nullptr;
-}
-
-namespace {
-
-const auto kGhostReplyFragment = u"#mog-reply-v1="_q;
-
-} // namespace
-
-QString GhostReplyLink(not_null<HistoryItem*> target) {
-	const auto from = target->from();
-	const auto username = from->username();
-	const auto profile = !username.isEmpty()
-		? (u"https://t.me/"_q + username)
-		: from->isUser()
-		? (u"tg://user?id="_q + QString::number(peerToUser(from->id).bare))
-		: u"https://mog.wtf/"_q;
-	auto id = target->id.bare;
-	if (const auto ghosts = GhostsIfExist(&target->history()->session())) {
-		const auto original = ghosts->origin.find(target);
-		if (original != ghosts->origin.end()) {
-			id = original->second;
-		}
-	}
-	return profile + kGhostReplyFragment
-		+ QString::number(id) + u'.'
-		+ QString::number(from->id.value) + u'.'
-		+ QString::number(target->date());
-}
-
-HistoryItem *UnpackGhostReply(not_null<HistoryItem*> item, TextWithEntities &text) {
-	const auto marker = ranges::find_if(text.entities, [](const EntityInText &entity) {
-		return entity.type() == EntityType::CustomUrl
-			&& entity.offset() == 0
-			&& entity.data().contains(kGhostReplyFragment);
-	});
-	if (marker == text.entities.end()) {
-		return nullptr;
-	}
-	const auto block = ranges::find_if(text.entities, [](const EntityInText &entity) {
-		return entity.type() == EntityType::Blockquote && entity.offset() == 0;
-	});
-	if (block == text.entities.end() || marker->length() <= 0
-		|| marker->length() >= block->length()
-		|| block->length() >= text.text.size() - 1
-		|| text.text[marker->length()] != u'\n'
-		|| text.text[block->length()] != u'\n') {
-		return nullptr;
-	}
-	const auto url = marker->data();
-	if (!url.startsWith(u"https://t.me/"_q)
-		&& !url.startsWith(u"tg://user?id="_q)
-		&& !url.startsWith(u"https://mog.wtf/"_q)) {
-		return nullptr;
-	}
-	const auto parts = url.sliced(url.lastIndexOf(kGhostReplyFragment)
-		+ kGhostReplyFragment.size()).split(u'.');
-	if (parts.size() != 3) {
-		return nullptr;
-	}
-	bool idOk = false, authorOk = false, dateOk = false;
-	const auto id = parts[0].toLongLong(&idOk);
-	const auto author = parts[1].toULongLong(&authorOk);
-	const auto date = parts[2].toInt(&dateOk);
-	if (!idOk || !authorOk || !dateOk || !id || !author || date <= 0) {
-		return nullptr;
-	}
-	const auto history = item->history();
-	const auto ghosts = GhostsIfExist(&history->session());
-	if (!ghosts) {
-		return nullptr;
-	}
-	const auto state = ghosts->histories.find(history);
-	if (state == end(ghosts->histories)) {
-		return nullptr;
-	}
-	const auto quoteStart = marker->length() + 1;
-	const auto quote = QStringView(text.text).sliced(
-		quoteStart, block->length() - quoteStart).trimmed();
-	const auto matches = [&](not_null<HistoryItem*> target) {
-		if (target == item || target->from()->id.value != author || target->date() != date) {
-			return false;
-		}
-		const auto &original = target->originalText().text;
-		return !quote.isEmpty() && (original.isEmpty()
-			? QStringView(target->notificationText().text).contains(quote)
-			: QStringView(original).contains(quote));
-	};
-	auto result = static_cast<HistoryItem*>(nullptr);
-	// Channel IDs are shared. In private chats and basic groups, message IDs
-	// may differ between accounts, so require a unique content match there.
-	const auto exact = state->second.byOrigin.find(id);
-	if (history->peer->isChannel() && exact != end(state->second.byOrigin)
-		&& matches(exact->second)) {
-		result = exact->second;
-	} else {
-		for (const auto &[_, target] : state->second.byOrigin) {
-			if (matches(target)) {
-				if (result) {
-					return nullptr;
-				}
-				result = target;
-			}
-		}
-	}
-	if (!result) {
-		return nullptr;
-	}
-	const auto skip = block->length() + 1;
-	text.text.remove(0, skip);
-	for (auto &entity : text.entities) {
-		entity.shiftLeft(skip);
-	}
-	text.entities.erase(
-		std::remove_if(text.entities.begin(), text.entities.end(), [](const EntityInText &entity) {
-			return entity.length() <= 0;
-		}),
-		text.entities.end());
-	return result;
 }
 
 void RemoveGhost(not_null<HistoryItem*> item) {
@@ -1041,6 +815,7 @@ void RemoveGhost(not_null<HistoryItem*> item) {
 		StoreFor(session).removeOne(
 			item->history()->peer->id.value,
 			i->second);
+		ghosts->origin.erase(i);
 	}
 	ghosts->items.remove(item);
 	session->data().notifyItemsAboutToBeDestroyed({ item });
@@ -1101,7 +876,7 @@ void OnChatShown(not_null<::History*> history) {
 		std::sort(rows.begin(), rows.end(), [](const auto &a, const auto &b) {
 			return a.id < b.id;
 		});
-		QueueGhostPage(owner, std::move(rows));
+		CreateGhosts(owner, std::move(rows));
 	});
 }
 

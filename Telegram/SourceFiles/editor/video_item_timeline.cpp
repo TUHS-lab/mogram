@@ -7,12 +7,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "editor/video_item_timeline.h"
 
+#include "editor/editor_audio_menu.h"
 #include "editor/video/video_clip.h"
 #include "editor/video/video_timeline.h"
 #include "editor/video/video_timeline_seeker.h"
-#include "editor/editor_audio_menu.h"
 #include "ui/widgets/popup_menu.h"
-
 #include "styles/style_editor.h"
 
 #include <QtGui/QContextMenuEvent>
@@ -44,7 +43,6 @@ void VideoItemTimeline::setClip(std::shared_ptr<VideoClip> clip) {
 		VideoTimelineDescriptor{
 			.path = source->path,
 			.content = source->content,
-			.preview = source->thumbnail,
 			.dimensions = source->thumbnail.size(),
 			.cache = _clip->timelineFrames(),
 			.duration = _clip->duration(),
@@ -76,9 +74,7 @@ rpl::producer<crl::time> VideoItemTimeline::lengthChanges() const {
 void VideoItemTimeline::refreshTrim() {
 	if (_timeline) {
 		const auto trim = _clip->trim();
-		_timeline->setTrim(
-			trim.from,
-			trim.from + _clip->loopDuration());
+		_timeline->setTrim(trim.from, trim.till);
 	}
 }
 

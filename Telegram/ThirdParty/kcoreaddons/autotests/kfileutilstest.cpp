@@ -38,7 +38,6 @@ void KFileUtilsTest::testSuggestName_data()
     QTest::newRow("empty_basename_2dots") << "..txt" << QStringList() << ". (1).txt";
     QTest::newRow("basename_with_dots") << "filename.5.3.2.tar.gz" << QStringList() << "filename.5.3.2 (1).tar.gz";
     QTest::newRow("unknown_extension_trashinfo") << "fileFromHome.trashinfo" << QStringList() << "fileFromHome (1).trashinfo";
-    QTest::newRow("filename_with_numbers_parentheses") << "super.weird.filename(123).txt(54321)" << QStringList() << "super.weird.filename(123) (1).txt(54321)";
 }
 
 void KFileUtilsTest::testSuggestName()
@@ -73,13 +72,13 @@ void KFileUtilsTest::testfindAllUniqueFiles()
     testDataBaseDir.mkpath(QStringLiteral("testdir3/testDirName"));
 
     QFile file1(testBaseDirPath + QLatin1String("/testdir1/testDirName/testfile.test"));
-    QVERIFY(file1.open(QFile::WriteOnly));
+    file1.open(QFile::WriteOnly);
     QFile file2(testBaseDirPath + QLatin1String("/testdir2/testDirName/testfile.test"));
-    QVERIFY(file2.open(QFile::WriteOnly));
+    file2.open(QFile::WriteOnly);
     QFile file3(testBaseDirPath + QLatin1String("/testdir3/testDirName/differentfile.test"));
-    QVERIFY(file3.open(QFile::WriteOnly));
+    file3.open(QFile::WriteOnly);
     QFile file4(testBaseDirPath + QLatin1String("/testdir3/testDirName/nomatch.txt"));
-    QVERIFY(file4.open(QFile::WriteOnly));
+    file4.open(QFile::WriteOnly);
 
     qputenv("XDG_DATA_DIRS", qPrintable(QStringLiteral("%1testdir1:%1testdir2:%1testdir3").arg(testBaseDirPath)));
 

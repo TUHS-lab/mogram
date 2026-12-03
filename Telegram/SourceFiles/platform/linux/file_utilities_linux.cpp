@@ -78,13 +78,11 @@ bool UnsafeShowOpenWith(const QString &filepath) {
 	}
 
 	auto loop = GLib::MainLoop::new_();
-	auto response = guint(2);
 
-	const auto signalId = request.signal_response().connect([&response, loop](
+	const auto signalId = request.signal_response().connect([=](
 			XdpRequest::Request,
-			guint code,
+			guint,
 			GLib::Variant) mutable {
-		response = code;
 		loop.quit();
 	});
 
@@ -123,10 +121,7 @@ bool UnsafeShowOpenWith(const QString &filepath) {
 	window.show();
 	loop.run();
 
-	// WHY: OpenURI Response 0 (success) and 1 (user cancelled) both mean a
-	// chooser was shown, so don't fall back; any other Response code means
-	// none appeared and the caller falls back to the launch warning policy.
-	return (response == 0) || (response == 1);
+	return true;
 }
 
 } // namespace Unfused

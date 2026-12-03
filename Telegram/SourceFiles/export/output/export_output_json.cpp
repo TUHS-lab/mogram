@@ -11,8 +11,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "export/data/export_data_types.h"
 #include "core/utils.h"
 
-#include <cmath>
-
 #include <QtCore/QDateTime>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
@@ -51,7 +49,7 @@ QByteArray SerializeString(const QByteArray &value) {
 		} else if (ch == '\\') {
 			result.append("\\\\", 2);
 		} else if (ch >= 0 && ch < 32) {
-			result.append("\\u00", 4).append('0' + (ch >> 4));
+			result.append("\\x", 2).append('0' + (ch >> 4));
 			const auto left = (ch & 0x0F);
 			if (left >= 10) {
 				result.append('A' + (left - 10));
@@ -63,10 +61,8 @@ QByteArray SerializeString(const QByteArray &value) {
 			&& *(p + 1) == char(0x80)) {
 			if (*(p + 2) == char(0xA8)) { // Line separator.
 				result.append("\\u2028", 6);
-				p += 2;
 			} else if (*(p + 2) == char(0xA9)) { // Paragraph separator.
 				result.append("\\u2029", 6);
-				p += 2;
 			} else {
 				result.append(ch);
 			}
@@ -93,12 +89,6 @@ QByteArray StringAllowEmpty(const Data::Utf8String &data) {
 
 QByteArray StringAllowNull(const Data::Utf8String &data) {
 	return data.isEmpty() ? QByteArray("null") : SerializeString(data);
-}
-
-QByteArray FloatAllowNull(float64 value) {
-	return std::isfinite(value)
-		? Data::NumberToString(value)
-		: QByteArray("null");
 }
 
 QByteArray Indentation(int size) {
@@ -1107,10 +1097,10 @@ QByteArray SerializeRichMapPoint(
 	case Source::InputGeoPoint:
 		values.emplace_back(
 			"latitude",
-			FloatAllowNull(data.latitude));
+			Data::NumberToString(data.latitude));
 		values.emplace_back(
 			"longitude",
-			FloatAllowNull(data.longitude));
+			Data::NumberToString(data.longitude));
 		break;
 	}
 	if (data.accessHash) {
@@ -1645,11 +1635,6 @@ QByteArray SerializeMessage(
 	const auto pushAction = [&](const QByteArray &action) {
 		push("action", action);
 	};
-	const auto pushPrice = [&](CreditsAmount price) {
-		push("price_amount_whole", NumberToString(price.whole()));
-		push("price_amount_nano", NumberToString(price.nano()));
-		push("price_currency", price.ton() ? "TON" : "Stars");
-	};
 	const auto pushTTL = [&](
 			const QByteArray &label = "self_destruct_period_seconds") {
 		if (const auto ttl = message.media.ttl) {
@@ -1876,7 +1861,7 @@ QByteArray SerializeMessage(
 		push("community_id", data.communityId.bare);
 	}, [&](const ActionWebViewDataSent &data) {
 		pushAction("send_webview_data");
-		push("button_text", data.text);
+		push("text", data.text);
 	}, [&](const ActionGiftPremium &data) {
 		pushActor();
 		pushAction("send_premium_gift");
@@ -1969,21 +1954,6 @@ QByteArray SerializeMessage(
 		push("transaction_id", data.transactionId);
 	}, [&](const ActionStarGift &data) {
 		pushActor();
-		if (data.offer) {
-			pushAction(data.offerOutcome
-				? "star_gift_purchase_offer_declined"
-				: "star_gift_purchase_offer");
-			push("gift_id", data.giftId);
-			pushPrice(data.offerPrice);
-			if (data.offerOutcome) {
-				push("expired", data.offerExpired);
-			} else {
-				push("expires", data.offerExpireAt);
-				push("accepted", data.offerAccepted);
-				push("declined", data.offerDeclined);
-			}
-			return;
-		}
 		pushAction("send_star_gift");
 		push("gift_id", data.giftId);
 		push("stars", data.stars);
@@ -2045,13 +2015,17 @@ QByteArray SerializeMessage(
 				push("comment", data.rejectComment);
 			}
 		} else {
-			pushPrice(data.price);
+			push("price_amount_whole", NumberToString(data.price.whole()));
+			push("price_amount_nano", NumberToString(data.price.nano()));
+			push("price_currency", data.price.ton() ? "TON" : "Stars");
 			push("scheduled_date", data.scheduleDate);
 		}
 	}, [&](const ActionSuggestedPostSuccess &data) {
 		pushActor();
 		pushAction("suggested_post_success");
-		pushPrice(data.price);
+		push("price_amount_whole", NumberToString(data.price.whole()));
+		push("price_amount_nano", NumberToString(data.price.nano()));
+		push("price_currency", data.price.ton() ? "TON" : "Stars");
 	}, [&](const ActionSuggestedPostRefund &data) {
 		pushActor();
 		pushAction("suggested_post_refund");
@@ -2098,9 +2072,6 @@ QByteArray SerializeMessage(
 		} else {
 			push("comment", data.comment);
 		}
-		if (!message.out) {
-			push("onramp_provider_name", data.onrampProviderName);
-		}
 	}, [&](const ActionWalletTonConnectRequest &data) {
 		pushActor();
 		pushAction("ton_connect_request");
@@ -2113,10 +2084,6 @@ QByteArray SerializeMessage(
 	}, [&](const ActionNoPaidMessagesTokenUsed &data) {
 		pushActor();
 		pushAction("no_paid_messages_token_used");
-	}, [&](const ActionBotInvite &data) {
-		pushActor();
-		pushAction("bot_invite");
-		pushBare("inviter", wrapUserName(data.inviterId));
 	}, [](v::null_t) {});
 
 	if (v::is_null(message.action.content)) {
@@ -2815,7 +2782,7 @@ Result JsonWriter::writeFrequentContacts(const Data::ContactsList &data) {
 				{ "category", SerializeString(category) },
 				{ "type", SerializeString(type) },
 				{ "name", StringAllowNull(top.peer.name()) },
-				{ "rating", FloatAllowNull(top.rating) },
+				{ "rating", Data::NumberToString(top.rating) },
 			}));
 		}
 	};

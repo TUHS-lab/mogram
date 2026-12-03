@@ -11,7 +11,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/effects/glare.h"
 #include "ui/painter.h"
 #include "ui/rp_widget.h"
-
 #include "styles/style_info.h"
 
 namespace Info::Profile {

@@ -146,12 +146,7 @@ public:
 	void showSection(
 		std::shared_ptr<Window::SectionMemento> memento,
 		const SectionShow &params);
-	bool tiktokColumnShown() const;
-	void toggleTikTokColumn();
-	void clearTikTokColumn();
-
 	void updateColumnLayout();
-	void columnsRestored();
 	bool stackIsEmpty() const;
 	[[nodiscard]] std::vector<Window::SavedChat> chatStackForSave() const;
 	bool showBackFromStack(const SectionShow &params);
@@ -181,9 +176,6 @@ public:
 		not_null<Data::Thread*> thread,
 		not_null<const QMimeData*> data,
 		bool forumResolved = false);
-	void textDrop(
-		not_null<Data::Thread*> thread,
-		not_null<const QMimeData*> data);
 
 	void sendBotCommand(Bot::SendCommandRequest request);
 	void hideSingleUseKeyboard(FullMsgId replyToId);

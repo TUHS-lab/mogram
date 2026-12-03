@@ -7,49 +7,43 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/chat/attach/attach_bot_webview.h"
 
-#include "base/platform/base_platform_info.h"
-#include "base/debug_log.h"
-#include "base/invoke_queued.h"
-#include "base/qt_signal_producer.h"
-#include "base/random.h"
-#include "core/file_utilities.h"
-#include "core/shortcuts.h"
-#include "lang/lang_keys.h"
-#include "ui/boxes/confirm_box.h"
 #include "ui/chat/attach/attach_bot_downloads.h"
 #include "ui/chat/attach/attach_bot_webview_linux_shell.h"
 #include "ui/effects/radial_animation.h"
 #include "ui/effects/ripple_animation.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/layers/box_content.h"
 #include "ui/layers/standalone_layer_stack.h"
 #include "ui/platform/ui_platform_utility.h"
+#include "ui/round_rect.h"
 #include "ui/style/style_core_palette.h"
 #include "ui/text/format_values.h"
 #include "ui/text/text_utilities.h"
-#include "ui/widgets/menu/menu_add_action_callback.h"
+#include "ui/widgets/separate_panel.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/labels.h"
-#include "ui/widgets/separate_panel.h"
+#include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/wrap/padding_wrap.h"
 #include "ui/integration.h"
 #include "ui/painter.h"
 #include "ui/rect.h"
-#include "ui/round_rect.h"
 #include "ui/ui_utility.h"
 #include "lang/lang_keys.h"
 #include "core/file_utilities.h"
 #include "core/shortcuts.h"
-#include "mogram/settings/mogram_settings.h" // Mogram: Mini App DevTools.
 #include "webview/webview_embed.h"
 #include "webview/webview_dialog.h"
-#include "webview/webview_embed.h"
 #include "webview/webview_interface.h"
-
+#include "base/debug_log.h"
+#include "base/invoke_queued.h"
+#include "base/platform/base_platform_info.h"
+#include "base/qt_signal_producer.h"
+#include "base/random.h"
 #include "styles/style_chat.h"
 #include "styles/style_info.h"
+#include "styles/style_payments.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
-#include "styles/style_payments.h"
 
 #include <QtCore/QBuffer>
 #include <QtCore/QJsonDocument>
@@ -1713,7 +1707,7 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 			}
 		},
 		.terms = [=] {
-			_delegate->botOpenTermsOfService();
+			File::OpenUrl(tr::lng_mini_apps_tos_url(tr::now));
 		},
 		.privacy = [=] {
 			_delegate->botOpenPrivacyPolicy();
@@ -1816,17 +1810,14 @@ void Panel::invalidateExternalShellSession() {
 	}
 }
 
-void Panel::installExternalShellDocument(bool devTools) {
+void Panel::installExternalShellDocument() {
 	if (!_externalShell
 		|| !_externalShellBootstrapped
 		|| !_webview
 		|| _externalShellToken.isEmpty()) {
 		return;
 	}
-	// Mogram: keep an inspector entry point in the shell header.
-	_webview->window.eval(LinuxShell::InstallScript(
-		_externalShellToken,
-		devTools));
+	_webview->window.eval(LinuxShell::InstallScript(_externalShellToken));
 }
 
 void Panel::sendExternalShellBootstrap() {
@@ -2036,7 +2027,7 @@ void Panel::handleExternalShellMenuAction(const QString &id) {
 			}
 		},
 		.terms = [=] {
-			_delegate->botOpenTermsOfService();
+			File::OpenUrl(tr::lng_mini_apps_tos_url(tr::now));
 		},
 		.privacy = [=] {
 			_delegate->botOpenPrivacyPolicy();
@@ -2202,7 +2193,7 @@ void Panel::createWebviewBottom() {
 }
 
 bool Panel::createWebview(const Webview::ThemeParams &params) {
-	auto container = (RpWidget*)nullptr;
+	RpWidget *container = nullptr;
 	if (_externalShell) {
 		_externalWebviewParent = std::make_unique<RpWidget>();
 		container = _externalWebviewParent.get();
@@ -2231,11 +2222,6 @@ bool Panel::createWebview(const Webview::ThemeParams &params) {
 		container->show();
 	}
 	_externalWindowCloseRequested = false;
-	// Mogram: bot games use the regular webview inspection setting.
-	const auto devTools = (_menuButtons & MenuButton::ShareGame)
-		? std::nullopt
-		: std::make_optional(Mogram::Settings::Bool(
-			u"developer.miniapp_devtools"_q));
 	_webview = std::make_unique<WebviewWithLifetime>(
 		container,
 		Webview::WindowConfig{
@@ -2257,8 +2243,6 @@ bool Panel::createWebview(const Webview::ThemeParams &params) {
 			.shellMessageToken = _externalShell
 				? _externalShellToken
 				: QString(),
-			// Mogram: use the Mini App setting for this view.
-			.debug = devTools,
 		});
 	const auto raw = &_webview->window;
 
@@ -2289,12 +2273,12 @@ bool Panel::createWebview(const Webview::ThemeParams &params) {
 		return false;
 	}
 
-#if !defined Q_OS_WIN && !defined Q_OS_MACOS
+#if !defined Q_OS_WIN && !defined Q_OS_MAC
 	if (!_externalShell) {
 		_widget->allowChildFullScreenControls(
 			!raw->widget()->inherits("QWindowContainer"));
 	}
-#endif // !Q_OS_WIN && !Q_OS_MACOS
+#endif // !Q_OS_WIN && !Q_OS_MAC
 
 	raw->setInteractionHandler([=] {
 		_lastUserInteraction = crl::now();
@@ -2496,7 +2480,7 @@ bool Panel::createWebview(const Webview::ThemeParams &params) {
 		} else if (command == "web_app_open_scan_qr_popup") {
 			openScanQrPopup(arguments);
 		} else if (command == "web_app_share_to_story") {
-			processShareToStory(arguments);
+			openShareStory(arguments);
 		} else if (command == "web_app_request_write_access") {
 			requestWriteAccess();
 		} else if (command == "web_app_request_phone") {
@@ -2576,7 +2560,7 @@ bool Panel::createWebview(const Webview::ThemeParams &params) {
 				return;
 			}
 			_externalShellBootstrapped = true;
-			installExternalShellDocument(devTools.value_or(false));
+			installExternalShellDocument();
 			sendExternalShellBootstrap();
 		}
 	});
@@ -2964,14 +2948,10 @@ void Panel::openExternalLink(const QJsonObject &args) {
 			File::OpenUrl(url);
 		}
 	};
-	requestOpenLink(url, open);
-}
-
-void Panel::requestOpenLink(const QString &url, Fn<void()> open) {
 	if (allowOpenLink()) {
 		open();
 	} else {
-		confirmExternalLink(url, std::move(open));
+		confirmExternalLink(url, open);
 	}
 }
 
@@ -3083,27 +3063,16 @@ void Panel::openScanQrPopup(const QJsonObject &args) {
 	}, [](Webview::PopupResult) {});
 }
 
-void Panel::processShareToStory(const QJsonObject &args) {
-	const auto mediaUrl = args["media_url"].toString();
-	const auto widget = args["widget_link"];
-	auto widgetLinkUrl = widget.isObject()
-		? widget["url"].toString()
-		: QString();
-	if (!widgetLinkUrl.startsWith(u"https://"_q, Qt::CaseInsensitive)) {
-		widgetLinkUrl = QString();
-	}
-	const auto widgetLinkName = widgetLinkUrl.isEmpty()
-		? QString()
-		: widget["name"].toString();
-	_delegate->botShareToStory({
-		.mediaUrl = mediaUrl,
-		.caption = {
-			args["text"].toString(),
-			TextWithTags::Tags(),
-		},
-		.widgetLinkUrl = std::move(widgetLinkUrl),
-		.widgetLinkName = widgetLinkName,
-	});
+void Panel::openShareStory(const QJsonObject &args) {
+	showPopup({
+		.parent = webviewWindowForPopup(),
+		.text = tr::lng_bot_no_share_story(tr::now),
+		.buttons = { {
+			.id = "ok",
+			.text = tr::lng_box_ok(tr::now),
+			.type = Webview::PopupArgs::Button::Type::Ok,
+		}},
+	}, [](Webview::PopupResult) {});
 }
 
 void Panel::requestWriteAccess() {

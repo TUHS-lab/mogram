@@ -176,7 +176,7 @@ bool Window::createWebView(QWidget *parent, const WindowConfig &config) {
 		.dataRequestRedirectHost = config.dataRequestRedirectHost.toStdString(),
 		.userDataPath = userDataPath.toStdString(),
 		.userDataToken = config.storageId.token.toStdString(),
-		.debug = config.debug.value_or(OptionWebviewDebugEnabled.value()),
+		.debug = OptionWebviewDebugEnabled.value(),
 		.safe = config.safe,
 		.allowThirdPartyCookies = config.allowThirdPartyCookies,
 		.mode = config.mode,
@@ -211,7 +211,7 @@ void Window::updateTheme(
 	if (!_webview) {
 		return;
 	}
-#ifndef Q_OS_MACOS
+#ifndef Q_OS_MAC
 	const auto wrap = [](QColor color) {
 		return u"rgba(%1, %2, %3, %4)"_q
 			.arg(color.red())

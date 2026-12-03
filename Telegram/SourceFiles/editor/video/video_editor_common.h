@@ -20,7 +20,6 @@ struct VideoModifications {
 	// Target shorter side, zero means the original resolution is kept.
 	int quality = 0;
 	bool gif = false;
-	QRect canvasMediaRect;
 };
 
 struct VideoEditorData {
@@ -29,14 +28,12 @@ struct VideoEditorData {
 	QString hint;
 
 	QSize exactSize;
-	std::optional<Media::Encode::CanvasBackground> canvas;
 
 	crl::time maxDuration = 0;
 	crl::time minDuration = 0;
 	float64 fpsLimit = 0.;
 	bool removeAudio = false;
 	bool allowQuality = false;
-	bool allowGif = true;
 	bool webmSticker = false;
 	// Set when the file is re-encoded even with no modifications at all.
 	bool transcodeAlways = false;
@@ -63,7 +60,6 @@ struct VideoEditorData {
 	const QByteArray &content,
 	const VideoModifications &modifications,
 	QSize dimensions,
-	int side,
-	const VideoEditorData *data = nullptr);
+	int side);
 
 } // namespace Editor

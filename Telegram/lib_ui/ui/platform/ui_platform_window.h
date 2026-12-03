@@ -10,8 +10,6 @@
 #include "base/object_ptr.h"
 #include "ui/round_rect.h"
 
-class QScreen;
-
 namespace style {
 struct WindowTitle;
 struct TextStyle;
@@ -44,10 +42,6 @@ public:
 	[[nodiscard]] virtual not_null<RpWidget*> body();
 	[[nodiscard]] virtual RpWidget *titleWidget();
 	[[nodiscard]] virtual QMargins frameMargins();
-	[[nodiscard]] virtual QRect fitFrameInWorkArea(
-		QRect body,
-		QRect space,
-		not_null<const QScreen*> screen) const;
 	[[nodiscard]] virtual int additionalContentPadding() const;
 	[[nodiscard]] virtual auto additionalContentPaddingValue() const
 		-> rpl::producer<int>;
@@ -122,7 +116,6 @@ private:
 	void updateRoundingOverlay();
 	[[nodiscard]] bool hasShadow() const;
 	[[nodiscard]] QMargins resizeArea() const;
-	[[nodiscard]] QMargins normalResizeArea() const;
 	[[nodiscard]] Qt::Edges edgesFromPos(const QPoint &pos) const;
 	void paintBorders(QPainter &p);
 	void updateWindowMargins();

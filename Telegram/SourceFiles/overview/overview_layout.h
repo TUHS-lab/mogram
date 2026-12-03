@@ -7,10 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "core/click_handler_types.h"
-#include "layout/layout_document_generic_preview.h"
 #include "layout/layout_item_base.h"
+#include "layout/layout_document_generic_preview.h"
 #include "media/clip/media_clip_reader.h"
+#include "core/click_handler_types.h"
 #include "ui/effects/animations.h"
 #include "ui/effects/radial_animation.h"
 
@@ -22,7 +22,6 @@ struct OverviewFileLayout;
 } // namespace style
 
 namespace Data {
-struct FileOrigin;
 class Media;
 class PhotoMedia;
 class DocumentMedia;
@@ -209,8 +208,6 @@ struct MediaOptions {
 	bool storyShowPinned = false;
 	bool storyHidden = false;
 	bool storyShowHidden = false;
-	float aspectRatio = 0.;
-	std::shared_ptr<const Data::FileOrigin> origin;
 };
 
 class Photo final : public ItemBase {
@@ -244,8 +241,6 @@ private:
 	void clearSpoiler();
 
 	const not_null<PhotoData*> _data;
-	const float _aspectRatio;
-	const std::shared_ptr<const Data::FileOrigin> _origin;
 	mutable std::shared_ptr<Data::PhotoMedia> _dataMedia;
 	std::unique_ptr<Ui::SpoilerAnimation> _spoiler;
 
@@ -367,8 +362,6 @@ private:
 
 	const not_null<DocumentData*> _data;
 	PhotoData *_videoCover = nullptr;
-	const float _aspectRatio;
-	const std::shared_ptr<const Data::FileOrigin> _origin;
 	mutable std::shared_ptr<Data::DocumentMedia> _dataMedia;
 	mutable std::shared_ptr<Data::PhotoMedia> _videoCoverMedia;
 	StatusText _status;
@@ -397,8 +390,7 @@ public:
 		not_null<Delegate*> delegate,
 		not_null<HistoryItem*> parent,
 		not_null<DocumentData*> voice,
-		const style::OverviewFileLayout &st,
-		bool globalSearch);
+		const style::OverviewFileLayout &st);
 
 	void initDimensions() override;
 	void paint(Painter &p, const QRect &clip, TextSelection selection, const PaintContext *context) override;
@@ -429,17 +421,13 @@ private:
 	ClickHandlerPtr _namel;
 
 	const style::OverviewFileLayout &_st;
-	const bool _globalSearch;
 
 	Ui::Text::String _name;
 	Ui::Text::String _details;
 	Ui::Text::String _caption;
 	int _nameVersion = 0;
-	rpl::lifetime _searchNameLifetime;
 
 	void updateName();
-	void watchSearchName();
-	void updateSearchName();
 	bool updateStatusText();
 
 };
@@ -552,8 +540,7 @@ private:
 	void validateThumbnail();
 	void setupLinks(
 		const TextWithEntities &text,
-		const QString &mainUrl,
-		EntityType mainType);
+		const QString &mainUrl);
 
 	ClickHandlerPtr _photol;
 	ClickHandlerPtr _titlel;
@@ -571,16 +558,12 @@ private:
 
 	struct LinkEntry {
 		LinkEntry() = default;
-		LinkEntry(
-			const QString &url,
-			const QString &display,
-			EntityType type);
+		LinkEntry(const QString &url, const QString &display);
 
 		QString url;
 		QString display;
 		Ui::Text::String text;
 		ClickHandlerPtr handler;
-		EntityType type = EntityType::Url;
 	};
 	std::vector<LinkEntry> _links;
 

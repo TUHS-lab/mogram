@@ -6,82 +6,77 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_top_bar_widget.h"
-#include "mogram/appearance/mogram_appearance.h"
 #include "mogram/peek/mogram_peek.h"
-#include "mogram/tiktok/mogram_tiktok.h"
 #include "mogram/notes/mogram_notes.h"
-#include "mogram/music/mogram_music_presence.h"
 #include "mogram/plugins/mogram_plugin_install.h"
-#include "base/timer.h"
 #include <deque>
 
-#include "api/api_chat_participants.h"
-#include "apiwrap.h"
-#include "base/call_delayed.h"
-#include "base/unixtime.h"
-#include "boxes/add_contact_box.h"
-#include "calls/calls_instance.h"
-#include "chat_helpers/emoji_interactions.h"
-#include "core/application.h"
-#include "core/core_settings.h"
-#include "core/shortcuts.h"
-#include "data/stickers/data_custom_emoji.h"
-#include "data/data_changes.h"
-#include "data/data_channel.h"
-#include "data/data_chat.h"
-#include "data/data_folder.h"
-#include "data/data_forum.h"
-#include "data/data_forum_topic.h"
-#include "data/data_group_call.h" // GroupCall::input.
-#include "data/data_peer_values.h"
-#include "data/data_saved_messages.h"
-#include "data/data_saved_sublist.h"
-#include "data/data_send_action.h"
-#include "data/data_session.h"
-#include "data/data_stories.h"
-#include "data/data_user.h"
-#include "dialogs/dialogs_main_list.h"
-#include "history/view/history_view_send_action.h"
 #include "history/history.h"
-#include "info/profile/info_profile_values.h"
-#include "info/info_controller.h"
+#include "history/view/history_view_send_action.h"
+#include "boxes/add_contact_box.h"
+#include "ui/boxes/confirm_box.h"
 #include "info/info_memento.h"
-#include "lang/lang_keys.h"
-#include "main/main_session.h"
-#include "mainwidget.h"
-#include "mainwindow.h"
-#include "mtproto/mtproto_config.h"
+#include "info/info_controller.h"
+#include "info/profile/info_profile_values.h"
 #include "storage/storage_media_prepare.h"
 #include "storage/storage_shared_media.h"
-#include "support/support_helper.h"
-#include "ui/boxes/confirm_box.h"
-#include "ui/boxes/report_box_graphics.h" // Ui::ReportReason
-#include "ui/controls/button_context_menu.h"
+#include "mainwidget.h"
+#include "mainwindow.h"
+#include "main/main_session.h"
+#include "mtproto/mtproto_config.h"
+#include "lang/lang_keys.h"
+#include "core/shortcuts.h"
+#include "core/application.h"
+#include "core/core_settings.h"
 #include "ui/controls/userpic_button.h"
-#include "ui/effects/radial_animation.h"
-#include "ui/text/text.h"
-#include "ui/text/text_options.h"
-#include "ui/widgets/fields/input_field.h"
-#include "ui/widgets/menu/menu_add_action_callback_factory.h"
+#include "ui/wrap/fade_wrap.h"
 #include "ui/widgets/buttons.h"
+#include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/shadow.h"
-#include "ui/wrap/fade_wrap.h"
+#include "ui/widgets/menu/menu_add_action_callback_factory.h"
+#include "ui/effects/radial_animation.h"
+#include "ui/boxes/report_box_graphics.h" // Ui::ReportReason
+#include "ui/text/text.h"
+#include "ui/text/text_options.h"
 #include "ui/painter.h"
-#include "ui/ui_utility.h"
 #include "ui/unread_badge.h"
 #include "ui/unread_counter_format.h"
+#include "ui/controls/button_context_menu.h"
+#include "ui/ui_utility.h"
 #include "window/window_adaptive.h"
-#include "window/window_columns.h"
-#include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
-
-#include "styles/style_chat.h"
-#include "styles/style_dialogs.h"
-#include "styles/style_info.h"
+#include "window/window_peer_menu.h"
+#include "calls/calls_instance.h"
+#include "data/stickers/data_custom_emoji.h"
+#include "data/data_peer_values.h"
+#include "data/data_group_call.h" // GroupCall::input.
+#include "data/data_folder.h"
+#include "data/data_forum.h"
+#include "data/data_saved_messages.h"
+#include "data/data_saved_sublist.h"
+#include "data/data_session.h"
+#include "data/data_stories.h"
+#include "data/data_channel.h"
+#include "data/data_chat.h"
+#include "data/data_user.h"
+#include "data/data_changes.h"
+#include "data/data_forum_topic.h"
+#include "data/data_send_action.h"
+#include "dialogs/dialogs_main_list.h"
+#include "chat_helpers/emoji_interactions.h"
+#include "base/call_delayed.h"
+#include "base/unixtime.h"
+#include "support/support_helper.h"
+#include "apiwrap.h"
+#include "api/api_chat_participants.h"
 #include "styles/style_window.h"
+#include "styles/style_dialogs.h"
+#include "styles/style_chat.h"
+#include "styles/style_info.h"
 
 #include <QtGui/QWindow>
+#include <QtWidgets/QApplication>
 
 namespace HistoryView {
 namespace {
@@ -107,6 +102,12 @@ QString TopBarNameText(
 		}
 	}
 	return peer->topBarNameText();
+}
+
+// Mogram: живые шапки, чтобы две рядом (архив и чат) не давали уголков.
+std::vector<not_null<QWidget*>> &TopBarInstances() {
+	static auto result = std::vector<not_null<QWidget*>>();
+	return result;
 }
 
 } // namespace
@@ -138,11 +139,10 @@ TopBarWidget::TopBarWidget(
 , _groupCall(this, st::topBarGroupCall)
 , _search(this, st::topBarSearch)
 , _infoToggle(this, st::topBarInfo)
-, _tiktok(Mogram::TikTok::MakeButton(this))
 , _menuToggle(this, st::topBarMenuToggle)
 , _titlePeerText(st::windowMinWidth / 3)
 , _onlineUpdater([=] { updateOnlineDisplay(); }) {
-	setAttribute(Qt::WA_OpaquePaintEvent, !Mogram::Appearance::UseMaterial3());
+	TopBarInstances().push_back(this);
 
 	_clear->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
 	_forward->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
@@ -172,9 +172,6 @@ TopBarWidget::TopBarWidget(
 	_menuToggle->addClickHandler([=](auto) { showPeerMenu(); });
 	_menuToggle->setAcceptBoth(true, true);
 	_infoToggle->setClickedCallback([=] { toggleInfoSection(); });
-	_tiktok->setClickedCallback([=] {
-		_controller->content()->toggleTikTokColumn();
-	});
 	_back->setAcceptBoth();
 	_back->addClickHandler([=](Qt::MouseButton) {
 		InvokeQueued(_back.data(), [=] { backClicked(); });
@@ -235,9 +232,8 @@ TopBarWidget::TopBarWidget(
 		| UpdateFlag::Rights
 		| UpdateFlag::EmojiStatus
 		| UpdateFlag::Name
-		| UpdateFlag::BarSettings
 	) | rpl::on_next([=](const Data::PeerUpdate &update) {
-		if ((update.flags & (UpdateFlag::Name | UpdateFlag::BarSettings))
+		if ((update.flags & UpdateFlag::Name)
 			&& (update.peer == titleNamePeer())) {
 			TopBarWidget::update();
 		}
@@ -268,8 +264,8 @@ TopBarWidget::TopBarWidget(
 	}, lifetime());
 
 	rpl::combine(
-		_controller->columns().thirdSectionInfoEnabledValue(),
-		_controller->columns().tabbedReplacedWithInfoValue()
+		Core::App().settings().thirdSectionInfoEnabledValue(),
+		Core::App().settings().tabbedReplacedWithInfoValue()
 	) | rpl::on_next([=] {
 		updateInfoToggleActive();
 	}, lifetime());
@@ -289,7 +285,12 @@ TopBarWidget::TopBarWidget(
 	_cancelChoose->setAccessibleName(tr::lng_cancel(tr::now));
 }
 
-TopBarWidget::~TopBarWidget() = default;
+TopBarWidget::~TopBarWidget() {
+	auto &all = TopBarInstances();
+	all.erase(
+		ranges::remove(all, not_null<QWidget*>(this)),
+		end(all));
+}
 
 Main::Session &TopBarWidget::session() const {
 	return _controller->session();
@@ -487,22 +488,14 @@ void TopBarWidget::showCallMenu() {
 }
 
 void TopBarWidget::toggleInfoSection() {
-	// Mogram: return to chat info when it shares the right column.
-	if (_controller->content()->tiktokColumnShown()) {
-		const auto restoreInfo = _controller->columns().thirdSectionInfoEnabled();
-		_controller->content()->toggleTikTokColumn();
-		if (restoreInfo) {
-			return;
-		}
-	}
 	const auto isThreeColumn = _controller->adaptive().isThreeColumn();
 	if (isThreeColumn
-		&& (_controller->columns().thirdSectionInfoEnabled()
-			|| _controller->columns().tabbedReplacedWithInfo())) {
+		&& (Core::App().settings().thirdSectionInfoEnabled()
+			|| Core::App().settings().tabbedReplacedWithInfo())) {
 		_controller->closeThirdSection();
 	} else if (_activeChat.key.peer()) {
 		if (_controller->canShowThirdSection()) {
-			_controller->columns().setThirdSectionInfoEnabled(true);
+			Core::App().settings().setThirdSectionInfoEnabled(true);
 			Core::App().saveSettingsDelayed();
 			if (isThreeColumn) {
 				_controller->showSection(
@@ -565,50 +558,69 @@ void TopBarWidget::paintEvent(QPaintEvent *e) {
 	const auto slidingTop = std::max(selectedButtonsTop, searchFieldTop);
 
 	// Mogram: шапка чата со скруглёнными нижними углами, как карточка в профиле.
-	if (Mogram::Appearance::UseMaterial3()) {
+	{
 		auto hq = PainterHighQualityEnabler(p);
 		// Под скруглёнными углами шапки виден цвет плашки ниже (как музыка в профиле).
-		auto stripBelow = QColor();
-		if (const auto parent = parentWidget()) {
-			// Mogram: use the first strip's surface, including in the light palette.
-			const auto findStrip = [&](QWidget *container, int top) {
-				for (const auto child : container->children()) {
-					const auto w = qobject_cast<QWidget*>(child);
-					if (w && w->isVisible() && w->height() > 0
-						&& std::abs(w->y() - top) <= st::lineWidth) {
-						const auto color = w->property("mog-strip-background").value<QColor>();
-						if (color.isValid()) {
-							return color;
-						}
-					}
-				}
-				return QColor();
-			};
-			const auto bottom = y() + height();
-			stripBelow = findStrip(parent, bottom);
-			if (!stripBelow.isValid()) {
-				for (const auto child : parent->children()) {
-					const auto w = qobject_cast<QWidget*>(child);
-					if (w && w->isVisible() && w->property("mog-strip-stack").toBool()
-						&& std::abs(w->y() - bottom) <= st::lineWidth) {
-						stripBelow = findStrip(w, 0);
-						break;
-					}
-				}
+		auto stripBelow = false;
+		// Плашки закрепа и перевода лежат где угодно во вложенных
+		// контейнерах (в разделах чата глубже, чем в обычном чате), поэтому
+		// ищем их по всем окнам, а не по детям родителя.
+		const auto owner = window();
+		for (const auto w : QApplication::allWidgets()) {
+			if (w == this
+				|| !w->isVisible()
+				|| w->height() <= 4
+				|| w->window() != owner
+				|| !w->property("mog-strip").toBool()) {
+				continue;
+			}
+			const auto rel = mapFromGlobal(w->mapToGlobal(QPoint()));
+			if (rel.y() >= st::topBarHeight - 4
+				&& rel.y() <= st::topBarHeight + 40
+				&& rel.x() < width()
+				&& rel.x() + w->width() > 0) {
+				stripBelow = true;
+				break;
 			}
 		}
-		const auto radius = style::ConvertScale(22);
-		p.fillRect(
-			QRect(0, st::topBarHeight - radius, width(), radius),
-			stripBelow.isValid() ? stripBelow : st::topBarBg->c.darker(112));
 		p.setPen(Qt::NoPen);
 		p.setBrush(st::topBarBg);
-		p.drawRoundedRect(
-			QRectF(0, -radius, width(), st::topBarHeight + radius),
-			radius,
-			radius);
-	} else {
-		p.fillRect(QRect(0, 0, width(), st::topBarHeight), st::topBarBg);
+		// Рядом другая шапка (архив слева, чат справа): нижняя линия
+		// одна простая, без уголков.
+		auto neighbor = false;
+		auto leftmost = false;
+		for (const auto other : TopBarInstances()) {
+			if (other != this && other->isVisible()) {
+				neighbor = true;
+				leftmost = (mapToGlobal(QPoint()).x()
+					< other->mapToGlobal(QPoint()).x());
+				break;
+			}
+		}
+		if (neighbor && leftmost && !stripBelow) {
+			// Архив слева: скруглён только самый левый нижний угол.
+			const auto r = 22.;
+			const auto w = double(width());
+			const auto h = double(st::topBarHeight);
+			auto path = QPainterPath();
+			path.moveTo(0, 0);
+			path.lineTo(w, 0);
+			path.lineTo(w, h);
+			path.lineTo(r, h);
+			path.arcTo(QRectF(0, h - 2 * r, 2 * r, 2 * r), 270, -90);
+			path.closeSubpath();
+			p.drawPath(path);
+		} else if (stripBelow
+				|| neighbor
+				|| (_activeChat.section != Section::History)) {
+			// Над закрепом и в разделах (комментарии, закреплённые, отложенные)
+			// нижний край шапки ровный, без уголков.
+			p.drawRect(QRectF(0, 0, width(), st::topBarHeight));
+		} else {
+			// Без закрепа нижний край ровный: скруглённые углы давали
+			// прозрачные клинья по краям шапки.
+			p.drawRect(QRectF(0, 0, width(), st::topBarHeight));
+		}
 	}
 	if (slidingTop < 0) {
 		p.translate(0, slidingTop + st::topBarHeight);
@@ -917,12 +929,6 @@ void TopBarWidget::mousePressEvent(QMouseEvent *e) {
 			if (!rootChatsListBar()) {
 				InvokeQueued(this, [=] { backClicked(); });
 			}
-		} else if (_info && _info->isVisible()
-			&& _info->geometry().contains(e->pos())
-			&& _listeningTrack.current()) {
-			// Mogram: only the avatar opens the shared track.
-			Mogram::Music::Presence::OpenTrack(
-				_controller, _listeningTrack.current());
 		} else {
 			infoClicked();
 		}
@@ -981,21 +987,6 @@ void TopBarWidget::setActiveChat(
 
 	_activeChat = activeChat;
 	_titlePeerText.clear();
-	_listeningLifetime.destroy();
-	_listeningTrack = Mogram::Music::Presence::Track();
-	// Mogram: bind the status to the direct chat and its own account.
-	if (activeChat.section == Dialogs::EntryState::Section::History
-		&& activeChat.key.history() && !activeChat.key.topic()) {
-		if (const auto user = activeChat.key.history()->peer->asUser()) {
-			Mogram::Music::Presence::Watch(
-				user,
-				this,
-				[=](Mogram::Music::Presence::Track track) {
-					_listeningTrack = std::move(track);
-				},
-				_listeningLifetime);
-		}
-	}
 	_back->clearState();
 	update();
 
@@ -1051,13 +1042,6 @@ void TopBarWidget::setActiveChat(
 			) | rpl::on_next([=](const QString &name) {
 				_titlePeerText.setText(st::dialogsTextStyle, name);
 				_titlePeerTextOnline = false;
-				update();
-			}, _activeChatLifetime);
-
-			session().changes().topicUpdates(
-				topic,
-				Data::TopicUpdate::Flag::Title
-			) | rpl::on_next([=] {
 				update();
 			}, _activeChatLifetime);
 
@@ -1193,40 +1177,6 @@ void TopBarWidget::refreshInfoButton() {
 	if (_info) {
 		_info->setAttribute(Qt::WA_TransparentForMouseEvents);
 		_info->setAccessibleName(tr::lng_settings_section_info(tr::now));
-		// Mogram: draw the ring above the photo, including video avatars.
-		const auto info = _info.data();
-		const auto ring = Ui::CreateChild<Ui::RpWidget>(info);
-		ring->setAttribute(Qt::WA_TransparentForMouseEvents);
-		info->sizeValue() | rpl::on_next([=](QSize size) {
-			ring->resize(size);
-		}, ring->lifetime());
-		ring->paintOn([=](QPainter &p) {
-			const auto &st = infoButtonStyle();
-			const auto x = st.photoPosition.x() < 0
-				? (ring->width() - st.photoSize) / 2
-				: st.photoPosition.x();
-			const auto y = st.photoPosition.y() < 0
-				? (ring->height() - st.photoSize) / 2
-				: st.photoPosition.y();
-			Mogram::Music::Presence::PaintRing(
-				p,
-				ring->myrtlrect(x, y, st.photoSize, st.photoSize));
-		});
-		_listeningTrack.value() | rpl::on_next([=](
-				const Mogram::Music::Presence::Track &track) {
-			ring->setVisible(bool(track));
-			info->setAccessibleName(track
-				? track.title
-				: tr::lng_settings_section_info(tr::now));
-		}, ring->lifetime());
-		info->setClickedCallback([=] {
-			if (_listeningTrack.current()) {
-				Mogram::Music::Presence::OpenTrack(
-					_controller, _listeningTrack.current());
-			} else {
-				infoClicked();
-			}
-		});
 		if (_back && _info) {
 			QWidget::setTabOrder(_back.data(), _info.data());
 		}
@@ -1341,8 +1291,15 @@ void TopBarWidget::updateControlsGeometry() {
 			if (button->isHidden()) {
 				continue;
 			}
-			const auto left = (button == first) ? large : small;
-			const auto right = (button == last) ? large : small;
+			// Mogram: каждая кнопка выделения полностью скруглена, без
+			// «склеенных» квадратных внутренних углов.
+			// Форма как в оригинале: у крайних кнопок скруглённая внешняя
+			// сторона. Радиус не больше половины высоты, иначе контур ломается.
+			const auto maxRadius = button->height() / 2;
+			const auto big = std::min(large, maxRadius);
+			const auto little = std::min(small, maxRadius);
+			const auto left = (button == first) ? big : little;
+			const auto right = (button == last) ? big : little;
 			button->setCornerRadii(left, right, left, right);
 		}
 	}
@@ -1431,15 +1388,6 @@ void TopBarWidget::updateControlsGeometry() {
 		_infoToggle->moveToRight(_rightTaken, otherButtonsTop);
 		_rightTaken += _infoToggle->width();
 	}
-	_tiktok->setVisible(!hasSelected
-		&& !_searchMode
-		&& !_chooseForReportReason
-		&& _activeChat.key.peer()
-		&& _controller->canShowThirdSection());
-	if (!_tiktok->isHidden()) {
-		_tiktok->moveToRight(_rightTaken, otherButtonsTop);
-		_rightTaken += _tiktok->width();
-	}
 	if (!_call->isHidden() || !_groupCall->isHidden()) {
 		_call->moveToRight(_rightTaken, otherButtonsTop);
 		_groupCall->moveToRight(_rightTaken, otherButtonsTop);
@@ -1490,9 +1438,7 @@ void TopBarWidget::finishAnimating() {
 void TopBarWidget::setAnimatingMode(bool enabled) {
 	if (_animatingMode != enabled) {
 		_animatingMode = enabled;
-		setAttribute(
-			Qt::WA_OpaquePaintEvent,
-			!_animatingMode && !Mogram::Appearance::UseMaterial3());
+		setAttribute(Qt::WA_OpaquePaintEvent, false);
 		finishAnimating();
 	} else if (!enabled) {
 		finishAnimating();
@@ -1514,13 +1460,10 @@ void TopBarWidget::updateControlsVisibility() {
 
 
 	const auto isOneColumn = _controller->adaptive().isOneColumn();
-
-	// MainWidget is already gone while the window clears its widgets.
-	const auto main = _controller->widget()->sessionContent();
 	const auto backVisible = !rootChatsListBar()
 		&& (isOneColumn
 			|| (_activeChat.section == Section::ChatsList)
-			|| (main && !main->stackIsEmpty()));
+			|| !_controller->content()->stackIsEmpty());
 	_back->setVisible(backVisible && !_chooseForReportReason);
 	_cancelChoose->setVisible(_chooseForReportReason.has_value());
 	updateInfoButtonVisibility();
@@ -2019,8 +1962,8 @@ void TopBarWidget::updateUnreadBadge() {
 
 void TopBarWidget::updateInfoToggleActive() {
 	auto infoThirdActive = _controller->adaptive().isThreeColumn()
-		&& (_controller->columns().thirdSectionInfoEnabled()
-			|| _controller->columns().tabbedReplacedWithInfo());
+		&& (Core::App().settings().thirdSectionInfoEnabled()
+			|| Core::App().settings().tabbedReplacedWithInfo());
 	auto iconOverride = infoThirdActive
 		? &st::topBarInfoActive
 		: nullptr;

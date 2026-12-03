@@ -34,6 +34,12 @@ public:
     void _k_result();
 };
 
+KJobUiDelegate::KJobUiDelegate()
+    : QObject()
+    , d(new KJobUiDelegatePrivate(this))
+{
+}
+
 KJobUiDelegate::KJobUiDelegate(Flags flags)
     : QObject()
     , d(new KJobUiDelegatePrivate(this))
@@ -94,10 +100,11 @@ bool KJobUiDelegate::isAutoWarningHandlingEnabled() const
     return d->autoWarningHandling;
 }
 
-void KJobUiDelegate::slotWarning(KJob *job, const QString &message)
+void KJobUiDelegate::slotWarning(KJob *job, const QString &plain, const QString &rich)
 {
     Q_UNUSED(job)
-    Q_UNUSED(message)
+    Q_UNUSED(plain)
+    Q_UNUSED(rich)
 }
 
 void KJobUiDelegate::connectJob(KJob *job)

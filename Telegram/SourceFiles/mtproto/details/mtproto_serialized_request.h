@@ -63,6 +63,7 @@ public:
 	[[nodiscard]] mtpMsgId getMsgId() const;
 
 	void setSeqNo(uint32 seqNo);
+	[[nodiscard]] uint32 getSeqNo() const;
 
 	void addPadding(bool forAuthKeyInner);
 	[[nodiscard]] uint32 messageSize() const;
@@ -88,11 +89,9 @@ public:
 
 	SerializedRequest after;
 	crl::time lastSentTime = 0;
-	crl::time lastStateCheckTime = 0;
 	mtpRequestId requestId = 0;
 	bool needsLayer = false;
 	bool forceSendInContainer = false;
-	bool delivered = false;
 
 };
 

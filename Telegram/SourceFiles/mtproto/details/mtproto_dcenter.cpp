@@ -132,19 +132,18 @@ bool Dcenter::releaseKeyCreationOnDone(
 		CreatingKeyType type,
 		const AuthKeyPtr &temporaryKey,
 		const AuthKeyPtr &persistentKeyUsedForBind) {
-	const auto index = IndexByType(type);
-	Expects(_creatingKeys[index]);
+	Expects(_creatingKeys[IndexByType(type)]);
+	Expects(_temporaryKeys[IndexByType(type)] == nullptr);
 	Expects(temporaryKey != nullptr);
 
 	QWriteLocker lock(&_mutex);
-	Expects(_temporaryKeys[index] == nullptr);
-	_creatingKeys[index] = false;
 	if (type == CreatingKeyType::Persistent) {
 		_persistentKey = persistentKeyUsedForBind;
 	} else if (_persistentKey != persistentKeyUsedForBind) {
 		return false;
 	}
-	_temporaryKeys[index] = temporaryKey;
+	_temporaryKeys[IndexByType(type)] = temporaryKey;
+	_creatingKeys[IndexByType(type)] = false;
 	_connectionInited = false;
 
 	DEBUG_LOG(("AuthKey Info: Dcenter::releaseKeyCreationOnDone(%1, %2, %3)."
@@ -157,12 +156,10 @@ bool Dcenter::releaseKeyCreationOnDone(
 }
 
 void Dcenter::releaseKeyCreationOnFail(CreatingKeyType type) {
-	const auto index = IndexByType(type);
-	Expects(_creatingKeys[index]);
+	Expects(_creatingKeys[IndexByType(type)]);
+	Expects(_temporaryKeys[IndexByType(type)] == nullptr);
 
-	QReadLocker lock(&_mutex);
-	Expects(_temporaryKeys[index] == nullptr);
-	_creatingKeys[index] = false;
+	_creatingKeys[IndexByType(type)] = false;
 }
 
 } // namespace details

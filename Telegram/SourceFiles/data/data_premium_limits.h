@@ -22,6 +22,7 @@ public:
 
 	[[nodiscard]] int similarChannelsDefault() const;
 	[[nodiscard]] int similarChannelsPremium() const;
+	[[nodiscard]] int similarChannelsCurrent() const;
 
 	[[nodiscard]] int gifsDefault() const;
 	[[nodiscard]] int gifsPremium() const;
@@ -37,6 +38,7 @@ public:
 
 	[[nodiscard]] int dialogShareableFiltersDefault() const;
 	[[nodiscard]] int dialogShareableFiltersPremium() const;
+	[[nodiscard]] int dialogShareableFiltersCurrent() const;
 
 	[[nodiscard]] int dialogFiltersChatsDefault() const;
 	[[nodiscard]] int dialogFiltersChatsPremium() const;
@@ -44,6 +46,7 @@ public:
 
 	[[nodiscard]] int dialogFiltersLinksDefault() const;
 	[[nodiscard]] int dialogFiltersLinksPremium() const;
+	[[nodiscard]] int dialogFiltersLinksCurrent() const;
 
 	[[nodiscard]] int dialogsPinnedDefault() const;
 	[[nodiscard]] int dialogsPinnedPremium() const;
@@ -71,6 +74,7 @@ public:
 
 	[[nodiscard]] int uploadMaxDefault() const;
 	[[nodiscard]] int uploadMaxPremium() const;
+	[[nodiscard]] int uploadMaxCurrent() const;
 
 	[[nodiscard]] int aboutLengthDefault() const;
 	[[nodiscard]] int aboutLengthPremium() const;
@@ -84,19 +88,6 @@ public:
 
 	[[nodiscard]] int aiComposeSavedTonesDefault() const;
 	[[nodiscard]] int aiComposeSavedTonesPremium() const;
-
-	[[nodiscard]] int storyCaptionLengthDefault() const;
-	[[nodiscard]] int storyCaptionLengthPremium() const;
-	[[nodiscard]] int storyCaptionLengthCurrent() const;
-
-	[[nodiscard]] int storiesExpiringDefault() const;
-	[[nodiscard]] int storiesExpiringPremium() const;
-
-	[[nodiscard]] int storiesSentWeeklyDefault() const;
-	[[nodiscard]] int storiesSentWeeklyPremium() const;
-
-	[[nodiscard]] int storiesSentMonthlyDefault() const;
-	[[nodiscard]] int storiesSentMonthlyPremium() const;
 
 private:
 	[[nodiscard]] int appConfigLimit(

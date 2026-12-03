@@ -59,7 +59,6 @@ struct PeerQrImageArgs {
 	PeerQrGiftRest gift;
 	QPointF layerOffset;
 	float64 layerBand = 0.;
-	QImage profileCard;
 };
 
 [[nodiscard]] QImage RenderPeerQrImage(PeerQrImageArgs args);
@@ -74,8 +73,7 @@ public:
 		anim::type animated = anim::type::instant);
 	void setUsername(const QString &username);
 	void setCountdown(const QString &countdown);
-	void setProfileCard(QImage card);
-	void setCardGeometry(QRect card, QRectF centerReach);
+	void setCardGeometry(QRect card);
 	void setCardPlacement(QPointF topLeft, float64 scale);
 	void setAppearance(PeerQrAppearance appearance, anim::type animated);
 	void setEmojiSource(PeerQrEmojiSource source);
@@ -87,8 +85,6 @@ public:
 	[[nodiscard]] rpl::producer<PeerQrColors> colorsValue() const;
 	[[nodiscard]] rpl::producer<not_null<QTouchEvent*>> touchPresses() const;
 	[[nodiscard]] PeerQrImageArgs prepareImage() const;
-	// Mogram: capture the profile and its live layers without editor controls.
-	[[nodiscard]] Fn<bool(QImage&)> prepareProfileGif();
 	// the child's control tint lands on the clean backdrop inside its shape
 	void addControl(
 		not_null<QWidget*> control,
@@ -111,10 +107,6 @@ private:
 	struct CardPlacement {
 		QPointF topLeft;
 		float64 scale = 1.;
-	};
-	struct Background {
-		QImage image;
-		QPointF center;
 	};
 	struct Wave {
 		QImage from;
@@ -178,13 +170,10 @@ private:
 	void checkAnimation();
 	[[nodiscard]] bool animationCallback(crl::time now);
 	[[nodiscard]] QPointF gradientCenter() const;
-	[[nodiscard]] QRectF gradientReach(QPointF center) const;
-	[[nodiscard]] QRect backgroundSource(QPointF center) const;
 	[[nodiscard]] bool backgroundStale() const;
-	[[nodiscard]] Fn<Background()> prepareBackground() const;
+	[[nodiscard]] Fn<QImage()> prepareBackground();
 	void requestBackground();
-	void applyBackground(Background background);
-	void paintBackground(QPainter &p, QRect area) const;
+	void applyBackground(QImage image);
 	[[nodiscard]] QRegion covered() const;
 	void updateField();
 	[[nodiscard]] QRectF cardRect() const;
@@ -200,12 +189,12 @@ private:
 	rpl::event_stream<not_null<QTouchEvent*>> _touchPresses;
 	const std::unique_ptr<Card> _card;
 	std::unique_ptr<Countdown> _countdown;
-	Background _background;
+	const std::array<QImage, 4> _corners;
+	QImage _background;
+	QPointF _backgroundCenter;
 	QString _link;
 	QString _username;
-	QImage _profileCard;
 	QRect _cardGeometry;
-	QRectF _cardReach;
 	std::optional<CardPlacement> _cardPlacement;
 	std::optional<Wave> _wave;
 	PeerQrEmojiSource _emojiSource;

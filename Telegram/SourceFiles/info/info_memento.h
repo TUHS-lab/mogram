@@ -7,11 +7,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "base/object_ptr.h"
-#include "dialogs/dialogs_key.h"
-#include "info/info_wrap_widget.h"
 #include "ui/rp_widget.h"
+#include "info/info_wrap_widget.h"
+#include "dialogs/dialogs_key.h"
 #include "window/section_memento.h"
+#include "base/object_ptr.h"
 
 namespace Api {
 struct WhoReadList;
@@ -25,7 +25,6 @@ namespace Data {
 class ForumTopic;
 class SavedMessages;
 class SavedSublist;
-class Thread;
 struct ReactionId;
 } // namespace Data
 
@@ -44,14 +43,7 @@ struct Tag;
 } // namespace Downloads
 
 class ContentMemento;
-class Memento;
 class WrapWidget;
-
-struct MementoThreadLifetime {
-	Memento *memento = nullptr;
-	Fn<void(not_null<Data::Thread*>)> removeFromWrap;
-	rpl::lifetime lifetime;
-};
 
 class Memento final : public Window::SectionMemento {
 public:
@@ -68,10 +60,7 @@ public:
 		std::shared_ptr<Api::WhoReadList> whoReadIds,
 		FullMsgId contextId,
 		Data::ReactionId selected);
-	explicit Memento(
-		std::vector<std::shared_ptr<ContentMemento>> stack,
-		std::vector<std::unique_ptr<MementoThreadLifetime>> threadLifetimes
-			= {});
+	explicit Memento(std::vector<std::shared_ptr<ContentMemento>> stack);
 
 	object_ptr<Window::SectionWidget> createWidget(
 		QWidget *parent,
@@ -99,13 +88,6 @@ public:
 	}
 
 	static std::shared_ptr<Memento> Default(not_null<PeerData*> peer);
-	static std::shared_ptr<Memento> ProfileWithMediaTab(
-		not_null<PeerData*> peer,
-		Storage::SharedMediaType mediaTab);
-	[[nodiscard]] static std::unique_ptr<MementoThreadLifetime> WatchThread(
-		not_null<Data::Thread*> thread,
-		rpl::producer<> destroyed,
-		Fn<void(not_null<Data::Thread*>)> removeFromWrap = nullptr);
 
 	~Memento();
 
@@ -144,13 +126,7 @@ private:
 		not_null<Data::SavedSublist*> sublist,
 		Section section);
 
-	void removeThread(not_null<Data::Thread*> thread);
-	[[nodiscard]] bool hasDyingContent() const;
-	[[nodiscard]] History *removeDyingContent();
-
 	std::vector<std::shared_ptr<ContentMemento>> _stack;
-	std::vector<std::unique_ptr<MementoThreadLifetime>> _threadLifetimes;
-	std::vector<base::weak_ptr<Data::Thread>> _prunedThreads;
 	rpl::event_stream<> _removeRequests;
 	rpl::lifetime _lifetime;
 

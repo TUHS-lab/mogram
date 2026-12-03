@@ -8,18 +8,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "ui/rp_widget.h"
-#include "base/timer.h"
-#include "inline_bots/inline_bot_layout_item.h"
-#include "mtproto/sender.h"
 #include "ui/abstract_button.h"
 #include "ui/widgets/tooltip.h"
 #include "ui/effects/animations.h"
 #include "ui/effects/panel_animation.h"
 #include "ui/widgets/shadow.h"
-#include "ui/widgets/tooltip.h"
-#include "ui/abstract_button.h"
-#include "ui/cached_round_corners.h"
-#include "ui/rp_widget.h"
+#include "base/timer.h"
+#include "mtproto/sender.h"
+#include "inline_bots/inline_bot_layout_item.h"
 
 namespace Api {
 struct SendOptions;
@@ -89,6 +85,7 @@ protected:
 	void paintEvent(QPaintEvent *e) override;
 
 private:
+	void moveByBottom();
 	void paintContent(QPainter &p);
 
 	style::margins innerPadding() const;

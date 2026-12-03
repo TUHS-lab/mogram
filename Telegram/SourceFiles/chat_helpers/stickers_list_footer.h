@@ -59,7 +59,7 @@ enum class ValidateIconAnimations {
 
 struct GifSection {
 	DocumentData *document = nullptr;
-	EmojiPtr emoji = nullptr;
+	EmojiPtr emoji;
 
 	friend inline constexpr auto operator<=>(
 		GifSection,

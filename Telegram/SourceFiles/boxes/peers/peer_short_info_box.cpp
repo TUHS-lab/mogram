@@ -9,9 +9,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/event_filter.h"
 #include "core/application.h"
-#include "main/main_session.h"
-#include "core/ui_integration.h" // TextContext: глаза стримера.
-#include "mogram/streamer/mogram_streamer.h"
 #include "info/profile/info_profile_text.h"
 #include "info/profile/info_profile_values.h"
 #include "lang/lang_keys.h"
@@ -19,19 +16,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/streaming/media_streaming_player.h"
 #include "ui/effects/radial_animation.h"
 #include "ui/image/image_prepare.h"
+#include "ui/painter.h"
 #include "ui/text/text_utilities.h"
+#include "ui/widgets/labels.h"
 #include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
-#include "ui/widgets/labels.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/scroll_area.h"
 #include "ui/wrap/slide_wrap.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/wrap/wrap.h"
-#include "ui/painter.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
-
 #include "styles/style_boxes.h"
 #include "styles/style_info.h"
 #include "styles/style_layers.h"
@@ -625,12 +621,6 @@ void PeerShortInfoCover::refreshBarImages() {
 }
 
 void PeerShortInfoCover::refreshLabelsGeometry() {
-	const auto statusWidth = _st.size - _st.statusPosition.x();
-	_name->resizeToWidth(_st.size - _st.namePosition.x());
-	_status->resizeToWidth(statusWidth);
-	if (_additionalStatus) {
-		_additionalStatus->resizeToWidth(statusWidth);
-	}
 	const auto statusTop = _st.size
 		- _st.statusPosition.y()
 		- _status->height();
@@ -675,11 +665,9 @@ PeerShortInfoBox::PeerShortInfoBox(
 	rpl::producer<QString> status,
 	rpl::producer<PeerShortInfoUserpic> userpic,
 	Fn<bool()> videoPaused,
-	const style::ShortInfoBox *stOverride,
-	not_null<Main::Session*> session)
+	const style::ShortInfoBox *stOverride)
 : _st(stOverride ? *stOverride : st::shortInfoBox)
 , _type(type)
-, _session(session)
 , _fields(std::move(fields))
 , _topRoundBackground(this)
 , _scroll(this, st::shortInfoScroll)
@@ -757,8 +745,6 @@ void PeerShortInfoBox::prepare() {
 void PeerShortInfoBox::prepareRows() {
 	using namespace Info::Profile;
 
-	const auto context = Core::TextContext({ .session = _session });
-
 	auto addInfoLineGeneric = [&](
 			rpl::producer<QString> &&label,
 			rpl::producer<TextWithEntities> &&text,
@@ -769,9 +755,7 @@ void PeerShortInfoBox::prepareRows() {
 			rpl::duplicate(text),
 			_st.label,
 			textSt,
-			st::shortInfoLabeledPadding,
-			st::defaultPopupMenu,
-			context);
+			st::shortInfoLabeledPadding);
 		_rows->add(object_ptr<Ui::OverrideMargins>(
 			_rows.get(),
 			std::move(line.wrap)));
@@ -817,16 +801,7 @@ void PeerShortInfoBox::prepareRows() {
 		tr::lng_context_copy_link(tr::now));
 	addInfoOneLine(
 		tr::lng_info_mobile_label(),
-		rpl::combine(
-			phoneValue(),
-			Mogram::Streamer::ActiveValue(Mogram::Streamer::Field::Phone)
-		) | rpl::map([=](QString phone, bool hide) {
-			return (hide && _type == PeerShortInfoType::Self)
-				? Mogram::Streamer::MaskWithEmoji(
-					Mogram::Streamer::Field::Phone,
-					phone)
-				: tr::marked(phone);
-		}),
+		phoneValue() | rpl::map(tr::marked),
 		tr::lng_profile_copy_phone(tr::now));
 	auto label = _fields.current().isBio
 		? tr::lng_info_bio_label()
@@ -834,16 +809,7 @@ void PeerShortInfoBox::prepareRows() {
 	addInfoLine(std::move(label), aboutValue(), _st.labeled);
 	addInfoOneLine(
 		tr::lng_info_username_label(),
-		rpl::combine(
-			usernameValue(),
-			Mogram::Streamer::ActiveValue(Mogram::Streamer::Field::Username)
-		) | rpl::map([=](TextWithEntities username, bool hide) {
-			return (hide && _type == PeerShortInfoType::Self)
-				? Mogram::Streamer::MaskWithEmoji(
-					Mogram::Streamer::Field::Username,
-					std::move(username))
-				: username;
-		}),
+		usernameValue(),
 		tr::lng_context_copy_mention(tr::now));
 	addInfoOneLine(
 		birthdayLabel(),

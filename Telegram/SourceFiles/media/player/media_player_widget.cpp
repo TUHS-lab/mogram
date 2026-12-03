@@ -47,29 +47,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_item_helpers.h"
-#include "lang/lang_keys.h"
-#include "main/main_session.h"
-#include "media/audio/media_audio.h"
-#include "media/player/media_player_button.h"
-#include "media/player/media_player_dropdown.h"
-#include "media/player/media_player_instance.h"
-#include "media/player/media_player_volume_controller.h"
-#include "media/view/media_view_playback_progress.h"
-#include "platform/platform_specific.h"
 #include "storage/storage_account.h"
-#include "ui/effects/ripple_animation.h"
-#include "ui/text/format_song_document_name.h"
-#include "ui/text/format_values.h"
-#include "ui/widgets/menu/menu_action.h"
-#include "ui/widgets/buttons.h"
-#include "ui/widgets/continuous_sliders.h"
-#include "ui/widgets/dropdown_menu.h"
-#include "ui/widgets/labels.h"
-#include "ui/widgets/popup_menu.h"
-#include "ui/widgets/shadow.h"
-#include "ui/wrap/fade_wrap.h"
+#include "main/main_session.h"
 #include "window/window_session_controller.h"
-
 #include "styles/style_media_player.h"
 #include "styles/style_mogram_motion.h"
 #include "ui/effects/animations.h"
@@ -155,8 +135,7 @@ public:
 	: FilledSlider(parent, st)
 	, _st(st)
 	, _waveAnimation([=] {
-		if (!_wavy
-			|| (!_playing && !_strength.animating())
+		if ((!_playing && !_strength.animating())
 			|| !isVisible()
 			|| PowerSaving::On(PowerSaving::kAnimations)) {
 			return false;
@@ -164,14 +143,6 @@ public:
 		update();
 		return true;
 	}) {
-		Mogram::Settings::BoolValue(u"player.expressive_seek"_q)
-		| rpl::on_next([=](bool enabled) {
-			_wavy = enabled;
-			if (!_wavy) {
-				_waveAnimation.stop();
-			}
-			update();
-		}, lifetime());
 	}
 
 	void setPlaying(bool playing) {
@@ -179,9 +150,6 @@ public:
 			return;
 		}
 		_playing = playing;
-		if (!_wavy) {
-			return;
-		}
 		_strength.start([=] { update(); }, playing ? 0. : 1., playing ? 1. : 0., 450, anim::easeOutCubic);
 		if (!_waveAnimation.animating()) {
 			_waveAnimation.start();
@@ -191,10 +159,6 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		if (!_wavy) {
-			FilledSlider::paintEvent(e);
-			return;
-		}
 		auto p = QPainter(this);
 		PainterHighQualityEnabler hq(p);
 		const auto disabled = isDisabled();
@@ -262,7 +226,6 @@ private:
 	const style::FilledSlider &_st;
 	Ui::Animations::Basic _waveAnimation;
 	Ui::Animations::Simple _strength;
-	bool _wavy = false;
 	bool _playing = false;
 
 };
@@ -319,9 +282,6 @@ Widget::Widget(
 		[=](bool over) { markOver(over); },
 		[=](bool lastNonDefault) { return speedLookup(lastNonDefault); },
 		[=](float64 speed) { saveSpeed(speed); })) {
-	_speedController->setApplySpeed([=](float64 speed) {
-		instance()->setPlaybackSpeed(speed);
-	});
 	_speedController->realtimeValue(
 	) | rpl::on_next([=](float64 speed) {
 		_speedToggle->setSpeed(speed);
@@ -451,6 +411,10 @@ Widget::Widget(
 	Mogram::Music::LyricsAvailabilityChanges(
 	) | rpl::on_next(updateLyricsToggle, lifetime());
 	updateLyricsToggle();
+	// Mogram: без lyrics аватарки комментариев стоят на полосе прогресса.
+	Mogram::Music::AttachCommentsToPlayer(
+		_controller, this, _playbackSlider.data(), true,
+		[=] { return _type == AudioMsgId::Type::Song; });
 	_lyricsToggle->setClickedCallback([=] {
 		Mogram::Music::ToggleLyricsPanel(_controller, this);
 		_lyricsToggle->update();
@@ -1031,7 +995,9 @@ int Widget::songTextWidth() const {
 }
 
 int Widget::songButtonsLeft() const {
-	// Mogram: по центру между названием и таймером.
+	// По центру между названием и таймером.
+	const auto fade = st::mediaPlayerControlsFade.width();
+	const auto controls = getTimeRight() + _timeLabel->width() + fade;
 	// Не зависит от ширины названия, чтобы кнопки не прыгали между треками.
 	const auto textStart = getNameLeft();
 	const auto controlsLeft = _rightControls->x()

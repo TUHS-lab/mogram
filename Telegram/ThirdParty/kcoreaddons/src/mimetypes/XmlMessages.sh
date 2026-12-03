@@ -1,13 +1,13 @@
 function get_files
 {
-    echo kde6.xml
+    echo kde5.xml
 }
 
 function po_for_file
 {
     case "$1" in
-       kde6.xml)
-           echo kde6_xml_mimetypes.po
+       kde5.xml)
+           echo kde5_xml_mimetypes.po
        ;;
     esac
 }
@@ -15,7 +15,7 @@ function po_for_file
 function tags_for_file
 {
     case "$1" in
-       kde6.xml)
+       kde5.xml)
            echo comment
        ;;
     esac

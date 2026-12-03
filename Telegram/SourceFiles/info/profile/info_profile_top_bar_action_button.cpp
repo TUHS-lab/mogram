@@ -6,42 +6,26 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_top_bar_action_button.h"
-#include "mogram/appearance/mogram_appearance.h"
 
-#include "lottie/lottie_icon.h"
 #include "ui/effects/animation_value.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/painter.h"
 #include "ui/rect.h"
-
-#include "styles/style_info.h"
+#include "lottie/lottie_icon.h"
 #include "styles/style_layers.h"
+#include "styles/style_info.h"
 
 namespace Info::Profile {
 namespace {
 
-int ActionRadius() {
-	return Mogram::Appearance::UseMaterial3() ? 20 : st::boxRadius;
-}
+constexpr auto kActionRadius = 20;
+
+} // namespace
+
+namespace {
 
 constexpr auto kIconFadeStart = 0.4;
 constexpr auto kIconFadeRange = 1.0 - kIconFadeStart;
-
-// A label shrinks before it gets elided.
-[[nodiscard]] style::font FittingFont(const QString &text, int width) {
-	const auto &font = st::infoProfileTopBarActionButtonFont;
-	if (font->width(text) <= width) {
-		return font;
-	}
-	const auto min = st::infoProfileTopBarActionButtonMinFontSize;
-	for (auto size = font->size() - 1; size > min; --size) {
-		auto smaller = style::font(size, font->flags(), font->family());
-		if (smaller->width(text) <= width) {
-			return smaller;
-		}
-	}
-	return style::font(min, font->flags(), font->family());
-}
 
 } // namespace
 
@@ -135,18 +119,6 @@ void TopBarActionButton::setStyle(const TopBarActionButtonStyle &style) {
 	update();
 }
 
-void TopBarActionButton::setDragHover(bool hover) {
-	if (_dragHover == hover) {
-		return;
-	}
-	_dragHover = hover;
-	_overAnimation.start(
-		[=] { update(); },
-		_dragHover ? 0. : 1.,
-		_dragHover ? 1. : 0.,
-		st::universalDuration);
-}
-
 void TopBarActionButton::paintEvent(QPaintEvent *e) {
 	auto p = Painter(this);
 
@@ -154,34 +126,20 @@ void TopBarActionButton::paintEvent(QPaintEvent *e) {
 		/ st::infoProfileTopBarActionButtonSize;
 	p.setOpacity(progress);
 
-	const auto radius = ActionRadius();
 	p.setPen(Qt::NoPen);
 	p.setBrush(_bgColor);
 	{
 		auto hq = PainterHighQualityEnabler(p);
-		p.drawRoundedRect(rect(), radius, radius);
+		p.drawRoundedRect(rect(), kActionRadius, kActionRadius);
 
 		const auto hovered = _rippleColor
-			? _overAnimation.value((isOver() || _dragHover) ? 1. : 0.)
+			? _overAnimation.value(isOver() ? 1. : 0.)
 			: 0.;
 		if (hovered > 0.) {
 			p.setOpacity(progress * hovered);
 			p.setBrush(*_rippleColor);
-			p.drawRoundedRect(rect(), radius, radius);
+			p.drawRoundedRect(rect(), kActionRadius, kActionRadius);
 			p.setOpacity(progress);
-		}
-		if (_dragHover) {
-			const auto border = st::infoProfileTopBarActionButtonDragBorder;
-			const auto half = border / 2.;
-			p.setPen(QPen(
-				_fgColor ? *_fgColor : st::windowBoldFg->c,
-				border));
-			p.setBrush(Qt::NoBrush);
-			p.drawRoundedRect(
-				QRectF(rect()).marginsRemoved(
-					{ half, half, half, half }),
-				st::boxRadius - half,
-				st::boxRadius - half);
 		}
 	}
 
@@ -227,6 +185,8 @@ void TopBarActionButton::paintEvent(QPaintEvent *e) {
 		p.setPen(st::windowBoldFg);
 	}
 
+	p.setFont(st::infoProfileTopBarActionButtonFont);
+
 	const auto textScale = std::max(kIconFadeStart, progress);
 	const auto textRect = rect()
 		- QMargins(0, st::infoProfileTopBarActionButtonTextTop, 0, 0);
@@ -235,13 +195,9 @@ void TopBarActionButton::paintEvent(QPaintEvent *e) {
 	p.scale(textScale, textScale);
 	p.translate(-textCenter);
 
-	const auto available = textRect.width()
-		- 2 * st::infoProfileTopBarActionButtonTextPadding;
-	const auto font = FittingFont(_text, available);
-	p.setFont(font);
-	const auto elidedText = font->elided(
+	const auto elidedText = st::infoProfileTopBarActionButtonFont->elided(
 		_text,
-		available,
+		textRect.width(),
 		Qt::ElideMiddle);
 	p.drawText(textRect, elidedText, style::al_top);
 }
@@ -262,7 +218,7 @@ void TopBarActionButton::onStateChanged(
 }
 
 QImage TopBarActionButton::prepareRippleMask() const {
-	return Ui::RippleAnimation::RoundRectMask(size(), ActionRadius());
+	return Ui::RippleAnimation::RoundRectMask(size(), kActionRadius);
 }
 
 QPoint TopBarActionButton::prepareRippleStartPosition() const {

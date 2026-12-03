@@ -12,8 +12,6 @@
 #include <QtCore/QString>
 #include <QtCore/QStringList>
 #include <QtGui/QImage>
-#include <optional>
-#include <variant>
 #include <vector>
 
 namespace Mogram::Music {
@@ -22,7 +20,6 @@ struct Track {
 	QString id;
 	QString title;
 	QString artist;
-	QString videoId;         // ролик YouTube Music, если трек оттуда
 	QString artworkUrl;      // 100x100, для крупной заменить на t500x500
 	QString permalink;
 	QString transcodingUrl;  // выбранный вариант потока (progressive mp3 или hls)
@@ -39,10 +36,7 @@ struct Track {
 	qint64 playbackCount = 0;
 	qint64 likesCount = 0;
 	qint64 createdAt = 0;    // unix time
-	QString uploaderName;
 };
-
-[[nodiscard]] QStringList TrackArtistNames(const Track &track);
 
 struct SearchResult {
 	std::vector<Track> tracks;
@@ -78,15 +72,13 @@ void LoadRelatedPage(
 	const QString &cursor,
 	Fn<void(RelatedPage)> done);
 
-// Треки исполнителя SoundCloud. limit <= 0 загружает все страницы каталога.
+// Последние треки исполнителя.
 void UserTracks(
 	const QString &userId,
 	int limit,
-	Fn<void(std::vector<Track>)> done,
-	bool includeUnavailable = false);
+	Fn<void(std::vector<Track>)> done);
 
 struct ArtistInfo {
-	// Числовой SoundCloud id или yt:UC... для родного профиля YouTube Music.
 	QString id;
 	QString name;
 	QString avatarUrl;
@@ -96,21 +88,7 @@ struct ArtistInfo {
 // Публичный профиль исполнителя SoundCloud, включая аватар и обложку страницы.
 void LoadArtistInfo(
 	const QString &userId,
-	Fn<void(ArtistInfo)> done,
-	bool refresh = false);
-
-void ResolveTrackArtist(
-	const Track &track,
-	const QString &name,
 	Fn<void(ArtistInfo)> done);
-
-enum class ReleaseKind {
-	Unknown,
-	Album,
-	Single,
-	Ep,
-	Compilation,
-};
 
 struct Album {
 	QString id;
@@ -118,26 +96,7 @@ struct Album {
 	QString artist;
 	QString artworkUrl;
 	int trackCount = 0;
-	QString artistId;
-	ReleaseKind releaseKind = ReleaseKind::Unknown;
-	int releaseYear = 0;
-	// nullopt: some of the track artwork is unknown.
-	std::optional<QString> backdropArtworkUrl;
 };
-
-void LoadArtistAlbums(
-	const QString &userId,
-	Fn<void(std::vector<Album>)> done);
-
-enum class SearchCategory { All, Tracks, Playlists, Albums, Artists };
-
-using CatalogItem = std::variant<Track, Album, ArtistInfo>;
-
-// Разнородные результаты в порядке релевантности SoundCloud.
-void SearchCatalog(
-	const QString &query,
-	SearchCategory category,
-	Fn<void(std::vector<CatalogItem>, QString error)> done);
 
 // Альбомы по запросу.
 void SearchAlbums(
@@ -159,12 +118,10 @@ void TrackAlbums(
 	const QString &trackId,
 	Fn<void(std::vector<Album>)> done);
 
-// Треки альбома по порядку: числовой id SoundCloud или yt:... YouTube Music.
+// Треки альбома по порядку: недостающие в ответе подгружаются отдельно по id.
 void AlbumTracks(
 	const QString &albumId,
 	Fn<void(std::vector<Track>, QString error)> done);
-
-void LoadAlbumBackdrop(const Album &album, Fn<void(QString)> done);
 
 // Поиск с произвольным лимитом (для подбора кандидатов).
 void SearchLimited(
@@ -172,19 +129,10 @@ void SearchLimited(
 	int limit,
 	Fn<void(std::vector<Track>)> done);
 
-using AudioFileDone = Fn<void(const QString &path, const QString &error)>;
-
 // Скачивает трек (HLS склеивается) в кэш и отдаёт путь к файлу. Уже скачанный отдаётся сразу.
 void Download(
 	const Track &track,
-	AudioFileDone done);
-
-// Объединяет запросы к одному файлу и обновляет общий LRU кэша аудио.
-void LoadCachedAudio(
-	const QString &key,
-	const QString &cachedPath,
-	Fn<void(AudioFileDone)> load,
-	AudioFileDone done);
+	Fn<void(const QString &path, const QString &error)> done);
 
 // Картинка по ссылке (обложки). Результат кэшируется в памяти.
 void LoadImage(const QString &url, Fn<void(QImage)> done);

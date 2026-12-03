@@ -7,19 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_inner_widget.h"
 
-#include "api/api_peer_photo.h"
-#include "apiwrap.h"
-#include "data/data_changes.h"
-#include "data/data_channel.h"
-#include "data/data_file_origin.h"
-#include "data/data_forum_topic.h"
-#include "data/data_peer.h"
-#include "data/data_photo.h"
-#include "data/data_saved_sublist.h"
-#include "data/data_user.h"
 #include "info/info_controller.h"
 #include "info/info_memento.h"
 #include "info/info_wrap_widget.h"
+#include "info/profile/info_profile_widget.h"
 #include "info/profile/tabs/adapters/info_profile_tab_chats.h"
 #include "info/profile/tabs/adapters/info_profile_tab_media.h"
 #include "info/profile/tabs/adapters/info_profile_tab_members.h"
@@ -28,42 +19,44 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/profile/tabs/adapters/info_profile_tab_saved.h"
 #include "info/profile/tabs/adapters/info_profile_tab_stories.h"
 #include "info/profile/tabs/info_profile_tabs_host.h"
-#include "info/profile/info_profile_actions.h"
-#include "info/profile/info_profile_bot_media_previews.h"
 #include "info/profile/info_profile_icon.h"
 #include "info/profile/info_profile_members.h"
+#include "info/profile/info_profile_music_button.h"
 #include "info/profile/info_profile_shared_media_classic.h"
 #include "info/profile/info_profile_top_bar.h"
+#include "info/profile/info_profile_actions.h"
 #include "info/profile/info_profile_values.h"
-#include "info/profile/info_profile_widget.h"
 #include "info/saved/info_saved_music_widget.h"
 #include "data/data_changes.h"
 #include "data/data_channel.h"
+#include "data/data_document.h"
 #include "data/data_forum_topic.h"
 #include "data/data_peer.h"
 #include "data/data_photo.h"
 #include "data/data_file_origin.h"
 #include "data/data_user.h"
+#include "data/data_saved_music.h"
 #include "data/data_saved_sublist.h"
+#include "info/saved/info_saved_music_common.h"
+#include "info_profile_actions.h"
 #include "main/main_session.h"
 #include "apiwrap.h"
 #include "api/api_peer_photo.h"
 #include "lang/lang_keys.h"
-#include "main/main_session.h"
 #include "ui/text/custom_emoji_helper.h"
+#include "ui/text/format_song_document_name.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/checkbox.h"
 #include "ui/widgets/labels.h"
 #include "ui/widgets/scroll_area.h"
 #include "ui/widgets/shadow.h"
 #include "ui/wrap/fade_wrap.h"
-#include "ui/wrap/slide_wrap.h"
 #include "ui/wrap/vertical_layout.h"
+#include "ui/wrap/slide_wrap.h"
 #include "ui/new_badges.h"
 #include "ui/painter.h"
-#include "ui/ui_utility.h"
 #include "ui/vertical_list.h"
-
+#include "ui/ui_utility.h"
 #include "styles/style_info.h"
 
 namespace Info {
@@ -82,6 +75,26 @@ constexpr auto kMembersInlineMax = 5;
 	}) | rpl::map([](int count) {
 		return (count > kMembersInlineMax);
 	}) | rpl::take(1);
+}
+
+void AddSavedMusic(
+		not_null<Ui::VerticalLayout*> layout,
+		not_null<Controller*> controller,
+		not_null<PeerData*> peer,
+		rpl::producer<std::optional<QColor>> topBarColor) {
+	const auto wrap = layout->add(
+		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+			layout,
+			object_ptr<Ui::VerticalLayout>(layout)));
+	Info::Saved::SetupSavedMusic(
+		wrap->entity(),
+		controller,
+		peer,
+		std::move(topBarColor));
+	using namespace rpl::mappers;
+	wrap->toggleOn(
+		wrap->entity()->heightValue() | rpl::map(_1 > 0),
+		anim::type::instant);
 }
 
 void AddUnofficialSecurityRiskWarning(
@@ -176,25 +189,28 @@ object_ptr<Ui::RpWidget> InnerWidget::setupContent(
 	auto result = object_ptr<Ui::VerticalLayout>(parent);
 
 	if (!_savedMessages) {
+		const auto musicPeer = _sublist
+			? _sublist->sublistPeer().get()
+			: _peer.get();
+		AddSavedMusic(
+			result.data(),
+			_controller,
+			musicPeer,
+			_topBarColor.value());
 		if (const auto user = _peer->asUser()) {
 			AddUnofficialSecurityRiskWarning(result.data(), user);
 		}
 	}
 
-	const auto skip = st::infoProfileSkip;
-	Ui::AddSkip(result.data(), skip + style::ConvertScale(5));
-	auto blocks = Ui::VerticalBlocks(result.data(), {
-		.skip = skip,
-		.duration = st::infoSlideDuration,
-	});
+	auto stack = SectionStack(result.data());
 	if (_topic && _topic->creating()) {
-		Ui::AddSkip(result.data(), skip);
+		stack.finalize();
 		return result;
 	}
 
 	if (!_savedMessages) {
-		AddDetailsBlocks(
-			blocks,
+		BuildProfileDetailsSections(
+			stack,
 			_controller,
 			_peer,
 			_topic,
@@ -203,7 +219,6 @@ object_ptr<Ui::RpWidget> InnerWidget::setupContent(
 	}
 
 	const auto thirdColumn = (_controller->wrap() == Wrap::Side);
-	const auto bot = (_topic || _sublist) ? nullptr : _peer->asBot();
 	const auto tabs = UseProfileMediaTabs() && !thirdColumn;
 	auto sharedTracker = Ui::MultiSlideTracker();
 	if (!tabs) {
@@ -217,16 +232,21 @@ object_ptr<Ui::RpWidget> InnerWidget::setupContent(
 			sharedTracker);
 		const auto raw = sharedMediaWidget.data();
 		_sharedMediaWrap = raw;
-		AddProfileCard(blocks, { .widget = std::move(sharedMediaWidget) });
+		stack.addPlainSeparator();
+		stack.add(Section{
+			.widget = std::move(sharedMediaWidget),
+			.shown = raw->toggledValue(),
+		});
 	}
 
-	const auto appendSharedTabs = [&](auto &tabs) {
+	const auto addTabsHost = [&] {
 		using namespace rpl::mappers;
 		const auto tabsPeer = _sublist ? _sublist->sublistPeer() : _peer;
 		const auto topicRootId = _topic ? _topic->rootId() : MsgId();
 		const auto monoforumPeerId = _sublist
 			? _sublist->sublistPeer()->id
 			: PeerId();
+		auto tabs = std::vector<MediaTabDescriptor>();
 		const auto countValue = [&](Storage::SharedMediaType type) {
 			return SharedMediaCountValue(
 				_peer,
@@ -269,9 +289,9 @@ object_ptr<Ui::RpWidget> InnerWidget::setupContent(
 		}
 		if (!_topic && !_savedMessages) {
 			tabs.push_back(MakeStoriesTabDescriptor(tabsPeer));
-		}
-		if (!_topic && !_savedMessages && !_sublist) {
-			tabs.push_back(MakeGiftsTabDescriptor(_peer));
+			if (!_sublist) {
+				tabs.push_back(MakeGiftsTabDescriptor(_peer));
+			}
 		}
 		if ((_peer->isChat() || _peer->isMegagroup())
 			&& !_peer->isMonoforum()
@@ -300,15 +320,6 @@ object_ptr<Ui::RpWidget> InnerWidget::setupContent(
 				tabs.push_back(MakeSimilarPeersTabDescriptor(_peer));
 			}
 		}
-	};
-	const auto addTabsHost = [&] {
-		auto descriptors = std::vector<MediaTabDescriptor>();
-		if (bot) {
-			descriptors.push_back(MakeBotMediaPreviewsTab(bot));
-		}
-		if (tabs) {
-			appendSharedTabs(descriptors);
-		}
 		auto tabsHost = object_ptr<TabsHost>(
 			result.data(),
 			TabsHost::Descriptor{
@@ -322,7 +333,7 @@ object_ptr<Ui::RpWidget> InnerWidget::setupContent(
 						_onlineCount.fire_copy(count);
 					},
 				},
-				.tabs = std::move(descriptors),
+				.tabs = std::move(tabs),
 			});
 		const auto raw = tabsHost.data();
 		_tabsHost = raw;
@@ -334,7 +345,11 @@ object_ptr<Ui::RpWidget> InnerWidget::setupContent(
 				(request.ymax < 0) ? -1 : (request.ymax + shift),
 			});
 		}, raw->lifetime());
-		AddProfileCard(blocks, { .widget = std::move(tabsHost) });
+		stack.addPlainSeparator();
+		stack.add(Section{
+			.widget = std::move(tabsHost),
+			.shown = raw->heightValue() | rpl::map(_1 > 0),
+		});
 	};
 	if (_topic || _sublist || _savedMessages) {
 		if (tabs) {
@@ -345,13 +360,28 @@ object_ptr<Ui::RpWidget> InnerWidget::setupContent(
 				_tabsDocked = true;
 			}
 		}
-		Ui::AddSkip(result.data(), skip);
+		stack.finalize();
 		return result;
 	}
-	AddProfileCard(blocks, {
-		.widget = SetupChannelMembersAndManage(_controller, result.data(), _peer),
-	});
-	AddActionsBlocks(blocks, _controller, _peer);
+	if (auto manage = SetupChannelMembersAndManage(
+			_controller,
+			result.data(),
+			_peer)) {
+		const auto raw = static_cast<Ui::SlideWrap<Ui::RpWidget>*>(
+			manage.data());
+		stack.addPlainSeparator();
+		stack.add(Section{
+			.widget = std::move(manage),
+			.shown = raw->toggledValue(),
+		});
+	}
+	if (auto actions = SetupActions(_controller, result.data(), _peer)) {
+		stack.addPlainSeparator();
+		stack.add(Section{
+			.widget = std::move(actions),
+			.shown = rpl::single(true),
+		});
+	}
 	if ((_peer->isChat() || _peer->isMegagroup())
 		&& !_peer->isMonoforum()) {
 		auto shown = [&]() -> rpl::producer<bool> {
@@ -362,16 +392,17 @@ object_ptr<Ui::RpWidget> InnerWidget::setupContent(
 				return !inTab;
 			});
 		}();
-		AddProfileCard(blocks, makeMembersPart(result.data(), std::move(shown)));
+		stack.addPlainSeparator();
+		stack.add(makeMembersSection(result.data(), std::move(shown)));
 	}
-	if (tabs || bot) {
+	if (tabs) {
 		addTabsHost();
 	}
-	Ui::AddSkip(result.data(), skip);
+	stack.finalize();
 	return result;
 }
 
-Ui::VerticalBlocks::Part InnerWidget::makeMembersPart(
+Section InnerWidget::makeMembersSection(
 		not_null<QWidget*> parent,
 		rpl::producer<bool> shown) {
 	auto wrap = object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
@@ -408,7 +439,7 @@ Ui::VerticalBlocks::Part InnerWidget::makeMembersPart(
 			*toggled = (count > 0);
 		}, _members->lifetime());
 	}, raw->lifetime());
-	return {
+	return Section{
 		.widget = std::move(wrap),
 		.shown = raw->toggledValue(),
 	};
@@ -515,22 +546,18 @@ bool InnerWidget::hasFlexibleTopBar() const {
 
 base::weak_qptr<Ui::RpWidget> InnerWidget::createPinnedToTop(
 		not_null<Ui::RpWidget*> parent) {
-	const auto shown = _sublist ? _sublist->sublistPeer().get() : _peer.get();
 	const auto content = Ui::CreateChild<TopBar>(
 		parent,
 		TopBar::Descriptor{
 			.controller = _controller->parentController(),
 			.key = _controller->key(),
 			.wrap = _controller->wrapValue(),
-			.peer = _sublist ? shown : nullptr,
+			.peer = _sublist ? _sublist->sublistPeer().get() : nullptr,
 			.backToggles = _backToggles.value(),
 			.showFinished = _showFinished.events(),
 			.customStatus = (_savedMessages
 				? SavedChatsCountStatus(&_peer->session())
 				: rpl::producer<TextWithEntities>()),
-			.showSavedMusic = [controller = _controller, shown] {
-				controller->showSection(Info::Saved::MakeMusic(shown));
-			},
 		});
 	content->backRequest(
 	) | rpl::start_to_stream(_backClicks, content->lifetime());
@@ -551,6 +578,7 @@ base::weak_qptr<Ui::RpWidget> InnerWidget::createPinnedToTop(
 				members->setGroupByRole(grouped);
 			}));
 	}
+	_topBarColor = content->edgeColor();
 	_topBar = content;
 	return base::make_weak(not_null<Ui::RpWidget*>{ content });
 }

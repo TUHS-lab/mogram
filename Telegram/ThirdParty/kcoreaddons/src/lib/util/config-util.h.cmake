@@ -2,6 +2,6 @@
 
 #cmakedefine01 HAVE_GETGROUPLIST
 
-#cmakedefine01 HAVE_DLADDR
+#define KDE4_DEFAULT_HOME "${KDE4_DEFAULT_HOME}"
 
-#cmakedefine01 HAVE_QTDBUS
+#cmakedefine01 HAVE_DLADDR

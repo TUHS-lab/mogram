@@ -15,57 +15,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mogram/settings/mogram_settings.h"
 #include "mogram/history/mogram_history.h"
 
-#include "api/api_attached_stickers.h"
 #include "api/api_polls.h"
-#include "api/api_stickers_creator.h"
-#include "api/api_suggest_post.h"
-#include "api/api_toggling_media.h"
-#include "api/api_views.h"
-#include "api/api_who_reacted.h"
-#include "apiwrap.h"
-#include "base/platform/base_platform_info.h"
-#include "base/qt/qt_common_adapters.h"
-#include "base/qt/qt_key_modifiers.h"
-#include "base/call_delayed.h"
-#include "base/unixtime.h"
-#include "boxes/about_sponsored_box.h"
-#include "boxes/delete_messages_box.h"
-#include "boxes/moderate_messages_box.h"
-#include "boxes/report_messages_box.h"
-#include "boxes/send_gif_with_caption_box.h"
-#include "boxes/sticker_set_box.h"
-#include "boxes/translate_box.h"
-#include "chat_helpers/emoji_interactions.h"
-#include "chat_helpers/message_field.h"
 #include "chat_helpers/stickers_emoji_pack.h"
 #include "core/application.h"
-#include "core/application.h"
-#include "core/click_handler_types.h"
 #include "core/file_utilities.h"
+#include "core/click_handler_types.h"
 #include "core/phone_click_handler.h"
-#include "data/components/factchecks.h"
-#include "data/components/sponsored_messages.h"
-#include "data/data_changes.h"
-#include "data/data_channel.h"
-#include "data/data_chat.h"
 #include "data/data_chat_participant_status.h"
-#include "data/data_document.h"
-#include "data/data_file_click_handler.h"
-#include "data/data_forum_topic.h"
-#include "data/data_histories.h"
-#include "data/data_message_reaction_id.h"
-#include "data/data_messages.h"
-#include "data/data_peer_values.h"
-#include "data/data_photo.h"
-#include "data/data_photo_media.h"
-#include "data/data_poll.h"
-#include "data/data_saved_music.h"
-#include "data/data_saved_sublist.h"
-#include "data/data_session.h"
-#include "data/data_user.h"
-#include "dialogs/ui/dialogs_video_userpic.h"
-#include "history/view/controls/history_view_draft_options.h"
+#include "history/history_item_helpers.h"
 #include "history/view/controls/history_view_forward_panel.h"
+#include "history/view/controls/history_view_draft_options.h"
 #include "history/view/controls/history_view_suggest_options.h"
 #include "history/view/media/history_view_gram_transfer.h"
 #include "history/view/media/history_view_save_document_action.h"
@@ -75,71 +34,45 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/reactions/history_view_reactions_button.h"
 #include "history/view/reactions/history_view_reactions_selector.h"
 #include "history/view/history_view_about_view.h"
-#include "history/view/history_view_add_poll_option.h"
+#include "history/view/history_view_drag.h"
+#include "history/view/history_view_message.h"
+#include "history/view/history_view_service_message.h"
+#include "history/view/history_view_cursor_state.h"
+#include "history/view/history_view_reply_button.h"
 #include "history/view/history_view_context_menu.h"
 #include "history/view/history_view_copy_selection.h"
-#include "history/view/history_view_cursor_state.h"
-#include "history/view/history_view_drag.h"
+#include "history/view/history_view_reaction_preview.h"
+#include "history/view/history_view_quick_action.h"
+#include "history/view/history_view_add_poll_option.h"
 #include "history/view/history_view_element_overlay.h"
 #include "history/view/history_view_emoji_interactions.h"
-#include "history/view/history_view_message.h"
-#include "history/view/history_view_quick_action.h"
-#include "history/view/history_view_reaction_preview.h"
-#include "history/view/history_view_read_metrics_tracker.h"
-#include "history/view/history_view_reply_button.h"
-#include "history/view/history_view_selection_modifier.h"
-#include "history/view/history_view_service_message.h"
 #include "history/view/history_view_top_peers_selector.h"
-#include "history/view/history_view_touch_speed.h"
-#include "history/view/history_view_translate_tracker.h"
 #include "history/history_inner_widget_accessibility.h"
 #include "history/history_item_components.h"
-#include "history/history_item_helpers.h"
 #include "history/history_item_text.h"
-#include "history/history_widget.h"
-#include "info/statistics/info_statistics_widget.h"
-#include "info/info_memento.h"
-#include "iv/editor/iv_editor_session.h"
-#include "iv/iv_rich_message_html_export.h"
-#include "lang/lang_keys.h"
-#include "main/main_app_config.h"
-#include "main/main_session.h"
-#include "main/main_session_settings.h"
-#include "mainwidget.h"
-#include "media/player/media_player_instance.h"
-#include "menu/menu_item_download_files.h"
-#include "menu/menu_item_rate_transcribe.h"
-#include "menu/menu_item_rate_transcribe_session.h"
-#include "menu/menu_sponsored.h"
-#include "menu/menu_timecode_action.h"
 #include "payments/payments_reaction_process.h"
-#include "tgw/tgw_log_box.h"
-#include "tgw/tgw_scroll.h"
-#include "tgw/tgw_selection.h"
-#include "tgw/tgw_touch.h"
-#include "ui/accessible/ui_accessible_item.h"
-#include "ui/boxes/edit_factcheck_box.h"
-#include "ui/boxes/report_box_graphics.h"
-#include "ui/controls/delete_message_context_action.h"
-#include "ui/controls/swipe_handler.h"
-#include "ui/controls/who_reacted_context_action.h"
-#include "ui/effects/message_sending_animation_controller.h"
+#include "ui/widgets/menu/menu_add_action_callback_factory.h"
+#include "ui/widgets/menu/menu_multiline_action.h"
+#include "ui/widgets/popup_menu.h"
+#include "ui/widgets/elastic_scroll.h"
+#include "ui/delayed_activation.h"
+#include "ui/power_saving.h"
 #include "ui/effects/path_shift_gradient.h"
+#include "ui/effects/message_sending_animation_controller.h"
 #include "ui/effects/reaction_fly_animation.h"
 #include "ui/text/text_isolated_emoji.h"
 #include "ui/text/text_utilities.h"
-#include "ui/widgets/menu/menu_add_action_callback_factory.h"
-#include "ui/widgets/menu/menu_multiline_action.h"
-#include "ui/widgets/elastic_scroll.h"
-#include "ui/widgets/popup_menu.h"
-#include "ui/delayed_activation.h"
+#include "ui/boxes/edit_factcheck_box.h"
+#include "ui/boxes/report_box_graphics.h"
+#include "ui/controls/delete_message_context_action.h"
+#include "ui/controls/who_reacted_context_action.h"
+#include "ui/controls/swipe_handler.h"
 #include "ui/inactive_press.h"
 #include "ui/painter.h"
-#include "ui/power_saving.h"
 #include "ui/rect.h"
 #include "ui/screen_reader_mode.h"
 #include "ui/ui_utility.h"
-#include "window/notifications_manager.h"
+#include "window/window_session_controller.h"
 #include "window/window_controller.h"
 #include "window/window_peer_menu.h"
 #include "window/notifications_manager.h"
@@ -446,7 +379,7 @@ HistoryInner::HistoryInner(
 	not_null<Ui::ElasticScroll*> scroll,
 	not_null<Window::SessionController*> controller,
 	not_null<History*> history)
-: RpWidget(scroll)
+: RpWidget(nullptr)
 , _widget(historyWidget)
 , _scroll(scroll)
 , _controller(controller)
@@ -474,10 +407,7 @@ HistoryInner::HistoryInner(
 	std::make_unique<HistoryView::ReplyButton::Manager>(
 		[=](QRect updated) { update(updated); }))
 , _touchSelectTimer([=] { onTouchSelect(); })
-, _widgetTouch(Tgw::ListTouch::Create(this))
-, _widgetSelection(Tgw::ListSelection::Create(this))
 , _touchScrollTimer([=] { onTouchScrollTimer(); })
-, _touchElastic(scroll, [=](QPoint d, bool) { return _widget->touchScroll(d); })
 , _middleClickAutoscroll(
 	[=](int d) { _scroll->scrollToY(_scroll->scrollTop() + d); },
 	[=](const QCursor &cursor) { setCursor(cursor); },
@@ -485,7 +415,6 @@ HistoryInner::HistoryInner(
 	[=] { return window()->isActiveWindow(); })
 , _scrollDateCheck([this] { scrollDateCheck(); })
 , _scrollDateHideTimer([this] { scrollDateHideByTimer(); }) {
-	hide();
 	_history->delegateMixin()->setCurrent(this);
 	if (_migrated) {
 		_migrated->delegateMixin()->setCurrent(this);
@@ -507,29 +436,6 @@ HistoryInner::HistoryInner(
 
 	setMouseTracking(true);
 	setAccessibleName(tr::lng_sr_message_list(tr::now));
-	// Mogram: check only the senders whose avatars are visible.
-	Mogram::Music::Presence::WatchList(&session(), this, [=] {
-		auto ids = std::vector<uint64>();
-		if (_visibleAreaTop >= _visibleAreaBottom || hasPendingResizedItems()) {
-			return ids;
-		}
-		enumerateUserpics([&](not_null<Element*> view, int top) {
-			if (top >= _visibleAreaBottom) {
-				return false;
-			}
-			const auto from = view->data()->displayFrom();
-			const auto user = from ? from->asUser() : nullptr;
-			if (user && top + st::msgPhotoSize > _visibleAreaTop
-				&& Mogram::Music::Presence::CanWatch(user)) {
-				ids.push_back(peerToUser(user->id).bare);
-			}
-			return true;
-		});
-		return ids;
-	}, [=](Mogram::Music::Presence::Tracks tracks) {
-		_listeningTracks = std::move(tracks);
-		update(0, _visibleAreaTop, width(), _visibleAreaBottom - _visibleAreaTop);
-	}, lifetime());
 	Core::App().inAppKeyPressed(
 	) | rpl::on_next([=] {
 		registerReadMetricsActivity();
@@ -911,7 +817,6 @@ void HistoryInner::setupSwipeReplyAndBack() {
 		) | rpl::map([](bool selecting, Ui::ElasticScrollPosition position) {
 			return selecting || (position.overscroll > 0);
 		}),
-		.handoff = _widgetTouch->swipeHandoff(),
 		.skipWheelEvent = [=](not_null<QWheelEvent*> event) {
 			const auto delta = Ui::ScrollDelta(event);
 			if (std::abs(delta.x()) <= std::abs(delta.y())) {
@@ -1344,9 +1249,6 @@ void HistoryInner::enumerateForumThreadBars(Method method) {
 	enumerateItems<EnumItemsDirection::BottomToTop>(barCallback);
 }
 
-template void HistoryInner::enumerateDates(Tgw::ListTouch::Floating);
-template void HistoryInner::enumerateForumThreadBars(Tgw::ListTouch::Floating);
-
 auto HistoryInner::computeRenderSelection(
 		not_null<const SelectedItems*> selected,
 		not_null<Element*> view) const -> RenderSelectionState {
@@ -1419,7 +1321,6 @@ void HistoryInner::clearTextSelection() {
 		_selectedTextSelection = MessageSelection();
 		_selectedText = TextForMimeData();
 	}
-	_widgetSelection->clear();
 }
 
 void HistoryInner::setTextSelection(
@@ -1633,18 +1534,12 @@ void HistoryInner::paintEvent(QPaintEvent *e) {
 		const auto yShown = [&](int y) {
 			return (_visibleAreaBottom >= y && _visibleAreaTop <= y);
 		};
-		const auto unreadShown = [&] {
-			return _history->peer->isBroadcast()
-				? yShown(top + height * 4 / 5)
-				: (_visibleAreaBottom > top
-					&& _visibleAreaTop < top + height);
-		};
 		const auto markShown = isSponsored
 			? view->markSponsoredViewed(_visibleAreaBottom - top)
 			: withReaction
 			? yShown(top + context.reactionInfo->position.y())
 			: isUnread
-			? unreadShown()
+			? yShown(top + height)
 			: yShown(top + height / 2);
 		if (markShown) {
 			if (isSponsored) {
@@ -1671,9 +1566,7 @@ void HistoryInner::paintEvent(QPaintEvent *e) {
 			} else if (item->isUnreadMention()
 				&& !item->isUnreadMedia()) {
 				readContents.insert(item);
-				if (markingAsViewed) {
-					_widget->enqueueMessageHighlight({ item });
-				}
+				_widget->enqueueMessageHighlight({ item });
 			}
 			if (item->hasUnreadPollVote()) {
 				readContents.insert(item);
@@ -1864,16 +1757,6 @@ void HistoryInner::paintEvent(QPaintEvent *e) {
 					width(),
 					st::msgPhotoSize,
 					context.paused);
-				// Mogram: draw the listening ring over the sender photo.
-				if (const auto user = from->asUser(); user
-					&& _listeningTracks.contains(peerToUser(user->id).bare)
-					&& Mogram::Music::Presence::CanWatch(user)) {
-					Mogram::Music::Presence::PaintRing(p, myrtlrect(
-						st::historyPhotoLeft,
-						userpicTop,
-						st::msgPhotoSize,
-						st::msgPhotoSize));
-				}
 			} else if (const auto info = item->displayHiddenSenderInfo()) {
 				if (info->customUserpic.empty()) {
 					info->emptyUserpic.paintCircle(
@@ -2066,25 +1949,15 @@ void HistoryInner::onTouchScrollTimer() {
 			Qt::NoScrollPhase);
 		if (consumedHorizontal) {
 			_horizontalScrollLocked = true;
-		} else if (!_horizontalScrollLocked && delta.y()) {
-			Tgw::ListScroll::Input(_widget);
 		}
-		const auto weak = base::make_weak(this);
 		const auto hasScrolled = consumedHorizontal
-			|| (!_horizontalScrollLocked && _touchElastic.fling(delta));
-		if (!weak) {
-			return;
-		}
+			|| (!_horizontalScrollLocked && _widget->touchScroll(delta));
 
 		if (_touchSpeed.isNull() || !hasScrolled) {
 			_touchScrollState = Ui::TouchScrollState::Manual;
 			_touchScroll = false;
 			_horizontalScrollLocked = false;
 			_touchScrollTimer.cancel();
-			_touchElastic.finish();
-			if (!weak) {
-				return;
-			}
 		} else {
 			_touchTime = nowTime;
 		}
@@ -2093,13 +1966,60 @@ void HistoryInner::onTouchScrollTimer() {
 }
 
 void HistoryInner::touchUpdateSpeed() {
-	HistoryView::UpdateTouchSpeed(
-		_touchSpeed,
-		_touchSpeedTime,
-		_touchPrevPos,
-		_touchPrevPosValid,
-		_touchPos,
-		_touchScrollState);
+	const auto nowTime = crl::now();
+	if (_touchPrevPosValid) {
+		const int elapsed = nowTime - _touchSpeedTime;
+		if (elapsed) {
+			const QPoint newPixelDiff = (_touchPos - _touchPrevPos);
+			const QPoint pixelsPerSecond = newPixelDiff * (1000 / elapsed);
+
+			// fingers are inacurates, we ignore small changes to avoid stopping the autoscroll because
+			// of a small horizontal offset when scrolling vertically
+			const int newSpeedY = (std::abs(pixelsPerSecond.y())
+				> Ui::kFingerAccuracyThreshold)
+				? pixelsPerSecond.y()
+				: 0;
+			const int newSpeedX = (std::abs(pixelsPerSecond.x())
+				> Ui::kFingerAccuracyThreshold)
+				? pixelsPerSecond.x()
+				: 0;
+			if (_touchScrollState == Ui::TouchScrollState::Auto) {
+				const int oldSpeedY = _touchSpeed.y();
+				const int oldSpeedX = _touchSpeed.x();
+				if ((oldSpeedY <= 0 && newSpeedY <= 0) || ((oldSpeedY >= 0 && newSpeedY >= 0)
+					&& (oldSpeedX <= 0 && newSpeedX <= 0)) || (oldSpeedX >= 0 && newSpeedX >= 0)) {
+					_touchSpeed.setY(std::clamp(
+						(oldSpeedY + (newSpeedY / 4)),
+						-Ui::kMaxScrollAccelerated,
+						+Ui::kMaxScrollAccelerated));
+					_touchSpeed.setX(std::clamp(
+						(oldSpeedX + (newSpeedX / 4)),
+						-Ui::kMaxScrollAccelerated,
+						+Ui::kMaxScrollAccelerated));
+				} else {
+					_touchSpeed = QPoint();
+				}
+			} else {
+				// we average the speed to avoid strange effects with the last delta
+				if (!_touchSpeed.isNull()) {
+					_touchSpeed.setX(std::clamp(
+						(_touchSpeed.x() / 4) + (newSpeedX * 3 / 4),
+						-Ui::kMaxScrollFlick,
+						+Ui::kMaxScrollFlick));
+					_touchSpeed.setY(std::clamp(
+						(_touchSpeed.y() / 4) + (newSpeedY * 3 / 4),
+						-Ui::kMaxScrollFlick,
+						+Ui::kMaxScrollFlick));
+				} else {
+					_touchSpeed = QPoint(newSpeedX, newSpeedY);
+				}
+			}
+		}
+	} else {
+		_touchPrevPosValid = true;
+	}
+	_touchSpeedTime = nowTime;
+	_touchPrevPos = _touchPos;
 }
 
 void HistoryInner::touchResetSpeed() {
@@ -2123,7 +2043,6 @@ void HistoryInner::touchDeaccelerate(int32 elapsed) {
 }
 
 void HistoryInner::touchEvent(QTouchEvent *e) {
-	const auto bridge = Tgw::TouchBridge();
 	if (e->type() == QEvent::TouchCancel) { // cancel
 		if (!_touchInProgress) {
 			return;
@@ -2133,12 +2052,8 @@ void HistoryInner::touchEvent(QTouchEvent *e) {
 		_touchScroll = _touchSelect = false;
 		_horizontalScrollLocked = false;
 		_touchScrollState = Ui::TouchScrollState::Manual;
-		_touchScrollTimer.cancel();
-		touchResetSpeed();
 		_touchMaybeSelecting = false;
 		mouseActionCancel();
-		_widgetTouch->cancel();
-		_touchElastic.finish(true);
 		return;
 	}
 
@@ -2150,12 +2065,10 @@ void HistoryInner::touchEvent(QTouchEvent *e) {
 
 	switch (e->type()) {
 	case QEvent::TouchBegin: {
-		_widgetSelection->dismiss();
 		if (_menu) {
 			e->accept();
 			return; // ignore mouse press, that was hiding context menu
 		}
-		_widgetTouch->retire();
 		if (_touchInProgress || e->touchPoints().isEmpty()) {
 			return;
 		}
@@ -2171,10 +2084,8 @@ void HistoryInner::touchEvent(QTouchEvent *e) {
 			_touchStart = _touchPos;
 		} else {
 			_touchScroll = false;
-			if (!_widgetTouch->begin(_touchPos)) {
-				_touchMaybeSelecting = true;
-				_touchSelectTimer.callOnce(QApplication::startDragTime());
-			}
+			_touchMaybeSelecting = true;
+			_touchSelectTimer.callOnce(QApplication::startDragTime());
 		}
 		_touchSelect = false;
 		_touchStart = _touchPrevPos = _touchPos;
@@ -2183,19 +2094,12 @@ void HistoryInner::touchEvent(QTouchEvent *e) {
 	case QEvent::TouchUpdate: {
 		if (!_touchInProgress) {
 			return;
-		}
-		const auto widget = _widgetTouch->update(_touchPos);
-		if (widget == false) {
-			return;
 		} else if (_touchSelect) {
 			mouseActionUpdate(_touchPos);
-		} else if (!_touchScroll
-			&& widget.value_or((_touchPos - _touchStart).manhattanLength()
-				>= QApplication::startDragDistance())) {
+		} else if (!_touchScroll && (_touchPos - _touchStart).manhattanLength() >= QApplication::startDragDistance()) {
 			_touchSelectTimer.cancel();
 			_touchMaybeSelecting = false;
 			_touchScroll = true;
-			_touchElastic.start(_touchPos - _touchStart);
 			touchUpdateSpeed();
 		}
 		if (_touchScroll) {
@@ -2219,11 +2123,9 @@ void HistoryInner::touchEvent(QTouchEvent *e) {
 		const auto notMoved = (_touchPos - _touchStart).manhattanLength()
 			< QApplication::startDragDistance();
 		auto weak = base::make_weak(this);
-		const auto widget = _widgetTouch->end(_touchPos);
-		_touchScroll = widget.value_or(_touchScroll);
 		if (_touchSelect) {
 			if (notMoved || _touchMaybeSelecting.current()) {
-				mouseActionFinish(_touchPos, Qt::RightButton, true);
+				mouseActionFinish(_touchPos, Qt::RightButton);
 				auto contextMenu = QContextMenuEvent(
 					QContextMenuEvent::Mouse,
 					mapFromGlobal(_touchPos),
@@ -2232,10 +2134,6 @@ void HistoryInner::touchEvent(QTouchEvent *e) {
 			}
 			_touchScroll = false;
 		} else if (_touchScroll) {
-			_touchElastic.release();
-			if (!weak) {
-				return;
-			}
 			if (_touchScrollState == Ui::TouchScrollState::Manual) {
 				_touchScrollState = Ui::TouchScrollState::Auto;
 				_touchPrevPosValid = false;
@@ -2246,15 +2144,14 @@ void HistoryInner::touchEvent(QTouchEvent *e) {
 				_horizontalScrollLocked = false;
 				_touchScroll = false;
 				touchResetSpeed();
-				_touchElastic.finish();
 			} else if (_touchScrollState == Ui::TouchScrollState::Acceleration) {
 				_touchScrollState = Ui::TouchScrollState::Auto;
 				_touchWaitingAcceleration = false;
 				_touchPrevPosValid = false;
 			}
-		} else if (notMoved && !widget) { // One short tap is like left mouse click.
-			mouseActionStart(_touchPos, Qt::LeftButton, true);
-			mouseActionFinish(_touchPos, Qt::LeftButton, true);
+		} else if (notMoved) { // One short tap is like left mouse click.
+			mouseActionStart(_touchPos, Qt::LeftButton);
+			mouseActionFinish(_touchPos, Qt::LeftButton);
 		}
 		if (weak) {
 			_touchSelectTimer.cancel();
@@ -2301,12 +2198,7 @@ void HistoryInner::touchScrollUpdated(const QPoint &screenPos) {
 	if (consumeScrollAction(_touchPos - _touchPrevPos, Qt::NoScrollPhase)) {
 		_horizontalScrollLocked = true;
 	} else if (!_horizontalScrollLocked) {
-		if ((_touchPos - _touchPrevPos).y()) {
-			Tgw::ListScroll::Input(_widget);
-		}
-		if (!_touchElastic.drag(_touchPos - _touchPrevPos)) {
-			return;
-		}
+		_widget->touchScroll(_touchPos - _touchPrevPos);
 	}
 	touchUpdateSpeed();
 }
@@ -2334,7 +2226,6 @@ not_null<HistoryItem*> HistoryInner::lookupItemByPoint(
 }
 
 void HistoryInner::mousePressEvent(QMouseEvent *e) {
-	_widgetSelection->listPress(e->button(), bool(_menu));
 	if (_menu) {
 		e->accept();
 		return; // ignore mouse press, that was hiding context menu
@@ -2359,18 +2250,11 @@ void HistoryInner::mousePressEvent(QMouseEvent *e) {
 	mouseActionStart(e->globalPos(), e->button());
 }
 
-void HistoryInner::mouseActionStart(
-		const QPoint &screenPos,
-		Qt::MouseButton button,
-		bool fromTouch) {
+void HistoryInner::mouseActionStart(const QPoint &screenPos, Qt::MouseButton button) {
 	mouseActionUpdate(screenPos);
-	if (button != Qt::LeftButton) {
-		_widgetTouch->mousePress(button);
-		return;
-	}
+	if (button != Qt::LeftButton) return;
 
 	ClickHandler::pressed();
-	_widgetSelection->press();
 	if (Element::Pressed() != Element::Hovered()) {
 		repaintItem(Element::Pressed());
 		Element::Pressed(Element::Hovered());
@@ -2391,9 +2275,7 @@ void HistoryInner::mouseActionStart(
 	const auto pressed = ClickHandler::getPressed();
 	if (pressed
 		&& (!Element::Hovered()
-			|| !Element::Hovered()->allowTextSelectionByHandler(
-				pressed,
-				fromTouch))) {
+			|| !Element::Hovered()->allowTextSelectionByHandler(pressed))) {
 		_mouseAction = MouseAction::PrepareDrag;
 	} else if (hasSelectedItems()) {
 		if (_dragStateItem
@@ -2441,7 +2323,7 @@ void HistoryInner::mouseActionStart(
 							mouseActionView->selectionFromStates(
 								_mouseTextAnchor,
 								dragState,
-								HistoryView::MouseTextSelectType(_mouseSelectType)));
+								_mouseSelectType));
 						_mouseAction = MouseAction::Selecting;
 					} else if (!hasSelectRestriction()) {
 						_mouseAction = MouseAction::PrepareSelect;
@@ -2601,11 +2483,6 @@ std::unique_ptr<QMimeData> HistoryInner::prepareDrag() {
 }
 
 void HistoryInner::performDrag() {
-	// Fades started below must tick inside the drag's nested event loop.
-	Ui::Animations::Manager::SetScheduleWithInvokeQueued(true);
-	const auto guard = gsl::finally([] {
-		Ui::Animations::Manager::SetScheduleWithInvokeQueued(false);
-	});
 	if (auto mimeData = prepareDrag()) {
 		// This call enters event loop and can destroy any QObject.
 		_reactionsManager->updateButton({});
@@ -2682,7 +2559,6 @@ void HistoryInner::itemRemoved(not_null<const HistoryItem*> item) {
 }
 
 void HistoryInner::viewRemoved(not_null<const Element*> view) {
-	invalidateAccessibleElements();
 	if (_overlayHost) {
 		_overlayHost->viewGone(view);
 	}
@@ -2699,8 +2575,7 @@ void HistoryInner::viewRemoved(not_null<const Element*> view) {
 
 void HistoryInner::mouseActionFinish(
 		const QPoint &screenPos,
-		Qt::MouseButton button,
-		bool fromTouch) {
+		Qt::MouseButton button) {
 	mouseActionUpdate(screenPos);
 
 	const auto toggleByHandler = [&](const ClickHandlerPtr &handler) {
@@ -2710,22 +2585,7 @@ void HistoryInner::mouseActionFinish(
 		return false;
 	};
 
-	const auto pressed = ClickHandler::getPressed();
-	const auto pressedView = Element::PressedLink();
-	const auto keepFocus = !fromTouch
-		&& pressedView
-		&& pressedView->media()
-		&& pressedView->media()->keepFocusByHandler(pressed);
-	const auto wasPressed = bool(pressed);
 	auto activated = ClickHandler::unpressed();
-	_widgetSelection->release();
-	if (const auto view = Element::HoveredLink()) {
-		if (wasPressed && !activated && view == Element::Moused()) {
-			const auto point = _widget->clampMousePosition(
-				mapFromGlobal(_mousePosition));
-			view->updatePressed(mapPointToItem(point, view));
-		}
-	}
 	const auto pressedItemView = Element::Pressed();
 	if (pressedItemView) {
 		repaintItem(pressedItemView);
@@ -2834,7 +2694,7 @@ void HistoryInner::mouseActionFinish(
 	_mouseSelectType = TextSelectType::Letters;
 	_mouseTextAnchor = TextState();
 	_selectScroll.cancel();
-	_widget->updateTopBarSelection(keepFocus);
+	_widget->updateTopBarSelection();
 
 	if (QGuiApplication::clipboard()->supportsSelection()
 		&& hasSelectedText()
@@ -2859,13 +2719,11 @@ void HistoryInner::mouseReleaseEvent(QMouseEvent *e) {
 		return;
 	}
 	if (_middleClickAutoscroll.active()) {
-		_widgetTouch->mouseRelease(e->button());
 		e->accept();
 		return;
 	}
 	registerReadMetricsActivity();
 	mouseActionFinish(e->globalPos(), e->button());
-	_widgetTouch->mouseRelease(e->button());
 	if (!rect().contains(e->pos())) {
 		leaveEvent(e);
 	}
@@ -2953,15 +2811,7 @@ HistoryView::SelectedQuote HistoryInner::selectedQuote(
 }
 
 void HistoryInner::contextMenuEvent(QContextMenuEvent *e) {
-	if (e->reason() == QContextMenuEvent::Mouse) {
-		mouseActionUpdate(e->globalPos());
-	}
-	if (_widgetTouch->mouseMenu(e)) {
-		e->accept();
-		return;
-	}
 	showContextMenu(e);
-	_widgetSelection->watch(_menu.get());
 }
 
 void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
@@ -3122,11 +2972,7 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 			_menu.get(),
 			_controller,
 			std::move(ghostItems),
-			[=](FullMsgId id) {
-				if (const auto item = session->data().message(id)) {
-					_widget->replyToMessage(item);
-				}
-			});
+			[=](const TextWithTags &text) { _widget->insertTextWithTags(text); });
 		_menu->popup(e->globalPos());
 		e->accept();
 		return;
@@ -3182,20 +3028,6 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 			|| (channel->canPostMessages()
 				&& item->viewsCount() >= kMinViewsCount));
 	};
-	const auto addRevisions = [&](not_null<HistoryItem*> item) {
-		if (!Mogram::History::HasRevisions(item)) {
-			return;
-		}
-		const auto id = item->fullId();
-		_menu->addAction(
-			QString::fromUtf8(Mogram::Lang::Tr("Что изменилось")),
-			[controller = _controller, id] {
-				if (const auto strong = controller->session().data().message(id)) {
-					Mogram::History::ShowRevisions(controller, strong);
-				}
-			},
-			&st::menuIconEdit);
-	};
 	const auto addItemActions = [&](
 			HistoryItem *item,
 			HistoryItem *albumPartItem) {
@@ -3222,10 +3054,12 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				: item->replyToTop();
 			const auto phrase = topicRootId
 				? tr::lng_replies_view_topic(tr::now)
-				: tr::lng_replies_view(
+				: (repliesCount > 0)
+				? tr::lng_replies_view(
 					tr::now,
 					lt_count,
-					repliesCount);
+					repliesCount)
+				: tr::lng_replies_view_thread(tr::now);
 			_menu->addAction(phrase, [=] {
 				controller->showRepliesForMessage(
 					_history,
@@ -3615,12 +3449,7 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 					(isUponSelected > 1
 						? tr::lng_context_copy_selected_items(tr::now)
 						: tr::lng_context_copy_selected(tr::now)),
-					[=] {
-						copySelectedText();
-						if (hasSelectedItems()) {
-							clearSelected();
-						}
-					},
+					[=] { copySelectedText(); },
 					&st::menuIconCopy);
 			}
 			if (item && !Ui::SkipTranslate(selectedText.rich)) {
@@ -3646,7 +3475,6 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 						}
 					},
 					&st::menuIconInfo);
-				addRevisions(item);
 			}
 			// Mogram: скриншот выбранных сообщений (или одного).
 			_menu->addAction(
@@ -3811,12 +3639,7 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 					((isUponSelected > 1)
 						? tr::lng_context_copy_selected_items(tr::now)
 						: tr::lng_context_copy_selected(tr::now)),
-					[=] {
-						copySelectedText();
-						if (hasSelectedItems()) {
-							clearSelected();
-						}
-					},
+					[=] { copySelectedText(); },
 					&st::menuIconCopy);
 			}
 			if (item && !Ui::SkipTranslate(selectedText.rich)) {
@@ -3847,7 +3670,6 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 			addItemActions(item, editItem);
 		} else {
 			addReplyAction(partItemOrLeader);
-			Tgw::ListSelection::FillMenu(this, item);
 			addTodoListAction(partItemOrLeader);
 			addItemActions(item, albumPartItem);
 			if (item && !isUponSelected) {
@@ -3961,9 +3783,6 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 						}
 					}
 				}
-				if (view) {
-					Tgw::AddLogAction(_menu, view, controller->uiShow());
-				}
 			}
 		}
 		if (!actionText.isEmpty()) {
@@ -3993,7 +3812,6 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 						}
 					},
 					&st::menuIconInfo);
-				addRevisions(item);
 			}
 			// Mogram: скриншот выбранных сообщений (или одного).
 			_menu->addAction(
@@ -4208,28 +4026,15 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 	const auto reactItem = Element::Hovered()
 		? Element::Hovered()->data().get()
 		: nullptr;
-	// Mogram: reactions in the selection menu target all selected messages.
-	auto attached = AttachSelectorResult::Skipped;
-	if (isUponSelected > 1 && selectedState.count > 1) {
-		auto ids = MessageIdsList();
-		ids.reserve(_selected.size());
-		for (const auto &item : _selected) {
-			ids.push_back(item->fullId());
-		}
-		attached = AttachSelectedMessagesSelectorToMenu(
-			_menu.get(),
-			controller,
-			desiredPosition,
-			std::move(ids));
-	} else if (reactItem) {
-		attached = AttachSelectorToMenu(
+	const auto attached = reactItem
+		? AttachSelectorToMenu(
 			_menu.get(),
 			controller,
 			desiredPosition,
 			reactItem,
 			[=](ChosenReaction reaction) { reactionChosen(reaction); },
-			ItemReactionsAbout(reactItem));
-	}
+			ItemReactionsAbout(reactItem))
+		: AttachSelectorResult::Skipped;
 	if (attached == AttachSelectorResult::Failed) {
 		_menu = nullptr;
 		return;
@@ -4285,10 +4090,9 @@ bool HistoryInner::hasCopyRestrictionForSelected() const {
 			return true;
 		}
 	}
-	const auto textItem = hasSelectedText()
-		? _selectedTextItem
-		: _widgetSelection->item();
-	return textItem && textItem->forbidsForward();
+	return hasSelectedText()
+		&& _selectedTextItem
+		&& _selectedTextItem->forbidsForward();
 }
 
 bool HistoryInner::showCopyRestrictionForSelected() {
@@ -4297,10 +4101,9 @@ bool HistoryInner::showCopyRestrictionForSelected() {
 			return true;
 		}
 	}
-	const auto textItem = hasSelectedText()
-		? _selectedTextItem
-		: _widgetSelection->item();
-	return textItem && showCopyRestriction(textItem);
+	return hasSelectedText()
+		&& _selectedTextItem
+		&& showCopyRestriction(_selectedTextItem);
 }
 
 void HistoryInner::copySelectedText(bool withImageText) {
@@ -4318,6 +4121,9 @@ void HistoryInner::copySelectedText(bool withImageText) {
 		.blocks = getSelectedRichBlocks(),
 		.withImageText = withImageText,
 	});
+	if (hasSelectedItems()) {
+		clearSelected();
+	}
 }
 
 void HistoryInner::editCaptionUploadLayer(not_null<HistoryItem*> item) {
@@ -4448,10 +4254,8 @@ HistorySelectedTextParts HistoryInner::getSelectedTextParts() const {
 	if (selected.empty()) {
 		if (const auto view = viewByItem(_selectedTextItem)) {
 			return { .texts = { view->selectedText(_selectedTextSelection) } };
-		} else if (_selectedTextItem) {
-			return { .texts = { _selectedText } };
 		}
-		return { .texts = { _widgetSelection->text() } };
+		return { .texts = { _selectedText } };
 	}
 
 	const auto richContext = (selected.size() > 1);
@@ -4535,7 +4339,7 @@ void HistoryInner::keyPressEvent(QKeyEvent *e) {
 			const auto elements = accessibleElements();
 			const auto barIndex
 				= accessibilityUnreadBarIndex();
-			if (HistoryView::AccessibilityItemAtIndex(
+			if (accessibilityItemAtIndex(
 					_accessibilityFocusedIndex,
 					elements,
 					barIndex) != _accessibilityFocusedItem) {
@@ -4640,7 +4444,7 @@ void HistoryInner::keyPressEvent(QKeyEvent *e) {
 			const auto elements = accessibleElements();
 			const auto barIndex
 				= accessibilityUnreadBarIndex();
-			const auto item = HistoryView::AccessibilityItemAtIndex(
+			const auto item = accessibilityItemAtIndex(
 				newIndex,
 				elements,
 				barIndex);
@@ -4710,12 +4514,12 @@ void HistoryInner::keyPressEvent(QKeyEvent *e) {
 	} else if (HistoryView::IsCopyWithImageTextShortcut(e, &session())
 		&& canCopySelected()) {
 		copySelectedText(true);
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_MAC
 	} else if (e->key() == Qt::Key_E
 		&& e->modifiers().testFlag(Qt::ControlModifier)
 		&& !showCopyRestrictionForSelected()) {
 		TextUtilities::SetClipboardText(getSelectedText(), QClipboard::FindBuffer);
-#endif // Q_OS_MACOS
+#endif // Q_OS_MAC
 	} else if (e == QKeySequence::Delete || e->key() == Qt::Key_Backspace) {
 		auto selectedState = getSelectionState();
 		if (selectedState.count > 0
@@ -4795,7 +4599,6 @@ void HistoryInner::checkActivation() {
 }
 
 void HistoryInner::recountHistoryGeometry(bool initial) {
-	invalidateAccessibleElements();
 	_contentWidth = _scroll->width();
 
 	if (_history->hasPendingResizedItems()
@@ -5346,8 +5149,7 @@ auto HistoryInner::nextItem(Element *view) -> Element* {
 
 bool HistoryInner::canCopySelected() const {
 	return hasSelectedItems()
-		|| (hasSelectedText() && !_selectedTextSelection.empty())
-		|| _widgetSelection->has();
+		|| (hasSelectedText() && !_selectedTextSelection.empty());
 }
 
 bool HistoryInner::canDeleteSelected() const {
@@ -5608,9 +5410,8 @@ auto HistoryInner::getSelectionState() const
 			++result.canForwardCount;
 		}
 	}
-	result.textSelected = (hasSelectedText()
-			&& !_selectedTextSelection.empty())
-		|| _widgetSelection->has();
+	result.textSelected = hasSelectedText()
+		&& !_selectedTextSelection.empty();
 	return result;
 }
 
@@ -5625,7 +5426,6 @@ void HistoryInner::clearSelected(bool onlyTextSelection) {
 		clearTextSelection();
 		changed = true;
 	}
-	changed = _widgetSelection->clear() || changed;
 	if (changed) {
 		_widget->updateTopBarSelection();
 		_widget->update();
@@ -5687,10 +5487,9 @@ std::vector<not_null<HistoryItem*>> HistoryInner::getSelectedEphemeral() const {
 }
 
 void HistoryInner::onTouchSelect() {
-	const auto bridge = Tgw::TouchBridge();
 	_touchSelect = true;
 	_touchMaybeSelecting = true;
-	mouseActionStart(_touchPos, Qt::LeftButton, true);
+	mouseActionStart(_touchPos, Qt::LeftButton);
 }
 
 auto HistoryInner::reactionButtonParameters(
@@ -5751,14 +5550,6 @@ void HistoryInner::mouseActionUpdate() {
 
 	auto mousePos = mapFromGlobal(_mousePosition);
 	auto point = _widget->clampMousePosition(mousePos);
-
-	// Voice message seek support.
-	if (const auto pressedView = Element::PressedLink()) {
-		if (itemTop(pressedView) >= 0) {
-			pressedView->updatePressed(mapPointToItem(mousePos, pressedView));
-		}
-	}
-	_widgetSelection->update();
 
 	auto m = QPoint();
 
@@ -5826,7 +5617,7 @@ void HistoryInner::mouseActionUpdate() {
 	}
 
 	TextState dragState;
-	auto lnkhost = (ClickHandlerHost*)nullptr;
+	ClickHandlerHost *lnkhost = nullptr;
 	auto dragStateUserpic = false;
 	auto selectingText = (item == _mouseActionItem)
 		&& (view == Element::Hovered())
@@ -6012,7 +5803,7 @@ void HistoryInner::mouseActionUpdate() {
 	_acceptsHorizontalScroll = dragState.horizontalScroll;
 	if (_mouseAction == MouseAction::None) {
 		_mouseCursorState = dragState.cursor;
-		if (dragState.link && _mouseCursorState != CursorState::Default) {
+		if (dragState.link) {
 			cur = style::cur_pointer;
 		} else if (_mouseCursorState == CursorState::Text && !hasSelectedItems()) {
 			cur = style::cur_text;
@@ -6027,7 +5818,7 @@ void HistoryInner::mouseActionUpdate() {
 					view->selectionFromStates(
 						_mouseTextAnchor,
 						dragState,
-						HistoryView::MouseTextSelectType(_mouseSelectType)));
+						_mouseSelectType));
 				updateDragSelection(nullptr, nullptr, false);
 			} else {
 				auto selectingDown = (itemTop(_mouseActionItem) < itemTop(item)) || (_mouseActionItem == item && _dragStartPosition.y() < m.y());
@@ -6092,8 +5883,14 @@ void HistoryInner::mouseActionUpdate() {
 		}
 	}
 
-	if (view && !ClickHandler::getPressed()) {
-		view->updatePressed(m);
+	// Voice message seek support.
+	if (const auto pressedItem = _dragStateItem) {
+		if (const auto pressedView = viewByItem(pressedItem)) {
+			if (pressedItem->history() == _history || pressedItem->history() == _migrated) {
+				auto adjustedPoint = mapPointToItem(point, pressedView);
+				pressedView->updatePressed(adjustedPoint);
+			}
+		}
 	}
 
 	if (_mouseAction == MouseAction::Selecting) {
@@ -6507,7 +6304,7 @@ void HistoryInner::extendAccessibilitySelection(
 	const auto elements = accessibleElements();
 	const auto barIndex = accessibilityUnreadBarIndex();
 	const auto itemAt = [&](int index) {
-		return HistoryView::AccessibilityItemAtIndex(index, elements, barIndex);
+		return accessibilityItemAtIndex(index, elements, barIndex);
 	};
 	if (oldIndex < 0) {
 		_accessibilitySelectionAnchor = itemAt(newIndex);
@@ -6554,7 +6351,7 @@ void HistoryInner::extendAccessibilitySelection(
 
 void HistoryInner::playPauseFocusedMedia() {
 	const auto elements = accessibleElements();
-	const auto item = HistoryView::AccessibilityItemAtIndex(
+	const auto item = accessibilityItemAtIndex(
 		_accessibilityFocusedIndex,
 		elements,
 		accessibilityUnreadBarIndex());
@@ -6894,15 +6691,8 @@ bool CanSendReply(not_null<const HistoryItem*> item) {
 
 // Accessibility.
 
-auto HistoryInner::accessibleElements() const
--> const std::vector<HistoryView::Element*> & {
-	// Accessibility asks about each row separately, several times per row,
-	// and every answer needs this list, so building it on each call made
-	// reading a long history quadratic. Keep it until the rows change.
-	if (_accessibleElements) {
-		return *_accessibleElements;
-	}
-	auto &result = _accessibleElements.emplace();
+std::vector<HistoryView::Element*> HistoryInner::accessibleElements() const {
+	std::vector<Element*> result;
 	const auto gather = [&](not_null<History*> history) {
 		for (const auto &block : history->blocks) {
 			for (const auto &message : block->messages) {
@@ -6919,11 +6709,6 @@ auto HistoryInner::accessibleElements() const
 	return result;
 }
 
-void HistoryInner::invalidateAccessibleElements() {
-	_accessibleElements = std::nullopt;
-	_accessibilityUnreadBar = nullptr;
-}
-
 int HistoryInner::accessibilityUnreadBarIndex() const {
 	auto *barElement = _history->unreadBar();
 	if (!barElement && _migrated) {
@@ -6932,18 +6717,31 @@ int HistoryInner::accessibilityUnreadBarIndex() const {
 	if (!barElement) {
 		return -1;
 	}
-	const auto &elements = accessibleElements();
-	if (_accessibilityUnreadBar != barElement) {
-		_accessibilityUnreadBar = barElement;
-		_accessibilityUnreadBarIndex = -1;
-		for (auto i = 0, count = int(elements.size()); i < count; ++i) {
-			if (elements[i] == barElement) {
-				_accessibilityUnreadBarIndex = i;
-				break;
-			}
+	const auto elements = accessibleElements();
+	for (auto i = 0, count = int(elements.size()); i < count; ++i) {
+		if (elements[i] == barElement) {
+			return i;
 		}
 	}
-	return _accessibilityUnreadBarIndex;
+	return -1;
+}
+
+HistoryItem *HistoryInner::accessibilityItemAtIndex(
+		int index,
+		const std::vector<Element*> &elements,
+		int barIndex) const {
+	// The unread bar row maps to no item: a focused bar is cached as
+	// a null item with a nonnegative index, so it can never be
+	// mistaken for the message it is anchored to when rows shift.
+	if (index < 0 || (barIndex >= 0 && index == barIndex)) {
+		return nullptr;
+	}
+	const auto elementIndex = (barIndex >= 0 && index > barIndex)
+		? (index - 1)
+		: index;
+	return (elementIndex < int(elements.size()))
+		? elements[elementIndex]->data().get()
+		: nullptr;
 }
 
 std::vector<HistoryInner::MogItemRect> HistoryInner::mogramVisibleItems() const {
@@ -6985,7 +6783,7 @@ QString HistoryInner::accessibilityChildName(int index) const {
 			? HistoryView::UnreadBarAccessibilityName(barElement)
 			: tr::lng_unread_bar_some(tr::now);
 	}
-	const auto &elements = accessibleElements();
+	const auto elements = accessibleElements();
 	const auto elementIndex = (barIndex >= 0 && index > barIndex)
 		? (index - 1)
 		: index;
@@ -7015,7 +6813,7 @@ QAccessible::State HistoryInner::accessibilityChildState(int index) const {
 	const auto barIndex = accessibilityUnreadBarIndex();
 	if (barIndex < 0 || index != barIndex) {
 		state.selectable = true;
-		const auto &elements = accessibleElements();
+		const auto elements = accessibleElements();
 		const auto elementIndex = (barIndex >= 0 && index > barIndex)
 			? (index - 1)
 			: index;
@@ -7068,7 +6866,7 @@ QRect HistoryInner::accessibilityChildRect(int index) const {
 		return QRect();
 	}
 
-	const auto &elements = accessibleElements();
+	const auto elements = accessibleElements();
 	const auto elementIndex = (barIndex >= 0 && index > barIndex)
 		? (index - 1)
 		: index;
@@ -7125,7 +6923,7 @@ QString HistoryInner::accessibilityChildSubItemValue(
 	if (column < 0 || column >= int(active.size())) {
 		return {};
 	}
-	const auto &elements = accessibleElements();
+	const auto elements = accessibleElements();
 	const auto elementIndex = (barIndex >= 0 && row > barIndex)
 		? (row - 1)
 		: row;
@@ -7146,7 +6944,7 @@ auto HistoryInner::computeActiveColumns(int row) const
 		_activeColumnsView = nullptr;
 		return _activeColumns;
 	}
-	const auto &elements = accessibleElements();
+	const auto elements = accessibleElements();
 	const auto elementIndex = (barIndex >= 0 && row > barIndex)
 		? (row - 1)
 		: row;
@@ -7236,7 +7034,7 @@ void HistoryInner::announceAccessibilityFocusedChild() {
 		? (barIndex + 1)
 		: (count - 1);
 	const auto elements = accessibleElements();
-	const auto item = HistoryView::AccessibilityItemAtIndex(
+	const auto item = accessibilityItemAtIndex(
 		index,
 		elements,
 		barIndex);
@@ -7276,7 +7074,7 @@ quintptr HistoryInner::accessibilityChildIdentity(int index) const {
 	if (barIndex >= 0 && index == barIndex) {
 		return 0;
 	}
-	const auto &elements = accessibleElements();
+	const auto elements = accessibleElements();
 	const auto elementIndex = (barIndex >= 0 && index > barIndex)
 		? (index - 1)
 		: index;
@@ -7302,7 +7100,7 @@ int HistoryInner::accessibilityChildIndexByIdentity(
 	if (!identity) {
 		return -1;
 	}
-	const auto &elements = accessibleElements();
+	const auto elements = accessibleElements();
 	const auto barIndex = accessibilityUnreadBarIndex();
 	for (auto i = 0, n = int(elements.size()); i != n; ++i) {
 		const auto j = _accessibilityIdentities.find(
@@ -7320,10 +7118,7 @@ void HistoryInner::applyAccessibilityFocus(
 		bool announceAlways) {
 	const auto elements = accessibleElements();
 	const auto barIndex = accessibilityUnreadBarIndex();
-	const auto item = HistoryView::AccessibilityItemAtIndex(
-		index,
-		elements,
-		barIndex);
+	const auto item = accessibilityItemAtIndex(index, elements, barIndex);
 	const auto changed = (_accessibilityFocusedIndex != index)
 		|| (_accessibilityFocusedItem != item);
 	_accessibilitySelectionAnchor = nullptr;

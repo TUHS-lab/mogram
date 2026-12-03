@@ -7,16 +7,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "calls/group/calls_group_viewport_opengl.h"
 
-#include "calls/group/calls_group_members_row.h"
 #include "calls/group/calls_group_viewport_tile.h"
-#include "data/data_peer.h"
-#include "lang/lang_keys.h"
-#include "media/streaming/media_streaming_utility.h"
+#include "webrtc/webrtc_video_track.h"
 #include "media/view/media_view_pip.h"
+#include "media/streaming/media_streaming_utility.h"
+#include "calls/group/calls_group_members_row.h"
+#include "lang/lang_keys.h"
 #include "ui/gl/gl_shader.h"
 #include "ui/painter.h"
-#include "webrtc/webrtc_video_track.h"
-
+#include "data/data_peer.h"
 #include "styles/style_calls.h"
 #include "styles/style_media_view.h"
 
@@ -226,18 +225,16 @@ vec4 background() {
 	};
 }
 
-[[nodiscard]] QSize NonEmpty(QSize size) {
-	return QSize(std::max(size.width(), 1), std::max(size.height(), 1));
-}
-
-} // namespace
-
-bool UseExpandForCamera(QSize original, QSize viewport) {
+[[nodiscard]] bool UseExpandForCamera(QSize original, QSize viewport) {
 	using namespace ::Media::Streaming;
 	return DecideFrameResize(viewport, original).expanding;
 }
 
-QSize CountBlurredSize(
+[[nodiscard]] QSize NonEmpty(QSize size) {
+	return QSize(std::max(size.width(), 1), std::max(size.height(), 1));
+}
+
+[[nodiscard]] QSize CountBlurredSize(
 		QSize unscaled,
 		QSize outer,
 		float factor) {
@@ -250,7 +247,7 @@ QSize CountBlurredSize(
 		: NonEmpty(scaled);
 }
 
-QSize InterpolateScaledSize(
+[[nodiscard]] QSize InterpolateScaledSize(
 		QSize unscaled,
 		QSize size,
 		float64 ratio) {
@@ -273,8 +270,6 @@ QSize InterpolateScaledSize(
 		anim::interpolate(notExpanded.width(), expanded.width(), ratio),
 		anim::interpolate(notExpanded.height(), expanded.height(), ratio));
 }
-
-namespace {
 
 [[nodiscard]] std::array<std::array<GLfloat, 2>, 4> CountTexCoords(
 		QSize unscaled,
@@ -570,7 +565,7 @@ void Viewport::RendererGL::paintTile(
 	const auto pauseIconTop = !_owner->wide()
 		? (y + (height - st::groupCallPaused.height()) / 2)
 		: (pausedSpace < 3 * st::semiboldFont->height)
-		? (y + (pausedSpace / 3))
+		? (pausedSpace / 3)
 		: std::min(
 			y + (height / 2) - pauseIconSkip,
 			(nameTop

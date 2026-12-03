@@ -7,10 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "ui/rp_widget.h"
+#include "ui/round_rect.h"
 #include "ui/effects/animations.h"
 #include "ui/text/text.h"
-#include "ui/round_rect.h"
-#include "ui/rp_widget.h"
 
 namespace style {
 struct TextStyle;
@@ -46,6 +46,8 @@ public:
 	void setActiveSectionFast(int index);
 	void finishAnimating();
 	void selectSection(int index);
+
+	void setAdditionalContentWidthToSection(int index, int width);
 
 	[[nodiscard]] rpl::producer<int> sectionActivated() const {
 		return _sectionActivated.events();
@@ -150,13 +152,14 @@ protected:
 	int resizeGetHeight(int newWidth) override;
 
 	void startRipple(int sectionIndex) override;
-	virtual QImage prepareRippleMask(int sectionIndex, const Section &section);
 
 	std::vector<float64> countSectionsWidths(int newWidth) const;
 
 private:
 	const style::TextStyle &getLabelStyle() const override;
 	int getAnimationDuration() const override;
+	QImage prepareRippleMask(int sectionIndex, const Section &section);
+
 	void resizeSections(int newWidth);
 
 	const style::SettingsSlider &_st;

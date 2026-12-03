@@ -2,8 +2,6 @@
   <qresource prefix="/animations">
     <file alias="mogram_search_empty.webm">../../animations/mogram_search_empty.webm</file>
     <file alias="mogram_playlists_empty.webm">../../animations/mogram_playlists_empty.webm</file>
-    <!-- Mogram: track-like notification emoji. -->
-    <file alias="toast/mogram_track_liked.tgs">../../animations/toast/mogram_track_liked.tgs</file>
     <file alias="blocked_peers_empty.tgs">../../animations/blocked_peers_empty.tgs</file>
     <file alias="bot_menu.tgs">../../animations/bot_menu.tgs</file>
     <file alias="change_number.tgs">../../animations/change_number.tgs</file>
@@ -83,7 +81,6 @@
     <file alias="cocoon.tgs">../../animations/cocoon.tgs</file>
     <file alias="craft_failed.tgs">../../animations/craft_failed.tgs</file>
     <file alias="stop.tgs">../../animations/stop.tgs</file>
-    <file alias="story_repost.tgs">../../animations/story_repost.tgs</file>
     <file alias="toast_hide_results.tgs">../../icons/poll/toast_hide_results.tgs</file>
     <file alias="uploading.tgs">../../icons/poll/uploading.tgs</file>
 

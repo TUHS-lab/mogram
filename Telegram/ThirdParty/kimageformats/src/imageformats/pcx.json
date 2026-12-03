@@ -1,4 +1,4 @@
 {
     "Keys": [ "pcx" ],
-    "MimeTypes": [ "image/vnd.zbrush.pcx" ]
+    "MimeTypes": [ "image/x-pcx" ]
 }

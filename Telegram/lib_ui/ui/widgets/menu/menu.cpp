@@ -53,10 +53,6 @@ void Menu::init() {
 	// поэтому квадратная заливка тут нужна: без неё меню прозрачное.
 	paintRequest(
 	) | rpl::on_next([=](const QRect &clip) {
-		if (!MogramStyle::UseMaterial3()) {
-			QPainter(this).fillRect(clip, _st.itemBg);
-			return;
-		}
 		// Остальные контейнеры (выпадающие окна и т.п.) красят и скругляют фон сами.
 		for (auto w = parentWidget(); w; w = w->parentWidget()) {
 			if (dynamic_cast<PopupMenu*>(w)) {

@@ -19,7 +19,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mogram/commands/mogram_commands.h"
 #include "mogram/settings/mogram_settings.h"
 #include "mogram/music/mogram_music_ui.h"
-#include "mogram/music/mogram_tyanka_hikka.h" // Mogram: secret music mode.
 #include "mogram/settings/mogram_settings_box.h"
 #include "mogram/settings/mogram_network_settings.h"
 #include "mogram/streamer/mogram_streamer.h"
@@ -70,7 +69,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "platform/platform_integration.h"
 #include "history/history.h"
 #include "apiwrap.h"
-#include "api/api_stories.h"
 #include "api/api_updates.h"
 #include "calls/calls_instance.h"
 #include "countries/countries_manager.h"
@@ -117,12 +115,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/storage_folder_archive.h"
 #include "storage/localstorage.h"
 #include "payments/payments_checkout_process.h"
-#include "tgw/tgw_runtime.h"
 #include "export/export_manager.h"
 #include "wallet/wallet_panel.h"
 #include "webrtc/webrtc_environment.h"
 #include "webview/webview_interface.h"
-#include "window/window_columns.h"
 #include "window/window_saved_windows.h"
 #include "window/window_separate_id.h"
 #include "window/window_session_controller.h"
@@ -134,15 +130,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/premium_limits_box.h"
 #include "ui/accessible/ui_accessible_factory.h"
 #include "ui/boxes/confirm_box.h"
-#include "ui/style/style_core_font.h"
 #include "core/cached_webview_availability.h"
 #include "test/test_agent.h"
 
 #include <QtCore/QStandardPaths>
 #include <QtCore/QMimeDatabase>
-#include <QtCore/QDir>
 #include <QtGui/QGuiApplication>
-#include <QtGui/QFontDatabase>
 #include <QtGui/QScreen>
 
 #include <ksandbox.h>
@@ -153,30 +146,9 @@ void Start();
 namespace Mogram::Guard {
 void Start();
 } // namespace Mogram::Guard
-namespace Mogram::Asr {
-void RegisterSettings();
-void Start();
-} // namespace Mogram::Asr
 
 namespace Core {
 namespace {
-
-// Mogram: Windows builds carry the requested Adwaita Sans family next to
-// Telegram.exe, so Latin UI text uses the same face on every machine.
-[[nodiscard]] bool LoadMogramUiFont() {
-	const auto directory = QDir(
-		QCoreApplication::applicationDirPath() + u"/fonts"_q);
-	if (!directory.exists()) {
-		return false;
-	}
-	const auto regular = directory.filePath(u"AdwaitaSans-Regular.ttf"_q);
-	const auto italic = directory.filePath(u"AdwaitaSans-Italic.ttf"_q);
-	const auto regularId = QFontDatabase::addApplicationFont(regular);
-	const auto italicId = QFontDatabase::addApplicationFont(italic);
-	return (regularId >= 0) && (italicId >= 0)
-		&& QFontDatabase::applicationFontFamilies(regularId).contains(
-			u"Adwaita Sans"_q);
-}
 
 constexpr auto kQuitPreventTimeoutMs = crl::time(1500);
 constexpr auto kAutoLockTimeoutLateMs = crl::time(3000);
@@ -355,7 +327,6 @@ Application::~Application() {
 
 	Shortcuts::Finish();
 
-	Tgw::Runtime::Finish();
 	Ui::Emoji::Clear();
 	Media::Clip::Finish();
 
@@ -366,7 +337,6 @@ Application::~Application() {
 
 	_mediaControlsManager = nullptr;
 
-	Mogram::TyankaHikka::Finish(); // Mogram: release action sounds before audio.
 	Media::Player::finish(_audio.get());
 	style::StopManager();
 
@@ -391,9 +361,6 @@ void Application::run() {
 
 	Mogram::Plugins::ApplyPendingRestore();
 	Mogram::Settings::Load();
-	// Mogram: local on-device speech recognition for voice messages.
-	Mogram::Asr::RegisterSettings();
-	Mogram::Asr::Start();
 	// Mogram: apply the native WebSocket transport setting before accounts connect.
 	Mogram::Network::RegisterSettings();
 	Mogram::Badges::Start();
@@ -434,28 +401,11 @@ void Application::run() {
 			crl::now() - started));
 	});
 
-	// Mogram: the selected family overrides the default in either UI style.
-	const auto defaultFamily = Mogram::Appearance::UseMaterial3()
-		&& LoadMogramUiFont()
-		? u"Adwaita Sans"_q
-		: QString();
-	const auto chosenFamily = settings().customFontFamily();
-	const auto useChosenFamily = !chosenFamily.isEmpty()
-		&& (chosenFamily == style::SystemFontTag()
-			|| QFontDatabase::hasFamily(chosenFamily));
-	style::SetCustomFont(useChosenFamily ? chosenFamily : defaultFamily);
+	style::SetCustomFont(settings().customFontFamily());
 	style::internal::StartFonts();
-	if (useChosenFamily && chosenFamily != style::SystemFontTag()) {
-		auto font = QGuiApplication::font();
-		font.setFamily(chosenFamily);
-		QGuiApplication::setFont(font);
-	}
 	perfStage("fonts");
 
-	if (!Test::ApplyStartupOverrides()) {
-		Quit();
-		return;
-	}
+	Test::ApplyStartupOverrides();
 
 	ValidateScale();
 
@@ -489,7 +439,6 @@ void Application::run() {
 	startEmojiImageLoader();
 	startSystemDarkModeViewer();
 	Media::Player::start(_audio.get());
-	Mogram::TyankaHikka::Start(); // Mogram: restore the unlocked music mode.
 	Media::Encode::ClearStaleTempFiles();
 	Storage::ClearStaleArchiveFiles();
 	Webview::ClearStaleTemporaryStorage();
@@ -507,12 +456,10 @@ void Application::run() {
 	}, _lifetime);
 
 	style::ShortAnimationPlaying(
-	) | rpl::combine_previous(
-		false
-	) | rpl::on_next([=](bool was, bool playing) {
+	) | rpl::on_next([=](bool playing) {
 		if (playing) {
 			MTP::details::pause();
-		} else if (was) {
+		} else {
 			MTP::details::unpause();
 		}
 	}, _lifetime);
@@ -629,8 +576,7 @@ void Application::run() {
 }
 
 void Application::autoRegisterUrlScheme() {
-	if (!OptionSkipUrlSchemeRegister.value()
-		&& Test::AllowAutomaticUrlRegistration()) {
+	if (!OptionSkipUrlSchemeRegister.value()) {
 		InvokeQueued(this, [] { RegisterUrlScheme(); });
 	}
 }
@@ -764,7 +710,7 @@ void Application::processCreatedWindow(
 }
 
 void Application::startMediaView() {
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_MAC
 	// On macOS we create some windows async, otherwise they're
 	// added to the Dock Menu as a visible window and are removed
 	// only after first show and then hide.
@@ -772,7 +718,7 @@ void Application::startMediaView() {
 		_mediaView = std::make_unique<Media::View::OverlayWidget>();
 		_mediaView->setSystemMediaControls(_mediaControlsManager.get());
 	});
-#elif defined Q_OS_WIN // Q_OS_MACOS || Q_OS_WIN
+#elif defined Q_OS_WIN // Q_OS_MAC || Q_OS_WIN
 	// On Windows we needed such hack for the main window, otherwise
 	// somewhere inside the media viewer creating code its geometry
 	// was broken / lost to some invalid values.
@@ -783,20 +729,20 @@ void Application::startMediaView() {
 #else
 	_mediaView = std::make_unique<Media::View::OverlayWidget>();
 	_mediaView->setSystemMediaControls(_mediaControlsManager.get());
-#endif // Q_OS_MACOS || Q_OS_WIN
+#endif // Q_OS_MAC || Q_OS_WIN
 }
 
 void Application::startTray() {
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_MAC
 	// On macOS we create some windows async, otherwise they're
 	// added to the Dock Menu as a visible window and are removed
 	// only after first show and then hide, tray icon being "Item-0".
 	InvokeQueued(this, [=] {
 		createTray();
 	});
-#else // Q_OS_MACOS
+#else // Q_OS_MAC
 	createTray();
-#endif // Q_OS_MACOS
+#endif // Q_OS_MAC
 }
 
 void Application::createTray() {
@@ -1073,12 +1019,6 @@ void Application::setCurrentProxy(
 	my.setSelected(proxy);
 	my.setSettings(settings);
 	const auto now = current();
-	if (_badProxyConfiguration && *_badProxyConfiguration != now) {
-		_badProxyConfiguration.reset();
-		if (const auto box = base::take(_badProxyDisableBox)) {
-			box->closeBox();
-		}
-	}
 	refreshGlobalProxy();
 	_proxyChanges.fire({ was, now });
 	my.connectionTypeChangesNotify();
@@ -1099,31 +1039,19 @@ auto Application::proxyChanges() const -> rpl::producer<ProxyChange> {
 	return _proxyChanges.events();
 }
 
-void Application::badMtprotoConfigurationError(const MTP::ProxyData &proxy) {
-	const auto &current = settings().proxy();
-	if (_badProxyDisableBox
-		|| _badProxyConfiguration == proxy
-		|| !current.isEnabled()
-		|| current.selected() != proxy) {
-		return;
-	}
-	_badProxyConfiguration = proxy;
-	_badProxyDisableBox = Ui::show(Ui::MakeConfirmBox({
-		.text = Lang::Hard::ProxyConfigError(),
-		.confirmed = [=](Fn<void()> close) {
-			close();
-			const auto &current = settings().proxy();
-			if (current.isEnabled() && current.selected() == proxy) {
-				setCurrentProxy(
-					current.selected(),
-					MTP::ProxyData::Settings::System);
-			}
-		},
-		.confirmText = tr::lng_proxy_disable(),
-		.cancelText = tr::lng_cancel(),
-	}), Ui::LayerOption::KeepOther);
-	if (!_badProxyDisableBox) {
-		_badProxyConfiguration.reset();
+void Application::badMtprotoConfigurationError() {
+	if (settings().proxy().isEnabled() && !_badProxyDisableBox) {
+		const auto disableCallback = [=] {
+			setCurrentProxy(
+				settings().proxy().selected(),
+				MTP::ProxyData::Settings::System);
+		};
+		_badProxyDisableBox = Ui::show(
+			Ui::MakeInformBox(Lang::Hard::ProxyConfigError()));
+		_badProxyDisableBox->boxClosing(
+		) | rpl::on_next(
+			disableCallback,
+			_badProxyDisableBox->lifetime());
 	}
 }
 
@@ -1360,30 +1288,6 @@ bool Application::uploadPreventsQuit() {
 	return false;
 }
 
-bool Application::storyPostPreventsQuit() {
-	if (!_domain->started()) {
-		return false;
-	}
-	for (const auto &[index, account] : _domain->accounts()) {
-		if (!account->sessionExists()) {
-			continue;
-		}
-		auto &session = account->session();
-		if (session.api().stories().posting()) {
-			session.api().stories().stopPostingWithConfirmation([=] {
-				for (const auto &[index, account] : _domain->accounts()) {
-					if (account->sessionExists()) {
-						account->session().api().stories().cancelPosting();
-					}
-				}
-				Quit();
-			});
-			return true;
-		}
-	}
-	return false;
-}
-
 bool Application::downloadPreventsQuit() {
 	if (_downloadManager->loadingInProgress()) {
 		_downloadManager->loadingStopWithConfirmation([=] { Quit(); });
@@ -1394,7 +1298,6 @@ bool Application::downloadPreventsQuit() {
 
 bool Application::preventsQuit(QuitReason reason) {
 	if (exportPreventsQuit()
-		|| storyPostPreventsQuit()
 		|| uploadPreventsQuit()
 		|| downloadPreventsQuit()) {
 		return true;
@@ -1438,6 +1341,9 @@ void Application::checkStartUrls() {
 		return;
 	}
 	if (!Core::App().passcodeLocked()) {
+		// WHY: tg://resolve?acc= switches the account, which shows the
+		// new main widget and re-enters here while we still iterate,
+		// so take the list out and merge whatever was added meanwhile.
 		const auto urls = base::take(cRefStartUrls());
 		auto left = ranges::views::all(
 			urls
@@ -1541,15 +1447,12 @@ bool Application::openCustomUrl(
 		|| passcodeLocked()) {
 		return false;
 	}
+	static const auto kTagExp = QRegularExpression(
+		u"^\\~[a-zA-Z0-9_\\-]+\\~:"_q);
 	auto skip = protocol.size();
-	if (protocol == u"internal:"_q) {
-		static const auto kTagExp = QRegularExpression(
-			u"^\\~[a-zA-Z0-9_\\-]+\\~:"_q);
-		const auto match = kTagExp.match(
-			base::StringViewMid(urlTrimmed, skip));
-		if (match.hasMatch()) {
-			skip += match.capturedLength();
-		}
+	const auto match = kTagExp.match(base::StringViewMid(urlTrimmed, skip));
+	if (match.hasMatch()) {
+		skip += match.capturedLength();
 	}
 	const auto command = base::StringViewMid(urlTrimmed, skip, 8192);
 	const auto my = context.value<ClickHandlerContext>();
@@ -1571,11 +1474,7 @@ bool Application::openCustomUrl(
 }
 
 void Application::preventOrInvoke(Fn<void()> &&callback) {
-	if (_lastActivePrimaryWindow) {
-		_lastActivePrimaryWindow->preventOrInvoke(std::move(callback));
-	} else {
-		callback();
-	}
+	_lastActivePrimaryWindow->preventOrInvoke(std::move(callback));
 }
 
 void Application::updateWindowTitles() {
@@ -1711,15 +1610,9 @@ void Application::localPasscodeChanged() {
 	checkAutoLock(crl::now());
 }
 
-bool Application::isWindowInSettings(
+bool Application::savingPositionFor(
 		not_null<Window::Controller*> window) const {
-	return (_windowInSettings == window);
-}
-
-void Application::reseedWindowInSettings() {
-	if (_windowInSettings) {
-		_windowInSettings->columns().seedFromSettings();
-	}
+	return !_windowInSettings || (_windowInSettings == window);
 }
 
 bool Application::hasActiveWindow(not_null<Main::Session*> session) const {
@@ -1788,14 +1681,6 @@ not_null<Window::Controller*> Application::ensureSeparateWindowFor(
 	}
 	result->firstShow();
 	result->finishFirstShow();
-	if (result->isPrimary()) {
-		if (!_lastActivePrimaryWindow) {
-			_lastActivePrimaryWindow = result;
-		}
-		if (!_windowInSettings) {
-			setWindowInSettings(result);
-		}
-	}
 	return activate(result);
 }
 
@@ -1929,43 +1814,6 @@ void Application::setLastActiveWindow(Window::Controller *window) {
 	}, _floatPlayerDelegateLifetime);
 }
 
-void Application::setWindowInSettings(Window::Controller *window) {
-	Expects(!window || window->isPrimary());
-
-	if (_windowInSettings == window) {
-		return;
-	}
-	if (window) {
-		window->widget()->savePosition();
-	}
-	_windowInSettings = window;
-	if (window) {
-		window->widget()->savePositionToSettings();
-		window->columns().writeToSettings();
-		saveSettingsDelayed();
-	}
-}
-
-Window::Controller *Application::nextPrimaryWindow(
-		not_null<Window::Controller*> closing) const {
-	const auto eligible = [&](not_null<Window::Controller*> window) {
-		return (window != closing)
-			&& window->isPrimary()
-			&& !_closingAsyncWindows.contains(window);
-	};
-	for (const auto &window : ranges::views::reverse(_windowStack)) {
-		if (eligible(window)) {
-			return window;
-		}
-	}
-	for (const auto &window : ranges::views::values(_windows)) {
-		if (eligible(window.get())) {
-			return window.get();
-		}
-	}
-	return nullptr;
-}
-
 void Application::closeWindow(not_null<Window::Controller*> window) {
 	if (_savedWindows) {
 		_savedWindows->windowClosed(window);
@@ -1987,12 +1835,11 @@ void Application::closeWindow(not_null<Window::Controller*> window) {
 		: nullptr;
 	Assert(next != window);
 
-	const auto nextPrimary = nextPrimaryWindow(window);
 	if (_lastActivePrimaryWindow == window) {
-		_lastActivePrimaryWindow = nextPrimary;
+		_lastActivePrimaryWindow = next;
 	}
 	if (_windowInSettings == window) {
-		setWindowInSettings(nextPrimary);
+		_windowInSettings = next;
 	}
 	if (stackIt != end(_windowStack)) {
 		_windowStack.erase(stackIt);
@@ -2188,7 +2035,7 @@ bool Application::isSharingScreen() const {
 
 // macOS Qt bug workaround, sometimes no leaveEvent() gets to the nested widgets.
 void Application::registerLeaveSubscription(not_null<QWidget*> widget) {
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_MAC
 	if (const auto window = widget->window()) {
 		auto i = _leaveFilters.find(window);
 		if (i == end(_leaveFilters)) {
@@ -2216,11 +2063,11 @@ void Application::registerLeaveSubscription(not_null<QWidget*> widget) {
 		}
 		i->second.registered.push_back(widget.get());
 	}
-#endif // Q_OS_MACOS
+#endif // Q_OS_MAC
 }
 
 void Application::unregisterLeaveSubscription(not_null<QWidget*> widget) {
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_MAC
 	if (const auto topLevel = widget->window()) {
 		const auto i = _leaveFilters.find(topLevel);
 		if (i != end(_leaveFilters)) {
@@ -2232,7 +2079,7 @@ void Application::unregisterLeaveSubscription(not_null<QWidget*> widget) {
 			});
 		}
 	}
-#endif // Q_OS_MACOS
+#endif // Q_OS_MAC
 }
 
 void Application::postponeCall(FnMut<void()> &&callable) {
@@ -2264,9 +2111,6 @@ void QuitAttempt() {
 bool Application::readyToQuit() {
 	auto prevented = false;
 	if (_calls->isQuitPrevent()) {
-		prevented = true;
-	}
-	if (Tgw::Runtime::IsQuitPrevent()) {
 		prevented = true;
 	}
 	if (_domain->started()) {

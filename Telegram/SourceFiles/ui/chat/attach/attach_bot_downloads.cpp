@@ -8,14 +8,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/chat/attach/attach_bot_downloads.h"
 
 #include "lang/lang_keys.h"
-#include "ui/effects/ripple_animation.h"
-#include "ui/text/format_values.h"
-#include "ui/text/text_utilities.h"
 #include "ui/widgets/menu/menu_item_base.h"
 #include "ui/widgets/labels.h"
 #include "ui/widgets/popup_menu.h"
+#include "ui/effects/ripple_animation.h"
+#include "ui/text/format_values.h"
+#include "ui/text/text_utilities.h"
 #include "ui/painter.h"
-
 #include "styles/style_chat.h"
 
 namespace Ui::BotWebView {
@@ -147,7 +146,7 @@ void Action::prepare() {
 		lt_total,
 		"0000",
 		lt_mb,
-		tr::lng_size_megabytes(tr::now)));
+		"MB"));
 	const auto maxStartingWidth = countWidth(
 		tr::lng_bot_download_starting(tr::now));
 	const auto maxFailedWidth = countWidth(tr::lng_bot_download_failed(

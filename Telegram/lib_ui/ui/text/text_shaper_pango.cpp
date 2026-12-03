@@ -9,8 +9,6 @@
 #include "ui/text/text_block.h"
 #include "ui/style/style_core.h"
 #include "styles/style_basic.h"
-#include "ui/integration.h"
-#include "base/debug_log.h"
 
 #include <pango/pangocairo.h>
 
@@ -25,13 +23,12 @@
 #include "ui/platform/linux/ui_font_settings_linux.h"
 #endif // __has_include(<pango/pangofc-font.h>)
 
-#if !PANGO_VERSION_CHECK(1, 56, 0) && __has_include(<dlfcn.h>)
+#if !PANGO_VERSION_CHECK(1, 48, 0) && __has_include(<dlfcn.h>)
 // Only to ask the loader for what these headers are too old to declare.
 #include <dlfcn.h>
-#endif // Pango < 1.56.0 && __has_include(<dlfcn.h>)
+#endif // Pango < 1.48.0 && __has_include(<dlfcn.h>)
 
 #include <QtCore/QtMath>
-#include <QtCore/QDir>
 #include <QtCore/QTextBoundaryFinder>
 #include <QtCore/QThread>
 #include <QtGui/QPainter>
@@ -43,8 +40,6 @@
 
 #include <atomic>
 #include <mutex>
-#include <new>
-#include <optional>
 
 namespace Ui::Text {
 namespace {
@@ -284,8 +279,8 @@ bool Text::fill(QStringView text) {
 // the line mixes directions - rule L2 of the bidi algorithm, over the levels
 // the items came out with.
 void ReorderVisually(
-		gsl::span<const Item> items,
-		gsl::span<int> order) {
+		const std::vector<Item> &items,
+		std::vector<int> &order) {
 	const auto count = int(items.size());
 	auto highest = uchar(0);
 	auto lowestOdd = uchar(63);
@@ -472,39 +467,6 @@ struct PerThread {
 	return result;
 }
 
-std::vector<QString> ExtractedFonts;
-
-using FontFileAdder = gboolean(*)(PangoFontMap*, const char*, GError**);
-
-[[nodiscard]] FontFileAdder ResolveFontFileAdder() {
-#if PANGO_VERSION_CHECK(1, 56, 0)
-	return pango_font_map_add_font_file;
-#elif __has_include(<dlfcn.h>) // Pango >= 1.56.0
-	static const auto result = reinterpret_cast<FontFileAdder>(
-		dlsym(RTLD_DEFAULT, "pango_font_map_add_font_file"));
-	return result;
-#else // Pango < 1.56.0 && __has_include(<dlfcn.h>)
-	return nullptr;
-#endif // Pango < 1.56.0 && !__has_include(<dlfcn.h>)
-}
-
-// Each map knows only the files given to it, so every thread adds its own
-void AddApplicationFonts(not_null<PangoFontMap*> map) {
-	const auto add = ResolveFontFileAdder();
-	if (!add) {
-		return;
-	}
-	for (const auto &path : ExtractedFonts) {
-		GError *error = nullptr;
-		if (!add(map, path.toUtf8().constData(), &error)) {
-			LOG(("Font Error: Pango could not add '%1': %2.").arg(
-				path,
-				QString::fromUtf8(error->message)));
-			g_error_free(error);
-		}
-	}
-}
-
 // A map of our own, not the default one of cairo: that one is shared with
 // everything else in the process, and it lists the fonts the first time it is
 // asked anything - which GTK, brought in by the platform theme of Qt, does
@@ -519,7 +481,6 @@ void AddApplicationFonts(not_null<PangoFontMap*> map) {
 	auto &local = ThisThread();
 	if (!local.fontMap) {
 		local.fontMap = pango_cairo_font_map_new();
-		AddApplicationFonts(local.fontMap);
 	}
 	return local.fontMap;
 }
@@ -1075,11 +1036,7 @@ void FillLines(cairo_t *context, QPointF from, const Lines &lines) {
 	// Painting a widget, the device of the painter is the widget itself and
 	// the pixels live in the buffer of the window behind it - which the engine
 	// is given and the painter is not.
-	const auto engine = p.paintEngine();
-	if (!engine) {
-		return false;
-	}
-	const auto device = engine->paintDevice();
+	const auto device = p.paintEngine()->paintDevice();
 	if (device->devType() != QInternal::Image) {
 		return false;
 	}
@@ -1124,7 +1081,7 @@ void FillLines(cairo_t *context, QPointF from, const Lines &lines) {
 	// already on the screen.
 	auto clip = QRegion();
 	auto clipping = false;
-	const auto system = engine->systemClip();
+	const auto system = p.paintEngine()->systemClip();
 	if (!system.isEmpty()) {
 		// Already in the pixels of the device.
 		clip = system;
@@ -1278,30 +1235,22 @@ struct Paragraph::State {
 	int elideAt = -1;
 };
 
-Paragraph::Paragraph() {
-	static_assert(sizeof(State) <= sizeof(_storage));
-	static_assert(alignof(State) <= alignof(std::max_align_t));
-	new (_storage) State;
-}
+Paragraph::Paragraph() = default;
 
-Paragraph::~Paragraph() {
-	state().~State();
-}
+Paragraph::Paragraph(Paragraph &&other) = default;
 
-Paragraph::State &Paragraph::state() {
-	return *std::launder(reinterpret_cast<State*>(_storage));
-}
+Paragraph &Paragraph::operator=(Paragraph &&other) = default;
 
-const Paragraph::State &Paragraph::state() const {
-	return *std::launder(reinterpret_cast<const State*>(_storage));
-}
+Paragraph::~Paragraph() = default;
 
 void Paragraph::clear() {
-	state().point(nullptr);
+	if (_state) {
+		_state->point(nullptr);
+	}
 }
 
 bool Paragraph::ready() const {
-	return state().itemized != nullptr;
+	return _state && _state->itemized;
 }
 
 namespace {
@@ -1446,8 +1395,11 @@ void Paragraph::resolve(
 		.blockIndexLimit = blockIndexLimit,
 		.baseRtl = baseRtl,
 	};
+	if (!_state) {
+		_state = std::make_unique<State>();
+	}
 	if (const auto kept = KeptFor(key)) {
-		state().point(kept);
+		_state->point(kept);
 		return;
 	}
 
@@ -1460,7 +1412,7 @@ void Paragraph::resolve(
 	});
 	const auto raw = itemized.get();
 	const auto keep = [&] {
-		state().point(Keep(key, std::move(itemized)));
+		_state->point(Keep(key, std::move(itemized)));
 	};
 	if (!length) {
 		keep();
@@ -1474,9 +1426,7 @@ void Paragraph::resolve(
 	const auto limit = (blockIndexLimit >= 0)
 		? blockIndexLimit
 		: int(blocks->size());
-	for (auto i = blockIndexHint
-		; i != limit && (*blocks)[i]->position() < position + length
-		; ++i) {
+	for (auto i = blockIndexHint; i != limit; ++i) {
 		const auto block = (*blocks)[i].get();
 		const auto from = std::max(int(block->position()) - position, 0);
 		const auto till = std::min(
@@ -1556,17 +1506,17 @@ void Paragraph::resolve(
 }
 
 void Paragraph::elide(int position, int count, bool baseRtl) {
+	if (!_state) {
+		return;
+	}
+
 	// Only where it begins is remembered, and here rather than with what the
 	// itemizer worked out: the ellipsis is of this line and not of the text,
 	// which is laid out without one and stays worth keeping for the next
 	// question about it. The way the ellipsis goes is taken from the letter
 	// before it when a line is shaped.
-	state().elideAt = position;
+	_state->elideAt = position;
 }
-
-// The stack QStackTextEngine has, spent on what a character takes here
-constexpr auto kInlineCharacters = (256 * 40)
-	/ (2 * sizeof(int) + sizeof(CharAttribute) + sizeof(uchar));
 
 // Line breaks and caret positions of one line, which Pango works out in a
 // pass over the whole text that costs as much as the shaping does. Drawing a
@@ -1574,14 +1524,14 @@ constexpr auto kInlineCharacters = (256 * 40)
 // so they are left until something does.
 class LineAttributes final {
 public:
-	void set(not_null<const QString*> text) {
+	void set(not_null<const Text*> text) {
 		_text = text;
 	}
 	[[nodiscard]] gsl::span<const CharAttribute> resolve();
 
 private:
-	const QString *_text = nullptr;
-	QVarLengthArray<CharAttribute, kInlineCharacters> _list;
+	const Text *_text = nullptr;
+	std::vector<CharAttribute> _list;
 	bool _resolved = false;
 
 };
@@ -1603,27 +1553,16 @@ gsl::span<const CharAttribute> LineAttributes::resolve() {
 	// QUnicodeTools::initCharAttributes through QTextEngine, and its white
 	// space is QChar::isSpace() - so following Pango here would be following
 	// the wrong one of the two.
-	const auto &text = *_text;
+	const auto &text = _text->utf16();
 	const auto length = int(text.size());
-	_list.resize(length + 1);
+	_list.assign(length + 1, CharAttribute());
 
-	auto buffer = QVarLengthArray<uchar, kInlineCharacters + 1>(length + 1);
-	auto grapheme = QTextBoundaryFinder(
-		QTextBoundaryFinder::Grapheme,
-		text.constData(),
-		length,
-		buffer.data(),
-		buffer.size());
+	auto grapheme = QTextBoundaryFinder(QTextBoundaryFinder::Grapheme, text);
 	do {
 		_list[grapheme.position()].graphemeBoundary = true;
 	} while (grapheme.toNextBoundary() >= 0);
 
-	auto line = QTextBoundaryFinder(
-		QTextBoundaryFinder::Line,
-		text.constData(),
-		length,
-		buffer.data(),
-		buffer.size());
+	auto line = QTextBoundaryFinder(QTextBoundaryFinder::Line, text);
 	do {
 		_list[line.position()].lineBreak = true;
 	} while (line.toNextBoundary() >= 0);
@@ -1640,31 +1579,50 @@ gsl::span<const CharAttribute> LineAttributes::resolve() {
 // cluster - while a table of its own for every item would be an allocation for
 // every item, and a line of emoji holds a thousand of them.
 struct ClusterTables {
+	// In characters of the item, and in the order they are written in.
+	std::vector<int> starts;
+
 	// How far the left edge of each is from the left edge of the item, in the
 	// units of Pango, and the first glyph it is drawn as.
-	QVarLengthArray<int, kInlineCharacters> xs;
-	QVarLengthArray<int, kInlineCharacters> glyphs;
+	std::vector<int> xs;
+	std::vector<int> glyphs;
 };
 
 // Everything a shaped item is, kept where only this backend can see it.
 struct ShapeEntry {
+	PangoItem *item = nullptr;
+	PangoGlyphString *glyphs = nullptr;
+
 	// The line text, so that character offsets can be turned into the byte
 	// offsets Pango works in.
 	const Text *text = nullptr;
 
-	// Where the characters of this item start in the tables of the line
-	int charFrom = 0;
+	// The attributes of the whole line and where this item starts in it.
+	LineAttributes *attributes = nullptr;
+	int attributesShift = 0;
+
+	// The clusters of the line and the range in them that is this item's, and
+	// where the last question about them was answered: they are asked about in
+	// the order the letters go far more often than not, so the next answer is
+	// almost always the next entry, and a search over the whole table for each
+	// of them is work that the walk itself already did.
+	const ClusterTables *tables = nullptr;
+	int clusterFrom = 0;
 	int clusterCount = 0;
+	mutable int clusterHint = 0;
 
 	// Where the end of the item is, which is its width for text that goes to
 	// the right and the left edge for text that goes to the left.
 	int endX = 0;
 
 	int position = 0;
+	int length = 0;
+	qreal ratio = 1.;
 };
 
-[[nodiscard]] const ShapeEntry &Entry(const std::byte *view) {
-	return **std::launder(reinterpret_cast<const ShapeEntry* const*>(view));
+// Shifted so that index zero is the first character of the item.
+[[nodiscard]] const CharAttribute *Attributes(const ShapeEntry &entry) {
+	return entry.attributes->resolve().data() + entry.attributesShift;
 }
 
 struct LineShaper::Backend {
@@ -1693,15 +1651,6 @@ struct LineShaper::Backend {
 	[[nodiscard]] const Text &pieceText(const Piece &piece) const;
 	[[nodiscard]] int blockIndexAt(int position) const;
 
-	[[nodiscard]] int clusterAt(const ShapeEntry &entry, int offset) const;
-	[[nodiscard]] int glyphAt(const ShapeEntry &entry, int offset) const;
-	[[nodiscard]] int xAt(
-		const ShapeEntry &entry,
-		int index,
-		int length,
-		int offset) const;
-	[[nodiscard]] const CharAttribute *attributesAt(int index) const;
-
 	const not_null<const String*> t;
 	// What the itemizer worked out for the paragraph this line is in, lent
 	// by whoever keeps it - and borrowed here on its own, because a line is
@@ -1712,8 +1661,7 @@ struct LineShaper::Backend {
 
 	// The line's own text, which the paragraph does not hold when an ellipsis
 	// was added to it.
-	std::optional<Text> ownText;
-	const QString text;
+	Text text;
 	int offset = 0;
 
 
@@ -1722,12 +1670,13 @@ struct LineShaper::Backend {
 	// Every item of the line, and the ones the caller asked to shape, which
 	// is a range out of them.
 	std::vector<Item> list;
-	QVarLengthArray<PangoGlyphString*> strings;
-	QVarLengthArray<int> visualOrder;
+	std::vector<Item> drawn;
+	std::vector<PangoGlyphString*> strings;
+	std::vector<int> visualOrder;
 	LineAttributes attributes;
-	gsl::span<const CharAttribute> resolved;
 	ClusterTables tables;
 	std::vector<ShapeEntry> entries;
+	std::vector<ShapedItem> shaped;
 };
 
 LineShaper::Backend::Backend(
@@ -1738,27 +1687,21 @@ LineShaper::Backend::Backend(
 	int blockIndexHint,
 	int blockIndexLimit)
 : t(t)
-, paragraph(*paragraph.state().itemized)
-, elideAt(paragraph.state().elideAt)
+, paragraph(*paragraph._state->itemized)
+, elideAt(paragraph._state->elideAt)
 , text(text)
 , offset(offset) {
 	++this->paragraph.borrowers;
 
 	const auto &state = this->paragraph;
 	const auto from = offset - state.position;
-	if (from < 0
-		|| from > state.length
-		|| (elideAt >= 0 && elideAt < from)) {
-		return;
-	}
 	const auto till = from + int(text.size());
 
 	// The paragraph was itemized without the ellipsis a line may end with, so
 	// its part of the line is itemized on its own and put at the end.
-	const auto inParagraph = std::clamp(
-		(elideAt >= 0) ? std::min(elideAt, state.length) : state.length,
-		from,
-		till);
+	const auto inParagraph = std::min(
+		till,
+		(elideAt >= 0) ? elideAt : state.length);
 	// The items of a paragraph follow each other, so the ones of a line are a
 	// range out of them: the first is the one the line starts in, and the walk
 	// stops as soon as an item begins past where the line ends.
@@ -1809,8 +1752,7 @@ LineShaper::Backend::Backend(
 	// What the line added past the end of the paragraph, which is an ellipsis
 	// and goes the way the text before it goes.
 	if (till > inParagraph) {
-		const auto &own = ownText.emplace(text);
-		const auto start = own.toUtf8(inParagraph - from);
+		const auto start = this->text.toUtf8(inParagraph - from);
 		const auto level = state.levels.empty()
 			? uchar(0)
 			: state.levels[std::min(
@@ -1825,16 +1767,16 @@ LineShaper::Backend::Backend(
 			state.ratio);
 		const auto attribute = pango_attr_font_desc_new(description);
 		attribute->start_index = start;
-		attribute->end_index = own.size();
+		attribute->end_index = this->text.size();
 		pango_attr_list_insert(attributes, attribute);
 		pango_font_description_free(description);
 
 		const auto tail = pango_itemize_with_base_dir(
 			Context(),
 			(level % 2) ? PANGO_DIRECTION_RTL : PANGO_DIRECTION_LTR,
-			own.data(),
+			this->text.data(),
 			start,
-			own.size() - start,
+			this->text.size() - start,
 			attributes,
 			nullptr); // cached_iter
 		pango_attr_list_unref(attributes);
@@ -1864,8 +1806,7 @@ LineShaper::Backend::Backend(
 		// and those are text: the object is only what the block paints, and
 		// counting them in would paint it once more. The ellipsis a line adds
 		// belongs to no block at all.
-		const auto space = (type == TextBlockType::Emoji)
-			&& (position >= 0)
+		const auto space = (position >= 0)
 			&& (position < int(text.size()))
 			&& text.at(position).isSpace();
 		const auto object = !piece.own
@@ -1902,7 +1843,7 @@ LineShaper::Backend::Backend(
 }
 
 const Text &LineShaper::Backend::pieceText(const Piece &piece) const {
-	return piece.own ? *ownText : paragraph.text;
+	return piece.own ? text : paragraph.text;
 }
 
 int LineShaper::Backend::itemPosition(const Piece &piece) const {
@@ -1946,32 +1887,20 @@ LineShaper::LineShaper(
 	int offset,
 	const QString &text,
 	int blockIndexHint,
-	int blockIndexLimit) {
-	static_assert(sizeof(Backend) <= sizeof(_storage));
-	static_assert(alignof(Backend) <= alignof(std::max_align_t));
-	new (_storage) Backend(
-		t,
-		paragraph,
-		offset,
-		text,
-		blockIndexHint,
-		blockIndexLimit);
+	int blockIndexLimit)
+: _backend(std::make_unique<Backend>(
+	t,
+	paragraph,
+	offset,
+	text,
+	blockIndexHint,
+	blockIndexLimit)) {
 }
 
-LineShaper::~LineShaper() {
-	backend().~Backend();
-}
-
-LineShaper::Backend &LineShaper::backend() {
-	return *std::launder(reinterpret_cast<Backend*>(_storage));
-}
-
-const LineShaper::Backend &LineShaper::backend() const {
-	return *std::launder(reinterpret_cast<const Backend*>(_storage));
-}
+LineShaper::~LineShaper() = default;
 
 int LineShaper::findItem(int position) const {
-	const auto &list = backend().list;
+	const auto &list = _backend->list;
 	for (auto i = 0, count = int(list.size()); i != count; ++i) {
 		if (position < list[i].position + list[i].length) {
 			return (position < list[i].position) ? -1 : i;
@@ -1980,55 +1909,50 @@ int LineShaper::findItem(int position) const {
 	return -1;
 }
 
-int LineShaper::itemCount() const {
-	return int(backend().entries.size());
+const std::vector<Item> &LineShaper::items() const {
+	return _backend->drawn;
 }
 
-Item LineShaper::item(int index) const {
-	return backend().list[backend().first + index];
-}
-
-CharAttribute LineShaper::attribute(int position) const {
-	Expects(!backend().resolved.empty());
-
-	return backend().resolved[position];
+gsl::span<const CharAttribute> LineShaper::attributes() const {
+	return _backend->attributes.resolve();
 }
 
 gsl::span<const int> LineShaper::visualOrder() const {
-	return backend().visualOrder;
+	return _backend->visualOrder;
 }
 
 int LineShaper::blockIndex(int position) const {
-	return backend().blockIndexAt(position);
+	return _backend->blockIndexAt(position);
 }
 
-void LineShaper::shapeRange(
-		int firstItem,
-		int lastItem,
-		bool withAttributes) {
-	Expects(backend().entries.empty());
+int LineShaper::itemLength(int index) const {
+	return _backend->drawn[index].length;
+}
+
+void LineShaper::shapeRange(int firstItem, int lastItem) {
+	Expects(_backend->entries.empty());
 
 	// Shaped once for a line, which is what everything shaped counts on: the
 	// glyphs of a second call would leave the ones of the first behind, and
 	// what was handed out about them points into a list this would replace.
-	auto &backend = this->backend();
+	auto &backend = *_backend;
 	const auto count = lastItem - firstItem + 1;
 	backend.first = firstItem;
+	backend.drawn.assign(
+		begin(backend.list) + firstItem,
+		begin(backend.list) + lastItem + 1);
 	backend.entries.assign(count, ShapeEntry());
+	backend.shaped.assign(count, ShapedItem());
 	backend.strings.resize(count);
-	if (withAttributes) {
-		backend.resolved = backend.attributes.resolve();
-	}
+	backend.tables.starts.clear();
 	backend.tables.xs.clear();
 	backend.tables.glyphs.clear();
 
 	auto skipIndex = -1;
-	auto characters = 0;
 	for (auto i = 0; i != count; ++i) {
 		const auto &piece = backend.items[firstItem + i];
 		const auto item = piece.item;
-		auto &drawn = backend.list[firstItem + i];
-		characters += drawn.length;
+		auto &drawn = backend.drawn[i];
 		if (backend.t->_blocks[drawn.blockIndex]->type()
 			== TextBlockType::Skip) {
 			// A skip is laid out as if it had no direction of its own, so
@@ -2066,13 +1990,9 @@ void LineShaper::shapeRange(
 		drawn.ascent = FromPango(-logical.y, ratio).toInt();
 		drawn.descent = FromPango(logical.height + logical.y, ratio).toInt();
 	}
-	backend.tables.xs.reserve(characters);
-	backend.tables.glyphs.reserve(characters);
 
 	backend.visualOrder.resize(count);
-	ReorderVisually(
-		gsl::span(backend.list).subspan(firstItem, count),
-		backend.visualOrder);
+	ReorderVisually(backend.drawn, backend.visualOrder);
 	if (style::RightToLeft() && skipIndex == count - 1) {
 		for (auto i = count; i > 1;) {
 			--i;
@@ -2082,69 +2002,52 @@ void LineShaper::shapeRange(
 	}
 }
 
-ShapedItem LineShaper::shape(int index) {
-	auto &backend = this->backend();
-	const auto &drawn = backend.list[backend.first + index];
-	auto &entry = backend.entries[index];
-	const auto result = [&] {
-		const auto view = &std::as_const(entry);
-		return ShapedItem(
-			this,
-			index,
-			drawn.length,
-			(drawn.bidiLevel % 2) != 0,
-			bytes::object_as_span(&view));
-	};
-	if (entry.text) {
-		return result();
+const ShapedItem &LineShaper::shape(int index) {
+	auto &backend = *_backend;
+	auto &shaped = backend.shaped[index];
+	if (shaped) {
+		return shaped;
 	}
 	const auto &piece = backend.items[backend.first + index];
 	const auto item = piece.item;
+	const auto &drawn = backend.drawn[index];
+	auto &entry = backend.entries[index];
+	entry.item = item;
+	entry.glyphs = backend.strings[index];
 	entry.text = &backend.pieceText(piece);
+	entry.attributes = &backend.attributes;
+	entry.attributesShift = drawn.position;
 	entry.position = entry.text->toUtf16(item->offset);
+	entry.length = drawn.length;
+	entry.ratio = backend.paragraph.ratio;
 
 	// The same walk Pango takes to answer where a cluster is drawn, taken
 	// once for all of them: the clusters come in the order they are written
 	// in when the glyphs are walked the way the item goes, and the distance
 	// to each of them is what was added up before it.
 	auto &tables = backend.tables;
-	entry.charFrom = int(tables.glyphs.size());
-	const auto glyphs = backend.strings[index];
-	const auto length = drawn.length;
-	tables.xs.resize(entry.charFrom + length);
-	tables.glyphs.resize(entry.charFrom + length);
-	const auto edges = tables.xs.data() + entry.charFrom;
-	const auto firsts = tables.glyphs.data() + entry.charFrom;
-
+	entry.tables = &tables;
+	entry.clusterFrom = int(tables.starts.size());
+	const auto glyphs = entry.glyphs;
 	const auto rtl = (drawn.bidiLevel % 2) != 0;
 	const auto base = entry.position;
 	auto x = 0;
 	auto cluster = -1;
-	auto start = 0;
-	auto edge = 0;
-	auto first = -1;
-	const auto close = [&](int till) {
-		for (auto i = start; i < till && i < length; ++i) {
-			edges[i] = edge;
-			firsts[i] = first;
-		}
-	};
 	const auto add = [&](int index) {
 		if (glyphs->log_clusters[index] != cluster) {
 			cluster = glyphs->log_clusters[index];
 			const auto at = entry.text->toUtf16(item->offset + cluster) - base;
-			if (first < 0 || at != start) {
-				close(at);
-				start = at;
-				edge = x;
-				first = index;
-				++entry.clusterCount;
+			if (int(tables.starts.size()) == entry.clusterFrom
+				|| tables.starts.back() != at) {
+				tables.starts.push_back(at);
+				tables.xs.push_back(x);
+				tables.glyphs.push_back(index);
 				return;
 			}
 		}
 		// The glyphs of a letter are walked the other way around when the text
 		// goes to the left, so the first of them is met last.
-		first = std::min(first, index);
+		tables.glyphs.back() = std::min(tables.glyphs.back(), index);
 	};
 	if (rtl) {
 		// Right to left, where the glyphs are drawn the other way around, so
@@ -2164,32 +2067,47 @@ ShapedItem LineShaper::shape(int index) {
 		}
 		entry.endX = x;
 	}
-	close(length);
-	return result();
+	entry.clusterCount = int(tables.starts.size()) - entry.clusterFrom;
+
+	shaped._entry = &entry;
+	shaped._length = drawn.length;
+	shaped._rtl = (drawn.bidiLevel % 2) != 0;
+	return shaped;
 }
 
+
+namespace {
 
 // Where a letter starts among the clusters the item was shaped into, in the
 // table of the line, or -1 when it starts inside one of them - a letter drawn
 // as a part of the glyph of the one before it has no place of its own there.
-int LineShaper::Backend::clusterAt(
-		const ShapeEntry &entry,
-		int offset) const {
+[[nodiscard]] int ClusterAt(const ShapeEntry &entry, int offset) {
 	// Both halves of a surrogate pair are one letter and point at the byte the
 	// pair begins with, so a question about the second half is one about the
 	// first.
 	const auto byte = entry.text->toUtf8(entry.position + offset);
 	const auto at = entry.text->toUtf16(byte) - entry.position;
-	const auto firsts = tables.glyphs.data() + entry.charFrom;
-	const auto starts = (firsts[at] >= 0)
-		&& (!at || firsts[at] != firsts[at - 1]);
-	return starts ? (entry.charFrom + at) : -1;
+	const auto begins = begin(entry.tables->starts);
+	const auto from = begins + entry.clusterFrom;
+	const auto till = from + entry.clusterCount;
+
+	// From where the one before was answered, when the question is not behind
+	// it - the table is sorted, so the answer can only be there or later.
+	const auto hinted = from + std::clamp(
+		entry.clusterHint,
+		0,
+		entry.clusterCount);
+	const auto i = ((hinted != till) && (*hinted <= at))
+		? std::lower_bound(hinted, till, at)
+		: std::lower_bound(from, till, at);
+	entry.clusterHint = int(i - from);
+	return (i != till && *i == at) ? int(i - begins) : -1;
 }
 
 // The glyph a letter is drawn as, or -1 when it is drawn as a part of another.
-int LineShaper::Backend::glyphAt(const ShapeEntry &entry, int offset) const {
-	const auto cluster = clusterAt(entry, offset);
-	return (cluster < 0) ? -1 : tables.glyphs[cluster];
+[[nodiscard]] int GlyphAt(const ShapeEntry &entry, int offset) {
+	const auto cluster = ClusterAt(entry, offset);
+	return (cluster < 0) ? -1 : entry.tables->glyphs[cluster];
 }
 
 // Distance from the left edge of the item to a character, which is what Pango
@@ -2197,45 +2115,37 @@ int LineShaper::Backend::glyphAt(const ShapeEntry &entry, int offset) const {
 // In the units of Pango, which are finer than the ones of the engine: a
 // distance is the difference of two of these, and turning each of them into
 // the coarser units first would round twice for one answer.
-int LineShaper::Backend::xAt(
-		const ShapeEntry &entry,
-		int index,
-		int length,
-		int offset) const {
+[[nodiscard]] int XAt(const ShapeEntry &entry, int offset) {
 	if (!entry.clusterCount) {
 		// Nothing was drawn for the item, and every position in it is the
 		// same one.
 		return 0;
-	} else if (offset >= length) {
+	} else if (offset >= entry.length) {
 		return entry.endX;
 	}
-	const auto cluster = clusterAt(entry, offset);
+	const auto cluster = ClusterAt(entry, offset);
 	if (cluster >= 0) {
-		return tables.xs[cluster];
+		return entry.tables->xs[cluster];
 	}
 
 	// Inside a letter that is drawn as one glyph, where the answer is not an
 	// edge of anything: the font may say where a caret goes inside a ligature,
 	// and only Pango knows how to ask it.
-	const auto item = items[first + index].item;
 	const auto byte = entry.text->toUtf8(entry.position + offset)
 		- entry.text->toUtf8(entry.position);
 	auto result = 0;
 	pango_glyph_string_index_to_x(
-		strings[index],
-		const_cast<char*>(entry.text->data() + item->offset),
-		item->length,
-		&item->analysis,
+		entry.glyphs,
+		const_cast<char*>(entry.text->data() + entry.item->offset),
+		entry.item->length,
+		&entry.item->analysis,
 		byte,
 		FALSE, // trailing
 		&result);
 	return result;
 }
 
-// Shifted so that index zero is the first character of the item.
-const CharAttribute *LineShaper::Backend::attributesAt(int index) const {
-	return resolved.data() + list[first + index].position;
-}
+} // namespace
 
 Fixed ShapedItem::width() const {
 	return width(0, _length);
@@ -2247,32 +2157,29 @@ Fixed ShapedItem::width(int fromOffset, int tillOffset) const {
 		// the rest of the item - which is what the end of it maps to.
 		return {};
 	}
-	const auto &backend = _shaper->backend();
-	const auto &entry = Entry(_view);
-	const auto from = backend.xAt(entry, _index, _length, fromOffset);
-	const auto till = backend.xAt(entry, _index, _length, tillOffset);
+	const auto &entry = *_entry;
+	const auto from = XAt(entry, fromOffset);
+	const auto till = XAt(entry, tillOffset);
 	// In a right-to-left item the later character sits to the left.
-	return FromPango(
-		_rtl ? (from - till) : (till - from),
-		backend.paragraph.ratio);
+	return FromPango(_rtl ? (from - till) : (till - from), entry.ratio);
 }
 
 int ShapedItem::clusterEnd(int offset, int tillOffset) const {
-	const auto &entry = Entry(_view);
-	const auto firsts = _shaper->backend().tables.glyphs.data()
-		+ entry.charFrom;
-	for (auto i = offset + 1; i < tillOffset; ++i) {
-		if (firsts[i] != firsts[offset]) {
-			return i;
-		}
-	}
-	return tillOffset;
+	const auto &entry = *_entry;
+	const auto from = begin(entry.tables->starts) + entry.clusterFrom;
+	const auto till = from + entry.clusterCount;
+	const auto hinted = from + std::clamp(
+		entry.clusterHint,
+		0,
+		entry.clusterCount);
+	const auto i = ((hinted != till) && (*hinted <= offset))
+		? std::upper_bound(hinted, till, offset)
+		: std::upper_bound(from, till, offset);
+	return (i != till) ? std::min(*i, tillOffset) : tillOffset;
 }
 
 int ShapedItem::cutEnd(int offset, int tillOffset) const {
-	Expects(!_shaper->backend().resolved.empty());
-
-	const auto attributes = _shaper->backend().attributesAt(_index);
+	const auto attributes = Attributes(*_entry);
 	auto result = offset + 1;
 	while (result < tillOffset && !attributes[result].graphemeBoundary) {
 		++result;
@@ -2286,14 +2193,12 @@ ShapedItem::Hit ShapedItem::hitTest(
 		Fixed x,
 		int fromOffset,
 		int tillOffset) const {
-	Expects(!_shaper->backend().resolved.empty());
-
 	// Pango answers this question itself, but it divides a cluster between
 	// its code points, and a caret does not go between them: an emoji is two
 	// of them, a letter with a mark above it is two of them as well, and both
 	// are one place to stand. So the division is done here over the same
 	// letters the other backend uses, and by the same steps.
-	const auto attributes = _shaper->backend().attributesAt(_index);
+	const auto attributes = Attributes(*_entry);
 	auto position = _rtl ? width(fromOffset, tillOffset) : Fixed();
 	auto letters = QVarLengthArray<int, 16>();
 	for (auto ch = fromOffset; ch < tillOffset;) {
@@ -2341,30 +2246,29 @@ ShapedItem::Hit ShapedItem::hitTest(
 }
 
 bool ShapedItem::invisibleAt(int offset) const {
-	if (offset < 0 || offset >= _length) {
+	const auto &entry = *_entry;
+	if (offset < 0 || offset >= entry.length) {
 		return false;
 	}
-	const auto &backend = _shaper->backend();
-	const auto glyph = backend.glyphAt(Entry(_view), offset);
+	const auto glyph = GlyphAt(entry, offset);
 	return (glyph >= 0)
-		&& (backend.strings[_index]->glyphs[glyph].glyph == PANGO_GLYPH_EMPTY);
+		&& (entry.glyphs->glyphs[glyph].glyph == PANGO_GLYPH_EMPTY);
 }
 
 Fixed ShapedItem::rightBearingBefore(int offset) const {
-	if (offset <= 0 || offset > _length) {
+	const auto &entry = *_entry;
+	if (offset <= 0 || offset > entry.length) {
 		return {};
 	}
-	const auto &backend = _shaper->backend();
-	const auto glyph = backend.glyphAt(Entry(_view), offset - 1);
+	const auto glyph = GlyphAt(entry, offset - 1);
 	if (glyph < 0) {
 		return {};
 	}
-	const auto item = backend.items[backend.first + _index].item;
 	auto ink = PangoRectangle();
 	auto logical = PangoRectangle();
 	pango_font_get_glyph_extents(
-		item->analysis.font,
-		backend.strings[_index]->glyphs[glyph].glyph,
+		entry.item->analysis.font,
+		entry.glyphs->glyphs[glyph].glyph,
 		&ink,
 		&logical);
 	// How much room is left between where the glyph ends and where the next
@@ -2373,9 +2277,7 @@ Fixed ShapedItem::rightBearingBefore(int offset) const {
 	// for the ink, or the text is drawn outside the place that was measured
 	// for it.
 	const auto bearing = logical.width - (ink.x + ink.width);
-	return (bearing < 0)
-		? FromPango(bearing, backend.paragraph.ratio)
-		: Fixed();
+	return (bearing < 0) ? FromPango(bearing, entry.ratio) : Fixed();
 }
 
 void ShapedItem::draw(
@@ -2387,10 +2289,8 @@ void ShapedItem::draw(
 	if (fromOffset >= tillOffset) {
 		return;
 	}
-	const auto &backend = _shaper->backend();
-	const auto &entry = Entry(_view);
-	const auto item = backend.items[backend.first + _index].item;
-	const auto glyphs = backend.strings[_index];
+	const auto &entry = *_entry;
+	const auto item = entry.item;
 	const auto from = entry.text->toUtf8(entry.position + fromOffset)
 		- item->offset;
 	const auto till = entry.text->toUtf8(entry.position + tillOffset)
@@ -2399,19 +2299,19 @@ void ShapedItem::draw(
 	// Only the glyphs of the asked range, so that a cut item draws its part
 	// and nothing of what was cut away - and the item itself where the whole
 	// of it is asked for, which is what a line that was not cut does.
-	const auto whole = (fromOffset <= 0) && (tillOffset >= _length);
-	const auto part = whole ? glyphs : pango_glyph_string_new();
+	const auto whole = (fromOffset <= 0) && (tillOffset >= entry.length);
+	const auto part = whole ? entry.glyphs : pango_glyph_string_new();
 	const auto guard = gsl::finally([&] {
 		if (!whole) {
 			pango_glyph_string_free(part);
 		}
 	});
-	for (auto i = 0; !whole && i != glyphs->num_glyphs; ++i) {
-		const auto cluster = glyphs->log_clusters[i];
+	for (auto i = 0; !whole && i != entry.glyphs->num_glyphs; ++i) {
+		const auto cluster = entry.glyphs->log_clusters[i];
 		if (cluster >= from && cluster < till) {
 			const auto index = part->num_glyphs;
 			pango_glyph_string_set_size(part, index + 1);
-			part->glyphs[index] = glyphs->glyphs[i];
+			part->glyphs[index] = entry.glyphs->glyphs[i];
 			part->log_clusters[index] = cluster - from;
 		}
 	}
@@ -2432,7 +2332,7 @@ void ShapedItem::draw(
 	// of flattening it into an image of its own. So when the destination can
 	// be drawn into directly, it is; the copy below is for when it can not,
 	// and there the antialiasing has to be plain grey.
-	const auto ratio = backend.paragraph.ratio;
+	const auto ratio = entry.ratio;
 
 	// WHY: the lines go where the glyphs go - onto the baseline on whole pixels
 	// and through the same turn - so cairo fills them right after the glyphs, as
@@ -2443,8 +2343,7 @@ void ShapedItem::draw(
 		const auto guardMetrics = gsl::finally([&] {
 			pango_font_metrics_unref(metrics);
 		});
-		const auto advance = backend.xAt(entry, _index, _length, tillOffset)
-			- backend.xAt(entry, _index, _length, fromOffset);
+		const auto advance = XAt(entry, tillOffset) - XAt(entry, fromOffset);
 		const auto line = [&](int position, int thickness) {
 			lines.push_back(QRect(
 				std::min(0, _rtl ? -advance : 0),
@@ -2570,39 +2469,6 @@ void ShapedItem::draw(
 		}
 		p.restore();
 	}
-}
-
-// WHY: a path in the resources would reach fontconfig through Qt, and Pango,
-// unable to open it, may still prefer it to the file given to a map: it reads
-// the order of a face from FC_SPACING, not FC_ORDER (pangofc-fontmap.c).
-QString FontPath(const QString &path) {
-	const auto directory = Ui::Integration::Instance().fontsCacheFolder();
-	if (directory.isEmpty()) {
-		return QString();
-	} else if (!QDir().mkpath(directory)) {
-		const auto error = qt_error_string();
-		LOG(("Font Error: could not create '%1': %2.").arg(
-			directory,
-			error));
-		return QString();
-	}
-	const auto result = directory + '/' + QFileInfo(path).fileName();
-	QFile existing(result);
-	if (!existing.remove() && existing.exists()) {
-		LOG(("Font Error: could not remove '%1': %2.").arg(
-			result,
-			existing.errorString()));
-		return QString();
-	}
-	QFile file(path);
-	if (!file.copy(result)) {
-		LOG(("Font Error: could not write '%1': %2.").arg(
-			result,
-			file.errorString()));
-		return QString();
-	}
-	ExtractedFonts.push_back(result);
-	return result;
 }
 
 } // namespace Ui::Text

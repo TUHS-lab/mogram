@@ -6,7 +6,6 @@
 //
 #include "ui/widgets/time_input.h"
 
-#include "ui/mogram_style.h"
 #include "ui/widgets/fields/time_part_input.h"
 #include "base/qt/qt_string_view.h"
 #include "base/invoke_queued.h"
@@ -234,9 +233,7 @@ void TimeInput::paintEvent(QPaintEvent *e) {
 
 	const auto &_st = _stDateField;
 	// Mogram: у скруглённых полей части рисуют себя сами, без общей черты.
-	if (MogramStyle::UseMaterial3()
-		&& _st.borderRadius > 0
-		&& (_st.border || _st.borderActive)) {
+	if (_st.borderRadius > 0 && (_st.border || _st.borderActive)) {
 		return;
 	}
 	const auto height = _st.heightMin;

@@ -7,14 +7,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/peer/video_userpic_player.h"
 
-#include "data/data_file_origin.h"
 #include "data/data_peer.h"
 #include "data/data_photo.h"
 #include "data/data_session.h"
 #include "data/data_streaming.h"
-#include "media/streaming/media_streaming_document.h"
+#include "data/data_file_origin.h"
 #include "media/streaming/media_streaming_instance.h"
 #include "media/streaming/media_streaming_player.h"
+#include "media/streaming/media_streaming_document.h"
 #include "ui/image/image_prepare.h"
 #include "ui/empty_userpic.h"
 #include "ui/painter.h"
@@ -51,8 +51,7 @@ void VideoUserpicPlayer::clear() {
 QImage VideoUserpicPlayer::frame(
 		QSize size,
 		not_null<PeerData*> peer,
-		bool paused,
-		bool unmasked) {
+		bool paused) {
 	if (!_streamed
 		|| !_streamed->player().ready()
 		|| _streamed->player().videoSize().isEmpty()
@@ -69,14 +68,14 @@ QImage VideoUserpicPlayer::frame(
 		if (_monoforumMask.isNull()) {
 			_monoforumMask = Ui::MonoforumShapeMask(request.resize);
 		}
-	} else if (!unmasked && peer->isForum()) {
+	} else if (peer->isForum()) {
 		const auto radius = int(
 			size.width() * Ui::ForumUserpicRadiusMultiplier());
 		if (_roundingCorners[0].width() != radius * ratio) {
 			_roundingCorners = Images::CornersMask(radius);
 		}
 		request.rounding = Images::CornersMaskRef(_roundingCorners);
-	} else if (!unmasked) {
+	} else {
 		if (_ellipseMask.size() != request.outer) {
 			_ellipseMask = Images::EllipseMask(size);
 		}

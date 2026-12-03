@@ -158,14 +158,14 @@ rpl::producer<> RpWidgetWrap::death() const {
 }
 
 rpl::producer<> RpWidgetWrap::macWindowDeactivateEvents() const {
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_MAC
 	return windowActiveValue()
 		| rpl::skip(1)
 		| rpl::filter(!rpl::mappers::_1)
 		| rpl::to_empty;
-#else // Q_OS_MACOS
+#else // Q_OS_MAC
 	return rpl::never<rpl::empty_value>();
-#endif // Q_OS_MACOS
+#endif // Q_OS_MAC
 }
 
 rpl::producer<WId> RpWidgetWrap::winIdValue() const {
@@ -357,17 +357,19 @@ RpWidget::RpWidget(QWidget *parent)
 : RpWidgetBase<QWidget>(parent) {
 	[[maybe_unused]] static const auto Once = [] {
 		auto format = QSurfaceFormat::defaultFormat();
-		if (!::Platform::MetalSupported()) {
-			format.setSwapInterval(0);
-		}
+		format.setSwapInterval(::Platform::MetalSupported() ? 1 : 0);
+#ifdef Q_OS_WIN
+		// DirectComposition composites swap chain only with alpha in it.
+		format.setAlphaBufferSize(8);
+#endif // Q_OS_WIN
 #ifdef DESKTOP_APP_USE_ANGLE
 		format.setRedBufferSize(8);
 		format.setGreenBufferSize(8);
 		format.setBlueBufferSize(8);
 #endif // DESKTOP_APP_USE_ANGLE
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_MAC
 		format.setColorSpace(QColorSpace::SRgb);
-#endif // Q_OS_MACOS
+#endif // Q_OS_MAC
 		QSurfaceFormat::setDefaultFormat(format);
 		return true;
 	}();

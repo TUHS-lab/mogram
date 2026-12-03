@@ -153,10 +153,7 @@ public:
 		not_null<Main::Session*> session,
 		const MTPDgeoPoint &point)
 	: SendDataCommon(session)
-	, _location(Data::LocationPoint::FromCoordinates(
-		point.vlat().v,
-		point.vlong().v,
-		point.vaccess_hash().v)) {
+	, _location(point) {
 	}
 	SendGeo(
 		not_null<Main::Session*> session,
@@ -165,17 +162,14 @@ public:
 		std::optional<int> heading,
 		std::optional<int> proximityNotificationRadius)
 	: SendDataCommon(session)
-	, _location(Data::LocationPoint::FromCoordinates(
-		point.vlat().v,
-		point.vlong().v,
-		point.vaccess_hash().v))
+	, _location(point)
 	, _period(period)
 	, _heading(heading)
 	, _proximityNotificationRadius(proximityNotificationRadius){
 	}
 
 	bool isValid() const override {
-		return _location.has_value();
+		return true;
 	}
 
 	SentMessageFields getSentMessageFields() const override;
@@ -188,7 +182,7 @@ public:
 	}
 
 private:
-	std::optional<Data::LocationPoint> _location;
+	Data::LocationPoint _location;
 	std::optional<int> _period;
 	std::optional<int> _heading;
 	std::optional<int> _proximityNotificationRadius;
@@ -206,10 +200,7 @@ public:
 		const QString &title,
 		const QString &address)
 	: SendDataCommon(session)
-	, _location(Data::LocationPoint::FromCoordinates(
-		point.vlat().v,
-		point.vlong().v,
-		point.vaccess_hash().v))
+	, _location(point)
 	, _venueId(venueId)
 	, _provider(provider)
 	, _title(title)
@@ -217,7 +208,7 @@ public:
 	}
 
 	bool isValid() const override {
-		return _location.has_value();
+		return true;
 	}
 
 	SentMessageFields getSentMessageFields() const override;
@@ -230,7 +221,7 @@ public:
 	}
 
 private:
-	std::optional<Data::LocationPoint> _location;
+	Data::LocationPoint _location;
 	QString _venueId, _provider, _title, _address;
 
 };
@@ -375,28 +366,6 @@ public:
 
 private:
 	MTPMessageMedia _media;
-
-};
-
-class SendWidget final : public SendDataCommon {
-public:
-	SendWidget(
-		not_null<Main::Session*> session,
-		const MTPDbotInlineMessageWidget &data);
-
-	bool isValid() const override;
-
-	SentMessageFields getSentMessageFields() const override;
-
-	not_null<HistoryItem*> makeMessage(
-		const Result *owner,
-		not_null<History*> history,
-		HistoryItemCommonFields &&fields) const override;
-
-private:
-	MTPMessageMedia _media;
-	TextWithEntities _caption;
-	bool _invertMedia = false;
 
 };
 

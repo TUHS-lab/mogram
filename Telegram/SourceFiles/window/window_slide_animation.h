@@ -31,7 +31,6 @@ public:
 	void setTopSkip(int skip);
 	void setTopBarMask(const QPixmap &mask);
 	void setWithFade(bool withFade);
-	void setDuration(crl::time duration);
 
 	using RepaintCallback = Fn<void()>;
 	void setRepaintCallback(RepaintCallback &&callback);
@@ -42,8 +41,7 @@ public:
 	void start();
 
 	static const anim::transition &transition() {
-		// Mogram: единая кривая для экранов и внутренних окон.
-		return anim::easeOutCubic;
+		return anim::easeOutCirc;
 	}
 
 private:
@@ -53,7 +51,6 @@ private:
 	int _topSkip = 0;
 	bool _topBarShadowEnabled = false;
 	bool _withFade = false;
-	crl::time _duration = 0;
 
 	mutable Ui::Animations::Simple _animation;
 	QPixmap _cacheUnder, _cacheOver;

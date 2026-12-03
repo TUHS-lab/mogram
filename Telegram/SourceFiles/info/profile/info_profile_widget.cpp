@@ -7,23 +7,28 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_widget.h"
 
-#include "base/event_filter.h"
-#include "data/data_channel.h"
-#include "data/data_forum_topic.h"
-#include "data/data_peer.h"
-#include "data/data_saved_sublist.h"
-#include "data/data_user.h"
 #include "dialogs/ui/dialogs_stories_content.h"
 #include "history/history.h"
-#include "info/profile/tabs/info_profile_tabs_host.h"
 #include "info/profile/info_profile_inner_widget.h"
 #include "info/profile/info_profile_members.h"
+#include "info/profile/info_profile_music_button.h"
+#include "info/profile/tabs/info_profile_tabs_host.h"
 #include "info/settings/info_settings_widget.h"
-#include "info/info_controller.h"
-#include "lang/lang_keys.h"
 #include "ui/widgets/scroll_area.h"
 #include "ui/ui_utility.h"
+#include "data/data_peer.h"
+#include "data/data_channel.h"
+#include "data/data_forum_topic.h"
+#include "data/data_saved_sublist.h"
+#include "data/data_user.h"
+#include "lang/lang_keys.h"
+#include "info/info_controller.h"
+#include "base/event_filter.h"
+#include "ui/painter.h"
+#include "ui/style/style_core_scale.h"
+#include "styles/palette.h"
 
+#include <QtGui/QLinearGradient>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QScrollBar>
 
@@ -119,6 +124,9 @@ Widget::Widget(
 , _pinnedToBottom(_inner->createPinnedToBottom(this)) {
 	controller->setSearchEnabledByContent(false);
 
+	if (_pinnedToTop) {
+		setFadeUnder(_pinnedToTop.get());
+	}
 	const auto classic = UseClassicProfileScroll();
 	const auto tabs = (_inner->tabsHost() != nullptr);
 	const auto flexible = _pinnedToTop
@@ -218,6 +226,102 @@ Widget::Widget(
 	}
 
 	setupTabsStripFloat();
+	setupStickyMusic();
+}
+
+// Mogram: плашка музыки прилипает под свёрнутой шапкой, содержимое уезжает
+// под неё при прокрутке.
+void Widget::setupStickyMusic() {
+	if (!_pinnedToTop) {
+		return;
+	}
+	const auto sticky = Ui::CreateChild<MusicSticky>(this);
+	_stickyMusic.reset(sticky);
+	ContentWidget::setViewport(sticky->events(
+	) | rpl::filter([](not_null<QEvent*> e) {
+		return (e->type() == QEvent::Wheel);
+	}));
+	const auto refresh = [=] {
+		const auto pinned = _pinnedToTop.get();
+		const auto button = pinned ? FindMusicButton(this) : nullptr;
+		sticky->setButton(button);
+		if (!button) {
+			sticky->hide();
+			return;
+		}
+		const auto top = pinned->y() + pinned->height();
+		const auto natural = button->mapTo(this, QPoint());
+		if (natural.y() >= top) {
+			button->setCovered(false);
+			sticky->hide();
+			return;
+		}
+		button->setCovered(true);
+		sticky->setGeometry(
+			natural.x(),
+			top,
+			button->width(),
+			button->height());
+		sticky->stackUnder(pinned);
+		sticky->show();
+		sticky->update();
+	};
+	rpl::merge(
+		scroll()->scrollTopValue() | rpl::to_empty,
+		_pinnedToTop->heightValue() | rpl::to_empty,
+		widthValue() | rpl::to_empty,
+		MusicShownChanges(),
+		MusicFadeChanges()
+	) | rpl::on_next(refresh, sticky->lifetime());
+	refresh();
+
+	// Плитки, ушедшие под шапку (и плашку музыки), гаснут мягко.
+	const auto fade = Ui::CreateChild<Ui::RpWidget>(this);
+	fade->setAttribute(Qt::WA_TransparentForMouseEvents);
+	fade->hide();
+	fade->paintRequest(
+	) | rpl::on_next([=] {
+		auto p = QPainter(fade);
+		auto gradient = QLinearGradient(0, 0, 0, fade->height());
+		for (auto i = 0; i <= 8; ++i) {
+			const auto t = i / 8.;
+			const auto eased = t * t * (3. - 2. * t);
+			auto color = st::dialogsBg->c;
+			color.setAlphaF(0.85 * (1. - eased));
+			gradient.setColorAt(t, color);
+		}
+		p.fillRect(fade->rect(), gradient);
+	}, fade->lifetime());
+	const auto placeFade = [=] {
+		const auto pinned = _pinnedToTop.get();
+		if (!pinned) {
+			fade->hide();
+			return;
+		}
+		const auto height = style::ConvertScale(28);
+		const auto button = FindMusicButton(this);
+		const auto strip = (sticky->isVisible() && button)
+			? button->height()
+			: 0;
+		const auto top = pinned->y() + pinned->height() + strip;
+		fade->setGeometry(0, top, width(), height);
+		const auto collapsed = pinned->maximumHeight()
+			- pinned->minimumHeight();
+		// Тени сверху при прокрутке профиля нет.
+		Q_UNUSED(collapsed);
+		fade->setVisible(false);
+		fade->raise();
+		pinned->raise();
+		sticky->raise();
+		sticky->stackUnder(pinned);
+	};
+	rpl::merge(
+		scroll()->scrollTopValue() | rpl::to_empty,
+		_pinnedToTop->heightValue() | rpl::to_empty,
+		widthValue() | rpl::to_empty,
+		MusicShownChanges()
+	) | rpl::on_next(placeFade, sticky->lifetime());
+	placeFade();
 }
 
 void Widget::setupTabsStripFloat() {
@@ -328,8 +432,31 @@ void Widget::showSearch() {
 }
 
 rpl::producer<QString> Widget::title() {
-	// Profile sections draw their own top bar, it never asks for this.
-	return rpl::never<QString>();
+	if (const auto topic = controller()->key().topic()) {
+		return topic->peer()->isBot()
+			? tr::lng_info_thread_title()
+			: tr::lng_info_topic_title();
+	} else if (controller()->key().sublist()
+		&& controller()->key().sublist()->parentChat()) {
+		return tr::lng_profile_direct_messages();
+	}
+	const auto peer = controller()->key().peer();
+	if (controller()->key().savedMessages()) {
+		return tr::lng_saved_messages();
+	} else if (const auto user = peer->asUser()) {
+		return (user->isBot() && !user->isSupport())
+			? tr::lng_info_bot_title()
+			: tr::lng_info_user_title();
+	} else if (const auto channel = peer->asChannel()) {
+		return channel->isMonoforum()
+			? tr::lng_profile_direct_messages()
+			: channel->isMegagroup()
+			? tr::lng_info_group_title()
+			: tr::lng_info_channel_title();
+	} else if (peer->isChat()) {
+		return tr::lng_info_group_title();
+	}
+	Unexpected("Bad peer type in Info::TitleValue()");
 }
 
 rpl::producer<Dialogs::Stories::Content> Widget::titleStories() {

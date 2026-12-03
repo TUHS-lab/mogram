@@ -6,7 +6,6 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "iv/markdown/iv_markdown_prepare_links.h"
-
 #include "ui/basic_click_handlers.h"
 
 #include <QtCore/QDir>
@@ -14,7 +13,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QUrl>
 
 #include <algorithm>
-#include <array>
 
 namespace Iv::Markdown {
 namespace {
@@ -144,36 +142,6 @@ namespace {
 	return result.trimmed();
 }
 
-[[nodiscard]] bool IsAllowedExternalTarget(const QString &target) {
-	static const auto kSchemes = std::array{
-		u"tg"_q,
-		u"ton"_q,
-		u"tel"_q,
-	};
-	static const auto kHostSchemes = std::array{
-		u"http"_q,
-		u"https"_q,
-		u"tonsite"_q,
-	};
-	const auto parsed = QUrl(target);
-	if (!parsed.isValid()) {
-		return false;
-	}
-	const auto scheme = parsed.scheme().toLower();
-	return ranges::contains(kSchemes, scheme)
-		|| (ranges::contains(kHostSchemes, scheme)
-			&& !parsed.host().isEmpty());
-}
-
-void RejectPreparedUrlLink(PreparedLink *result, const QString &target) {
-	result->kind = PreparedLinkKind::RejectedRelative;
-	result->target = target;
-	result->copyText = QString();
-	result->entityType = EntityType::Invalid;
-	result->shown = EntityLinkShown::Full;
-	result->webpageId = 0;
-}
-
 } // namespace
 
 QString ExternalLinkDisplayText(const PreparedLink &link) {
@@ -224,23 +192,13 @@ void NormalizePreparedUrlLink(PreparedLink *result, const QString &target) {
 	}
 	result->fragment = QString();
 	if (target.startsWith(u"mailto:"_q, Qt::CaseInsensitive)) {
-		const auto email = NormalizeMailtoTarget(target);
-		if (!UrlClickHandler::IsEmail(email)) {
-			RejectPreparedUrlLink(result, target);
-			return;
-		}
-		result->target = email;
+		result->target = NormalizeMailtoTarget(target);
 		result->copyText = result->target;
 		result->entityType = EntityType::Email;
 		result->shown = EntityLinkShown::Full;
 		return;
 	}
-	const auto encoded = UrlClickHandler::EncodeForOpening(target);
-	if (!IsAllowedExternalTarget(encoded)) {
-		RejectPreparedUrlLink(result, target);
-		return;
-	}
-	result->target = encoded;
+	result->target = UrlClickHandler::EncodeForOpening(target);
 	result->copyText = result->target;
 	result->entityType = EntityType::Url;
 	result->shown = EntityLinkShown::Full;
@@ -252,11 +210,6 @@ void FinalizePreparedUrlLink(
 	if (!link
 		|| (link->entityType != EntityType::Url
 			&& link->entityType != EntityType::Email)) {
-		return;
-	}
-	if (link->entityType == EntityType::Url
-		&& UrlClickHandler::IsSuspicious(renderedText.toString())) {
-		link->entityType = EntityType::CustomUrl;
 		return;
 	}
 	if (renderedText == QStringView(ExternalLinkDisplayText(*link))) {

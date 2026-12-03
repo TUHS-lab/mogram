@@ -7,8 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "base/timer.h"
 #include "data/data_pts_waiter.h"
+#include "base/timer.h"
 
 class ApiWrap;
 class History;
@@ -115,8 +115,7 @@ private:
 		const MTPVector<MTPUser> &users,
 		const MTPVector<MTPChat> &chats,
 		const MTPVector<MTPMessage> &msgs,
-		const MTPVector<MTPUpdate> &other,
-		const MTPVector<MTPForumTopic> *topics);
+		const MTPVector<MTPUpdate> &other);
 	void stateDone(const MTPupdates_State &state);
 	void setState(int32 pts, int32 date, int32 qts, int32 seq);
 	void channelDifferenceDone(
@@ -126,12 +125,7 @@ private:
 		not_null<ChannelData*> channel,
 		const MTP::Error &error);
 	void failDifferenceStartTimerFor(ChannelData *channel);
-	void feedChannelDifference(
-		not_null<ChannelData*> channel,
-		const MTPDupdates_channelDifference &data);
-	void applyChannelTopMessageHint(
-		not_null<ChannelData*> channel,
-		const MTPDupdateChannelTooLong &data);
+	void feedChannelDifference(const MTPDupdates_channelDifference &data);
 
 	void mtpUpdateReceived(const MTPUpdates &updates);
 	void mtpNewSessionCreated();

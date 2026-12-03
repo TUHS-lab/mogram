@@ -7,12 +7,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "media/view/media_view_pip_opengl.h"
 
-#include "base/platform/base_platform_info.h"
-#include "media/streaming/media_streaming_common.h"
-#include "ui/gl/gl_primitives.h"
 #include "ui/gl/gl_shader.h"
+#include "ui/gl/gl_primitives.h"
 #include "ui/widgets/shadow.h"
-
+#include "media/streaming/media_streaming_common.h"
+#include "base/platform/base_platform_info.h"
 #include "styles/style_basic.h"
 #include "styles/style_media_view.h"
 #include "styles/style_widgets.h"
@@ -631,28 +630,20 @@ void Pip::RendererGL::paintButton(
 
 auto Pip::RendererGL::ControlMeta(OverState control, int index)
 -> Control {
-	if (const auto result = FindControlMeta(control, index)) {
-		return *result;
-	}
-	Unexpected("Control value in Pip::RendererGL::ControlIndex.");
-}
-
-auto Pip::Renderer::FindControlMeta(OverState control, int index)
--> std::optional<Control> {
 	Expects(index >= 0);
 
 	switch (control) {
-	case OverState::Close: Assert(index < 1); return Control{
+	case OverState::Close: Assert(index < 1); return {
 		0,
 		&st::pipCloseIcon,
 		&st::pipCloseIconOver,
 	};
-	case OverState::Enlarge: Assert(index < 1); return Control{
+	case OverState::Enlarge: Assert(index < 1); return {
 		1,
 		&st::pipEnlargeIcon,
 		&st::pipEnlargeIconOver,
 	};
-	case OverState::VolumeToggle: Assert(index < 3); return Control{
+	case OverState::VolumeToggle: Assert(index < 3); return {
 		(2 + index),
 		(index == 0
 			? &st::pipVolumeIcon0
@@ -665,13 +656,13 @@ auto Pip::Renderer::FindControlMeta(OverState control, int index)
 			? &st::pipVolumeIcon1Over
 			: &st::pipVolumeIcon2Over),
 	};
-	case OverState::Other: Assert(index < 2); return Control{
+	case OverState::Other: Assert(index < 2); return {
 		(5 + index),
 		(index ? &st::pipPauseIcon : &st::pipPlayIcon),
 		(index ? &st::pipPauseIconOver : &st::pipPlayIconOver),
 	};
 	}
-	return std::nullopt;
+	Unexpected("Control value in Pip::RendererGL::ControlIndex.");
 }
 
 void Pip::RendererGL::validateControls() {
@@ -687,14 +678,6 @@ void Pip::RendererGL::validateControls() {
 		ControlMeta(OverState::Other),
 		ControlMeta(OverState::Other, 1),
 	};
-	_controlsImage.setImage(
-		PrepareControlsImage(metas, _controlsTextures, _ifactor));
-}
-
-QImage Pip::Renderer::PrepareControlsImage(
-		std::initializer_list<Control> metas,
-		std::array<QRect, kControlsCount * 2> &textures,
-		int factor) {
 	auto maxWidth = 0;
 	auto fullHeight = 0;
 	for (const auto &meta : metas) {
@@ -703,19 +686,19 @@ QImage Pip::Renderer::PrepareControlsImage(
 		fullHeight += 2 * meta.icon->height();
 	}
 	auto image = QImage(
-		QSize(maxWidth, fullHeight) * factor,
+		QSize(maxWidth, fullHeight) * _ifactor,
 		QImage::Format_ARGB32_Premultiplied);
 	image.fill(Qt::transparent);
-	image.setDevicePixelRatio(factor);
+	image.setDevicePixelRatio(_ifactor);
 	{
 		auto p = QPainter(&image);
 		auto index = 0;
 		auto height = 0;
 		const auto paint = [&](not_null<const style::icon*> icon) {
 			icon->paint(p, 0, height, maxWidth);
-			textures[index++] = QRect(
-				QPoint(0, height) * factor,
-				icon->size() * factor);
+			_controlsTextures[index++] = QRect(
+				QPoint(0, height) * _ifactor,
+				icon->size() * _ifactor);
 			height += icon->height();
 		};
 		for (const auto &meta : metas) {
@@ -723,7 +706,7 @@ QImage Pip::Renderer::PrepareControlsImage(
 			paint(meta.iconOver);
 		}
 	}
-	return image;
+	_controlsImage.setImage(std::move(image));
 }
 
 void Pip::RendererGL::invalidateControls() {

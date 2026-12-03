@@ -7,16 +7,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/history_unread_things.h"
 
-#include "apiwrap.h"
-#include "data/data_changes.h"
-#include "data/data_channel.h"
-#include "data/data_chat_filters.h"
-#include "data/data_forum_topic.h"
 #include "data/data_saved_sublist.h"
 #include "data/data_session.h"
+#include "data/data_changes.h"
+#include "data/data_channel.h"
+#include "data/data_forum_topic.h"
+#include "data/data_chat_filters.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "main/main_session.h"
+#include "apiwrap.h"
 
 namespace HistoryUnreadThings {
 namespace {
@@ -159,8 +159,6 @@ void Proxy::addSlice(const MTPmessages_Messages &slice, int alreadyLoaded) {
 		resolveList().clear();
 	}
 	const auto history = _thread->owningHistory();
-	auto &owner = history->owner();
-	const auto weak = base::make_weak(_thread);
 	auto fullCount = slice.match([&](
 			const MTPDmessages_messagesNotModified &) {
 		LOG(("API Error: received messages.messagesNotModified! "
@@ -183,6 +181,7 @@ void Proxy::addSlice(const MTPmessages_Messages &slice, int alreadyLoaded) {
 		return data.vcount().v;
 	});
 
+	auto &owner = _thread->owner();
 	const auto messages = slice.match([&](
 			const MTPDmessages_messagesNotModified &) {
 		LOG(("API Error: received messages.messagesNotModified! "
@@ -193,10 +192,11 @@ void Proxy::addSlice(const MTPmessages_Messages &slice, int alreadyLoaded) {
 		owner.processChats(data.vchats());
 		return data.vmessages().v;
 	});
-	if (!weak) {
-		return;
+	if (!messages.isEmpty() && !_data) {
+		createData();
 	}
 	auto added = false;
+	const auto list = _data ? &resolveList() : nullptr;
 	const auto localFlags = MessageFlags();
 	const auto type = NewMessageType::Existing;
 	for (const auto &message : messages) {
@@ -205,9 +205,6 @@ void Proxy::addSlice(const MTPmessages_Messages &slice, int alreadyLoaded) {
 			message,
 			localFlags,
 			type);
-		if (!weak) {
-			return;
-		}
 		if (_type == Type::PollVotes) {
 			item->setHasUnreadPollVote();
 		}
@@ -220,20 +217,15 @@ void Proxy::addSlice(const MTPmessages_Messages &slice, int alreadyLoaded) {
 			Unexpected("Type in Proxy::addSlice.");
 		}();
 		if (is) {
-			if (!_data) {
-				createData();
-			}
-			resolveList().insert(item->id);
+			list->insert(item->id);
 			added = true;
 		}
 	}
 	if (!added) {
-		fullCount = _data ? resolveList().loadedCount() : 0;
+		fullCount = loadedCount();
 	}
 	setCount(fullCount);
-	if (weak) {
-		notifyUpdated();
-	}
+	notifyUpdated();
 }
 
 void Proxy::checkAdd(MsgId msgId, bool resolved) {

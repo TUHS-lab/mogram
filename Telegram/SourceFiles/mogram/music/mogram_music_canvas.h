@@ -11,14 +11,12 @@ namespace Mogram::Music {
 
 class CanvasPlayer final : public QObject {
 public:
-	CanvasPlayer(QObject *parent, Fn<void()> repaint, bool prepareOnly = false);
+	CanvasPlayer(QObject *parent, Fn<void()> repaint);
 	~CanvasPlayer();
 
 	void refresh(QString id, QString title, QString artist, bool playing);
-	void setVisible(bool visible);
-	[[nodiscard]] bool loading() const { return _loading; }
 	[[nodiscard]] QImage frame();
-	[[nodiscard]] QImage frameForPaint();
+	[[nodiscard]] bool paint(QPainter &p, QRect area);
 	void paintLoading(QPainter &p, QRect area, QColor color);
 
 private:
@@ -40,7 +38,6 @@ private:
 	QNetworkAccessManager _network;
 	std::unique_ptr<QObject> _requests;
 	Fn<void()> _repaint;
-	const bool _prepareOnly;
 	QString _id;
 	QString _title;
 	QString _artist;
@@ -49,12 +46,12 @@ private:
 	int _pages = 0;
 	QUrl _nextPage;
 	bool _playing = false;
-	bool _visible = false;
 	bool _loading = false;
 	float64 _loadingProgress = -1.;
 	Ui::Animations::Basic _loadingAnimation;
 	std::unique_ptr<Media::Streaming::Player> _player;
 	rpl::lifetime _playbackLifetime;
+	QSize _frameSize;
 
 };
 

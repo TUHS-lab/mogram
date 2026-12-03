@@ -7,8 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "media/clip/media_clip_reader.h"
 #include "ui/dynamic_image.h"
+
+#include "media/clip/media_clip_reader.h"
 
 namespace Media::Streaming {
 

@@ -7,42 +7,39 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/stickers/data_custom_emoji.h"
 
-#include "apiwrap.h"
 #include "boxes/peers/edit_forum_topic_box.h" // MakeTopicIconEmoji.
 #include "chat_helpers/stickers_emoji_pack.h"
-#include "chat_helpers/stickers_lottie.h"
-#include "data/stickers/data_stickers.h"
+#include "main/main_app_config.h"
+#include "main/main_session.h"
 #include "data/data_channel.h"
+#include "data/data_session.h"
 #include "data/data_document.h"
 #include "data/data_document_media.h"
 #include "data/data_emoji_statuses.h"
 #include "data/data_file_origin.h"
 #include "data/data_forum_topic.h" // ParseTopicIconEmojiEntity.
-#include "data/data_message_reactions.h"
 #include "data/data_peer.h"
-#include "data/data_session.h"
+#include "data/data_message_reactions.h"
+#include "data/stickers/data_stickers.h"
 #include "dialogs/ui/dialogs_stories_content.h"
 #include "dialogs/ui/dialogs_stories_content.h"
-#include "ffmpeg/ffmpeg_frame_generator.h"
-#include "info/channel_statistics/earn/earn_icons.h"
 #include "lottie/lottie_common.h"
 #include "lottie/lottie_frame_generator.h"
-#include "main/main_app_config.h"
-#include "main/main_session.h"
+#include "ffmpeg/ffmpeg_frame_generator.h"
+#include "chat_helpers/stickers_lottie.h"
+#include "info/channel_statistics/earn/earn_icons.h"
 #include "storage/file_download.h" // kMaxFileInMemory
 #include "ui/chat/chats_filter_tag.h"
-#include "ui/effects/credits_graphics.h"
 #include "ui/effects/premium_stars_colored.h"
+#include "ui/effects/credits_graphics.h"
+#include "ui/widgets/fields/input_field.h"
 #include "ui/text/custom_emoji_instance.h"
 #include "ui/text/text_custom_emoji.h"
 #include "ui/text/text_utilities.h"
-#include "ui/widgets/fields/input_field.h"
 #include "ui/dynamic_thumbnails.h"
 #include "ui/ui_utility.h"
-
+#include "apiwrap.h"
 #include "styles/style_chat.h"
-
-#include <map>
 
 namespace Data {
 namespace {
@@ -78,7 +75,6 @@ private:
 	case SizeTag::Large: return LottieSize::EmojiInteractionReserved1;
 	case SizeTag::Isolated: return LottieSize::EmojiInteractionReserved2;
 	case SizeTag::SetIcon: return LottieSize::EmojiInteractionReserved3;
-	case SizeTag::SettingsIcon: return LottieSize::EmojiInteractionReserved4;
 	}
 	Unexpected("SizeTag value in CustomEmojiManager-LottieSizeFromTag.");
 }
@@ -90,8 +86,6 @@ private:
 	case SizeTag::Isolated:
 		return (st::largeEmojiSize + 2 * st::largeEmojiOutline)
 			* style::DevicePixelRatio();
-	case SizeTag::SettingsIcon:
-		return style::ConvertScale(56) * style::DevicePixelRatio();
 	case SizeTag::SetIcon:
 		return int(style::ConvertScale(18 * 7 / 6., style::Scale()))
 			* style::DevicePixelRatio();
@@ -508,10 +502,9 @@ std::unique_ptr<Ui::Text::CustomEmoji> CustomEmojiManager::create(
 		LoaderFactory factory) {
 	// Mogram: у снимка сообщений свои крупные экземпляры, чтобы не мешать
 	// обычным (у них другой размер кадра).
-	static auto shotInstances = std::map<int, decltype(_instances)>();
-	const auto shotScale = Ui::CustomEmoji::ShotScale();
-	auto &instances = (shotScale > 1)
-		? shotInstances[shotScale][SizeIndex(tag)]
+	static auto shotInstances = decltype(_instances)();
+	auto &instances = (Ui::CustomEmoji::ShotScale() > 1)
+		? shotInstances[SizeIndex(tag)]
 		: _instances[SizeIndex(tag)];
 	auto i = instances.find(documentId);
 	if (i == end(instances)) {
@@ -561,13 +554,8 @@ Ui::CustomEmoji::Preview CustomEmojiManager::prepareNonExactPreview(
 		DocumentId documentId,
 		SizeTag tag,
 		int sizeOverride) const {
-	// Mogram: exports must not pick up an enlarged frame from the chat cache.
-	if (Ui::CustomEmoji::ShotScale() > 1 || tag == SizeTag::SettingsIcon) {
-		return {};
-	}
 	for (auto i = _instances.size(); i != 0;) {
-		--i;
-		if (SizeIndex(tag) == i || SizeIndex(SizeTag::SettingsIcon) == i) {
+		if (SizeIndex(tag) == --i) {
 			continue;
 		}
 		const auto &other = _instances[i];
@@ -1036,7 +1024,7 @@ uint64 CustomEmojiManager::coloredSetId() const {
 	return _coloredSetId;
 }
 
-QString CustomEmojiManager::peerUserpicEmojiData(
+[[nodiscard]] QString CustomEmojiManager::peerUserpicEmojiData(
 		not_null<PeerData*> peer,
 		QMargins padding,
 		bool respectSavedRepliesEtc) {

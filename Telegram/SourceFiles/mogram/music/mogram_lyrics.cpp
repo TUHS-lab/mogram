@@ -4,15 +4,11 @@
 // mogram-id: 80e3dd12
 #include "mogram/music/mogram_lyrics.h"
 
-#include <QtCore/QCryptographicHash>
-#include <QtCore/QDir>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QPointer>
 #include <QtCore/QRegularExpression>
-#include <QtCore/QSaveFile>
-#include <QtCore/QStandardPaths>
 #include <QtCore/QUrl>
 #include <QtCore/QUrlQuery>
 #include <QtNetwork/QNetworkAccessManager>
@@ -20,15 +16,12 @@
 #include <QtNetwork/QNetworkRequest>
 
 #include "logs.h"
-#include "mogram/settings/mogram_settings.h"
 
 #include <crl/crl.h>
 #include <QtGui/QImage>
 #include <QtGui/QTextDocumentFragment>
 
 #include <map>
-#include <memory>
-#include <optional>
 #include <vector>
 #include <QtCore/QTimer>
 
@@ -116,69 +109,9 @@ constexpr auto kRetryDelay = 1500;
 	std::sort(result.lines.begin(), result.lines.end(), [](const auto &a, const auto &b) {
 		return a.timeMs < b.timeMs;
 	});
-	result.synced = result.found = std::ranges::any_of(result.lines, [](const LyricLine &line) {
-		return !line.text.isEmpty();
-	});
+	result.synced = !result.lines.empty();
+	result.found = result.synced;
 	return result;
-}
-
-[[nodiscard]] Lyrics ParseYrc(const QString &text) {
-	static const auto stamp = QRegularExpression(uR"(^\[(\d{1,8}),(\d{1,8})\])"_q);
-	static const auto wordStamp = QRegularExpression(uR"(\((\d{1,8}),(\d{1,8}),-?\d+\))"_q);
-	auto result = Lyrics();
-	for (const auto &raw : text.split('\n')) {
-		const auto timing = stamp.match(raw);
-		if (!timing.hasMatch()) {
-			continue;
-		}
-		auto line = LyricLine{ timing.captured(1).toLongLong() };
-		auto matches = wordStamp.globalMatch(raw, timing.capturedEnd());
-		while (matches.hasNext()) {
-			const auto match = matches.next();
-			const auto end = matches.hasNext()
-				? matches.peekNext().capturedStart()
-				: raw.size();
-			const auto part = raw.mid(match.capturedEnd(), end - match.capturedEnd());
-			const auto content = part.trimmed();
-			if (!content.isEmpty()) {
-				const auto from = int(line.text.size() + part.indexOf(content));
-				const auto start = match.captured(1).toLongLong();
-				const auto duration = match.captured(2).toLongLong();
-				if (duration > 0 && start >= line.timeMs
-					&& (line.words.empty() || start >= line.words.back().endMs)) {
-					line.words.push_back({ start, start + duration, from,
-						from + int(content.size()) });
-				}
-			}
-			line.text += part;
-		}
-		if (!line.words.empty()) {
-			result.lines.push_back(std::move(line));
-		}
-	}
-	std::stable_sort(result.lines.begin(), result.lines.end(), [](const auto &a, const auto &b) {
-		return a.timeMs < b.timeMs;
-	});
-	result.synced = result.found = !result.lines.empty();
-	return result;
-}
-
-[[nodiscard]] QString SubtitleAt(const Lyrics &source, qint64 timeMs) {
-	const auto end = source.lines.end();
-	const auto next = std::lower_bound(
-		source.lines.begin(),
-		end,
-		timeMs,
-		[](const LyricLine &line, qint64 time) { return line.timeMs < time; });
-	auto closest = next;
-	if (next != source.lines.begin()) {
-		const auto previous = std::prev(next);
-		if (next == end || timeMs - previous->timeMs < next->timeMs - timeMs) {
-			closest = previous;
-		}
-	}
-	return (closest != end && std::abs(closest->timeMs - timeMs) <= 180)
-		? closest->text : QString();
 }
 
 // Версии speed up и slowed идут быстрее или медленнее оригинала: метки времени
@@ -200,17 +133,10 @@ void ScaleTimes(Lyrics &lyrics, double ratio) {
 	}
 	for (auto &line : lyrics.lines) {
 		line.timeMs = qint64(line.timeMs * ratio);
-		for (auto &word : line.words) {
-			word.startMs = qint64(word.startMs * ratio);
-			word.endMs = std::max(word.startMs + 1, qint64(word.endMs * ratio));
-		}
 	}
 }
 
 [[nodiscard]] Lyrics ParsePlain(const QString &text) {
-	if (text.trimmed().isEmpty()) {
-		return {};
-	}
 	auto result = Lyrics();
 	for (const auto &raw : text.split('\n')) {
 		result.lines.push_back({ 0, raw.trimmed() });
@@ -226,192 +152,6 @@ void ScaleTimes(Lyrics &lyrics, double ratio) {
 	result.remove(brackets);
 	result = result.trimmed();
 	return result.isEmpty() ? text : result;
-}
-
-[[nodiscard]] Lyrics ParseWordLyrics(
-		const QJsonObject &response,
-		const QString &title,
-		const QString &artist,
-		qint64 durationMs) {
-	const auto track = response.value("track").toObject();
-	const auto normalize = [](const QString &value) {
-		return value.normalized(QString::NormalizationForm_KC)
-			.simplified()
-			.toCaseFolded();
-	};
-	const auto sourceSeconds = track.value("duration").toInteger();
-	if (normalize(track.value("title").toString()) != normalize(title)
-		|| normalize(track.value("artist").toString()) != normalize(artist)
-		|| sourceSeconds <= 0
-		|| sourceSeconds > 86400
-		|| std::abs(durationMs - sourceSeconds * 1000) > 3000
-		|| response.value("meta").toObject().value("level").toString() != u"word"_q) {
-		return {};
-	}
-	auto result = Lyrics();
-	auto timed = false;
-	for (const auto &entry : response.value("lines").toArray()) {
-		const auto fields = entry.toObject();
-		const auto start = fields.value("start").toInteger(-1);
-		const auto text = fields.value("text").toString().trimmed();
-		if (start < 0 || start > durationMs || text.size() > 2048) {
-			continue;
-		}
-		auto line = LyricLine{ start, text };
-		auto lastEnd = start;
-		auto lastChar = 0;
-		for (const auto &entry : fields.value("words").toArray()) {
-			const auto word = entry.toObject();
-			const auto part = word.value("text").toString().trimmed();
-			if (part.isEmpty()) {
-				continue;
-			}
-			const auto from = int(text.indexOf(part, lastChar));
-			const auto wordStart = word.value("start").toInteger(-1);
-			const auto wordEnd = word.value("end").toInteger(-1);
-			if (from < 0
-				|| wordStart < lastEnd
-				|| wordEnd <= wordStart
-				|| wordEnd > durationMs + 3000) {
-				line.words.clear();
-				break;
-			}
-			lastChar = from + int(part.size());
-			lastEnd = wordEnd;
-			line.words.push_back({ wordStart, wordEnd, from, lastChar });
-		}
-		timed |= !line.words.empty();
-		result.lines.push_back(std::move(line));
-	}
-	if (!timed) {
-		return {};
-	}
-	std::stable_sort(result.lines.begin(), result.lines.end(), [](const auto &a, const auto &b) {
-		return a.timeMs < b.timeMs;
-	});
-	result.synced = result.found = true;
-	return result;
-}
-
-[[nodiscard]] QString WordLyricsPath(
-		const QString &title,
-		const QString &artist,
-		qint64 durationMs) {
-	const auto base = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-	if (base.isEmpty()) {
-		return {};
-	}
-	const auto key = QJsonDocument(QJsonArray{ title, artist, durationMs })
-		.toJson(QJsonDocument::Compact);
-	const auto hash = QCryptographicHash::hash(key, QCryptographicHash::Sha256);
-	return base + u"/mogram_music/word_lyrics/"_q
-		+ QString::fromLatin1(hash.toHex()) + u".json"_q;
-}
-
-crl::queue &WordLyricsDiskQueue() {
-	static const auto result = new crl::queue();
-	return *result;
-}
-
-void SaveWordLyrics(const QString &path, QByteArray bytes) {
-	if (path.isEmpty()) {
-		return;
-	}
-	WordLyricsDiskQueue().async([path, bytes = std::move(bytes)] {
-		const auto directory = QFileInfo(path).absoluteDir();
-		if (!directory.mkpath(u"."_q)) {
-			return;
-		}
-		auto file = QSaveFile(path);
-		if (!file.open(QIODevice::WriteOnly)
-			|| file.write(bytes) != bytes.size()
-			|| !file.commit()) {
-			return;
-		}
-		const auto entries = directory.entryInfoList(
-			{ u"*.json"_q }, QDir::Files, QDir::Time);
-		for (auto i = 96; i < entries.size(); ++i) {
-			QFile::remove(entries[i].absoluteFilePath());
-		}
-	});
-}
-
-void RequestWordLyricsOnline(
-		const QString &title,
-		const QString &artist,
-		qint64 durationMs,
-		const QString &path,
-		Fn<void(Lyrics)> done) {
-	auto query = QUrlQuery();
-	query.addQueryItem(u"title"_q, title);
-	query.addQueryItem(u"artist"_q, artist);
-	query.addQueryItem(u"duration"_q, QString::number(qRound64(durationMs / 1000.)));
-	query.addQueryItem(u"level"_q, u"word"_q);
-	query.addQueryItem(u"format"_q, u"json"_q);
-	auto url = QUrl(u"https://api.lrcmux.dev/get"_q);
-	url.setQuery(query);
-	auto request = QNetworkRequest(url);
-	request.setAttribute(
-		QNetworkRequest::RedirectPolicyAttribute,
-		QNetworkRequest::SameOriginRedirectPolicy);
-	const auto reply = Net().get(request);
-	LimitReply(reply, kMaxTextBytes);
-	QTimer::singleShot(2500, reply, [=] {
-		if (reply->isRunning()) {
-			reply->abort();
-		}
-	});
-	QObject::connect(reply, &QNetworkReply::finished, reply, [=] {
-		reply->deleteLater();
-		auto bytes = (reply->error() == QNetworkReply::NoError)
-			? reply->readAll()
-			: QByteArray();
-		auto result = ParseWordLyrics(
-			QJsonDocument::fromJson(bytes).object(), title, artist, durationMs);
-		result.unavailable = !result.found
-			&& reply->error() != QNetworkReply::NoError
-			&& reply->error() != QNetworkReply::ContentNotFoundError;
-		if (result.found) {
-			SaveWordLyrics(path, std::move(bytes));
-		}
-		done(std::move(result));
-	});
-}
-
-void RequestWordLyrics(
-		const QString &title,
-		const QString &artist,
-		qint64 durationMs,
-		Fn<void(Lyrics)> done,
-		Fn<void()> cacheMiss = nullptr) {
-	if (title.isEmpty() || artist.isEmpty() || durationMs <= 0) {
-		done({});
-		if (cacheMiss) {
-			cacheMiss();
-		}
-		return;
-	}
-	const auto path = WordLyricsPath(title, artist, durationMs);
-	WordLyricsDiskQueue().async([=] {
-		auto file = QFile(path);
-		const auto bytes = (!path.isEmpty()
-			&& file.open(QIODevice::ReadOnly)
-			&& file.size() <= kMaxTextBytes)
-			? file.readAll()
-			: QByteArray();
-		auto result = ParseWordLyrics(
-			QJsonDocument::fromJson(bytes).object(), title, artist, durationMs);
-		crl::on_main([=, result = std::move(result)] {
-			if (result.found) {
-				done(result);
-			} else {
-				RequestWordLyricsOnline(title, artist, durationMs, path, done);
-				if (cacheMiss) {
-					cacheMiss();
-				}
-			}
-		});
-	});
 }
 
 [[nodiscard]] Lyrics Pick(
@@ -665,17 +405,11 @@ void RequestNeteaseCandidate(
 	}
 	const auto candidate = candidates[index];
 	GetJson(
-		u"https://music.163.com/api/song/lyric?lv=1&kv=1&tv=-1&yv=-1&rv=-1&id="_q
+		u"https://music.163.com/api/song/lyric?lv=1&kv=1&tv=-1&id="_q
 			+ QString::number(candidate.id),
 		[=](QJsonDocument lyric) {
-			const auto json = lyric.object();
-			const auto text = [&](const char *field) {
-				return json.value(field).toObject().value("lyric").toString();
-			};
-			auto result = ParseYrc(text("yrc"));
-			if (!result.found) {
-				result = ParseLrc(text("lrc"));
-			}
+			const auto text = lyric.object().value("lrc").toObject().value("lyric").toString();
+			auto result = text.isEmpty() ? Lyrics() : ParseLrc(text);
 			// Служебные строки с авторами (作词, 作曲...) не показываем.
 			static const auto credits = QRegularExpression(
 				uR"(^\s*(作词|作曲|编曲|制作|作詞|编曲|词|曲|Lyrics|Music|Composer|Producer|Arranger)\s*[:：])"_q,
@@ -688,12 +422,6 @@ void RequestNeteaseCandidate(
 				lines.end());
 			result.found = !lines.empty();
 			if (result.found) {
-				const auto translated = ParseLrc(text("tlyric"));
-				const auto romanized = ParseLrc(text("romalrc"));
-				for (auto &line : lines) {
-					line.translation = SubtitleAt(translated, line.timeMs);
-					line.romanization = SubtitleAt(romanized, line.timeMs);
-				}
 				ScaleTimes(result, candidate.ratio);
 				done(std::move(result));
 			} else {
@@ -1175,36 +903,33 @@ void FetchLyrics(
 		const QString &artist,
 		qint64 durationMs,
 		Fn<void(Lyrics)> done) {
-	enum class Source { Auto, LrcLib, LrcMux, NetEase, KuGou, Genius };
-	const auto source = Source(Settings::Int(u"lyrics.provider"_q));
-	const auto key = cacheKey + u"/"_q + QString::number(int(source));
 	auto &cache = Cache();
-	if (const auto i = cache.find(key); i != cache.end()) {
+	if (const auto i = cache.find(cacheKey); i != cache.end()) {
 		done(i->second);
 		return;
 	}
 	auto &pending = Pending();
-	if (const auto i = pending.find(key); i != pending.end()) {
+	if (const auto i = pending.find(cacheKey); i != pending.end()) {
 		i->second.push_back(std::move(done));
 		return;
 	}
-	pending[key].push_back(std::move(done));
+	pending[cacheKey].push_back(std::move(done));
 	const auto split = SplitName(title, artist);
 	const auto clean = split.clean;
 	const auto trackName = split.trackName;
 	const auto artistName = split.artistName;
-	const auto deliver = [=](Lyrics result) {
-		auto &pending = Pending();
-		const auto i = pending.find(key);
-		if (i == pending.end()) {
-			return;
-		}
+	const auto finish = [=](Lyrics result) {
 		if (result.found) {
 			auto &cache = Cache();
 			if (cache.size() >= 64) {
 				cache.erase(cache.begin());
 			}
-			cache[key] = result;
+			cache[cacheKey] = result;
+		}
+		auto &pending = Pending();
+		const auto i = pending.find(cacheKey);
+		if (i == pending.end()) {
+			return;
 		}
 		const auto waiting = std::move(i->second);
 		pending.erase(i);
@@ -1215,48 +940,18 @@ void FetchLyrics(
 	auto first = QUrlQuery();
 	first.addQueryItem(u"track_name"_q, trackName);
 	first.addQueryItem(u"artist_name"_q, artistName);
-	switch (source) {
-	case Source::LrcLib:
-		Request(first, durationMs, deliver);
-		return;
-	case Source::LrcMux:
-		RequestWordLyrics(trackName, artistName, durationMs, deliver);
-		return;
-	case Source::NetEase:
-		RequestNetease(artistName + u" "_q + trackName, trackName,
-			artistName, durationMs, deliver);
-		return;
-	case Source::KuGou:
-		RequestKugou(trackName, artistName, durationMs, deliver);
-		return;
-	case Source::Genius:
-		RequestGenius(split, artist, deliver);
-		return;
-	case Source::Auto:
-		break;
-	}
-	struct Lookup {
-		std::optional<Lyrics> fallback;
-		bool timedFinished = false;
-	};
-	const auto lookup = std::make_shared<Lookup>();
-	const auto finish = [=](Lyrics result) {
-		if (lookup->timedFinished) {
-			deliver(std::move(result));
-		} else {
-			lookup->fallback = std::move(result);
-		}
-	};
-	const auto timed = [=](Lyrics result) {
-		lookup->timedFinished = true;
+	Request(first, durationMs, [=](Lyrics result) {
 		if (result.found) {
-			deliver(std::move(result));
-		} else if (lookup->fallback) {
-			deliver(std::move(*lookup->fallback));
+			finish(std::move(result));
+			return;
 		}
-	};
-	const auto basic = [=] {
-		Request(first, durationMs, [=](Lyrics result) {
+		if (result.unavailable) {
+			RequestFallback(trackName, artistName, durationMs, finish, true);
+			return;
+		}
+		auto second = QUrlQuery();
+		second.addQueryItem(u"q"_q, artistName + u" "_q + trackName);
+		Request(second, durationMs, [=](Lyrics result) {
 			if (result.found) {
 				finish(std::move(result));
 				return;
@@ -1265,58 +960,45 @@ void FetchLyrics(
 				RequestFallback(trackName, artistName, durationMs, finish, true);
 				return;
 			}
-			auto second = QUrlQuery();
-			second.addQueryItem(u"q"_q, artistName + u" "_q + trackName);
-			Request(second, durationMs, [=](Lyrics result) {
+			if (artistName == artist) {
+				RequestFallback(trackName, artistName, durationMs, [=](Lyrics result) {
+					if (result.found) {
+						finish(std::move(result));
+					} else {
+						RequestLastResort(split, durationMs, [=](Lyrics result) {
+							if (result.found) {
+								finish(std::move(result));
+							} else {
+								RequestGenius(split, artist, finish);
+							}
+						});
+					}
+				});
+				return;
+			}
+			auto third = QUrlQuery();
+			third.addQueryItem(u"q"_q, clean);
+			Request(third, durationMs, [=](Lyrics result) {
 				if (result.found) {
 					finish(std::move(result));
 					return;
 				}
-				if (result.unavailable) {
-					RequestFallback(trackName, artistName, durationMs, finish, true);
-					return;
-				}
-				if (artistName == artist) {
-					RequestFallback(trackName, artistName, durationMs, [=](Lyrics result) {
-						if (result.found) {
-							finish(std::move(result));
-						} else {
-							RequestLastResort(split, durationMs, [=](Lyrics result) {
-								if (result.found) {
-									finish(std::move(result));
-								} else {
-									RequestGenius(split, artist, finish);
-								}
-							});
-						}
-					});
-					return;
-				}
-				auto third = QUrlQuery();
-				third.addQueryItem(u"q"_q, clean);
-				Request(third, durationMs, [=](Lyrics result) {
+				RequestFallback(trackName, artistName, durationMs, [=](Lyrics result) {
 					if (result.found) {
 						finish(std::move(result));
-						return;
+					} else {
+						RequestLastResort(split, durationMs, [=](Lyrics result) {
+							if (result.found) {
+								finish(std::move(result));
+							} else {
+								RequestGenius(split, artist, finish);
+							}
+					});
 					}
-					RequestFallback(trackName, artistName, durationMs, [=](Lyrics result) {
-						if (result.found) {
-							finish(std::move(result));
-						} else {
-							RequestLastResort(split, durationMs, [=](Lyrics result) {
-								if (result.found) {
-									finish(std::move(result));
-								} else {
-									RequestGenius(split, artist, finish);
-								}
-						});
-						}
-					}, result.unavailable);
-				});
+				}, result.unavailable);
 			});
 		});
-	};
-	RequestWordLyrics(trackName, artistName, durationMs, timed, basic);
+	});
 }
 
 void FetchArtwork(

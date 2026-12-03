@@ -42,12 +42,8 @@ namespace Mogram::History {
 void RegisterSettings();
 
 // От сервера пришло удаление: вызывать до notifyItemsAboutToBeDestroyed.
-// Возвращает true, если исходное сообщение остаётся в чате.
-[[nodiscard]] bool OnServerDeleted(not_null<HistoryItem*> item);
-
-// Исходные удалённые сообщения, которые ещё живут в этой сессии.
-[[nodiscard]] std::vector<not_null<HistoryItem*>> RetainedItems(
-	not_null<::History*> history);
+// Снимок кладётся в фоновую очередь, поведение клиента не меняется.
+void OnServerDeleted(const std::vector<not_null<HistoryItem*>> &items);
 
 // Сообщение появилось в клиенте (пришло, подгрузилось, отправлено):
 // копия уходит в журнал на диск, чтобы пережить удаление.
@@ -70,15 +66,9 @@ void OnBeforeEdit(
 // Хранилище аккаунта (создаётся при первом обращении, лениво).
 [[nodiscard]] Store &StoreFor(not_null<Main::Session*> session);
 
-// Призрак: исходное сообщение в памяти или локальная копия из архива.
+// Призраки удалённых сообщений: локальные HistoryItem (флаг Local, id вне
+// серверного диапазона), вставляются в ленту по дате, на сервер не уходят.
 [[nodiscard]] bool IsGhost(not_null<const HistoryItem*> item);
-[[nodiscard]] HistoryItem *FindGhost(
-	not_null<Main::Session*> session,
-	FullMsgId original);
-[[nodiscard]] QString GhostReplyLink(not_null<HistoryItem*> target);
-[[nodiscard]] HistoryItem *UnpackGhostReply(
-	not_null<HistoryItem*> item,
-	TextWithEntities &text);
 // Самоуничтожающиеся фото, видео и голосовые не прячутся и не пропадают
 // после просмотра: ПК показывает их как обычные (history.keep_ttl).
 [[nodiscard]] bool KeepSelfDestruct();
@@ -137,6 +127,6 @@ void FillGhostMenu(
 	not_null<Ui::PopupMenu*> menu,
 	not_null<Window::SessionController*> controller,
 	std::vector<not_null<HistoryItem*>> items,
-	Fn<void(FullMsgId)> reply);
+	Fn<void(const TextWithTags &)> insertText);
 
 } // namespace Mogram::History

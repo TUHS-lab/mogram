@@ -863,11 +863,7 @@
 		event.preventDefault();
 	});
 	document.addEventListener('contextmenu', function(event) {
-		// Mogram: the shell header can open the native inspector.
-		if (!MOGRAM_SHELL_DEVTOOLS_PLACEHOLDER
-			|| !header.contains(event.target)) {
-			event.preventDefault();
-		}
+		event.preventDefault();
 	});
 
 	function setFrameLoaded(loaded) {

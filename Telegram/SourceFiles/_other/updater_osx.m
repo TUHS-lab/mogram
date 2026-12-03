@@ -61,7 +61,6 @@ void RemoveQuarantineFromBundle(NSString *path) {
 		RemoveQuarantineAttribute(executablePath);
 	}
 	RemoveQuarantineAttribute([path stringByAppendingString:@"/Contents/Helpers/crashpad_handler"]);
-	RemoveQuarantineAttribute([path stringByAppendingString:@"/Contents/Helpers/TelegramWidgetHelper"]);
 	RemoveQuarantineAttribute([path stringByAppendingString:@"/Contents/Frameworks/Updater"]);
 }
 

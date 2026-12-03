@@ -25,9 +25,6 @@ namespace Settings {
 
 [[nodiscard]] Type ChatId();
 
-// Mogram: share the interface font picker with Customization.
-void ShowInterfaceFontBox(not_null<Window::Controller*> window);
-
 void SetupDefaultThemes(
 	not_null<Window::Controller*> window,
 	not_null<Ui::VerticalLayout*> container,

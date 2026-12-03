@@ -23,7 +23,6 @@ void KeepHoveredWhileShown(
 void SetupButtonContextMenu(
 	not_null<RippleButton*> button,
 	not_null<const style::PopupMenu*> st,
-	Fn<void(not_null<PopupMenu*>)> fill,
-	Fn<QPoint(not_null<PopupMenu*>)> position = nullptr);
+	Fn<void(not_null<PopupMenu*>)> fill);
 
 } // namespace Ui

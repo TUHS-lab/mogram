@@ -9,7 +9,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/random.h"
 #include "ui/effects/premium_graphics.h" // GiftGradientStops.
-#include "ui/text/custom_emoji_instance.h"
 #include "ui/text/text_custom_emoji.h"
 #include "ui/painter.h"
 #include "ui/rp_widget.h"
@@ -157,21 +156,16 @@ QString CollectibleEmoji::entityData() {
 
 void CollectibleEmoji::prepareFrame() {
 	const auto clip = QSize(_size, _size);
-	const auto shot = Ui::CustomEmoji::ShotScale();
-	const auto padding = (shot > 1) ? _size : 0;
-	const auto ratio = style::DevicePixelRatio() * shot;
-	const auto frameSize = (clip + QSize(2 * padding, 2 * padding)) * ratio;
-	if (_frame.size() != frameSize || _frame.devicePixelRatio() != ratio) {
-		_frame = QImage(frameSize, QImage::Format_ARGB32_Premultiplied);
+	if (_frame.isNull()) {
+		const auto ratio = style::DevicePixelRatio();
+		_frame = QImage(clip * ratio, QImage::Format_ARGB32_Premultiplied);
 		_frame.setDevicePixelRatio(ratio);
 	}
 	_frame.fill(Qt::transparent);
 	auto p = QPainter(&_frame);
 	auto hq = PainterHighQualityEnabler(p);
-	p.translate(padding, padding);
 	auto random = std::optional<base::BufferedRandom<uint32>>();
 	const auto now = crl::now();
-	const auto center = QPointF(_size / 2., _size / 2.);
 	for (auto &star : _stars) {
 		// crl::now() is not strictly monotonic everywhere: on Windows it is
 		// built on QueryPerformanceCounter, which steps backwards on some
@@ -189,17 +183,14 @@ void CollectibleEmoji::prepareFrame() {
 
 		const auto time = (now - star.birthTime)
 			/ float64(star.deathTime - star.birthTime);
-		const auto moving = star.start + star.delta * time;
-		const auto position = (shot > 1)
-			? center + (moving - center) * 0.62
-			: moving;
+		const auto position = star.start + star.delta * time;
 		const auto scale = ((now - star.birthTime) < kFading)
 			? ((now - star.birthTime) / float64(kFading))
 			: ((star.deathTime - now) < kFading)
 			? ((star.deathTime - now) / float64(kFading))
 			: 1.;
 		if (scale > 0.) {
-			const auto size = star.size * scale * ((shot > 1) ? 0.74 : 1.);
+			const auto size = star.size * scale;
 			const auto rect = QRectF(
 				position - QPointF(size, size),
 				QSizeF(size, size) * 2);
@@ -217,13 +208,12 @@ void CollectibleEmoji::prepareFrame() {
 	});
 	p.setBrush(gradient);
 	p.setPen(Qt::NoPen);
-	p.drawRect(QRect(QPoint(), clip).adjusted(-padding, -padding, padding, padding));
+	p.drawRect(QRect(QPoint(), clip));
 }
 
 void CollectibleEmoji::paint(QPainter &p, const Context &context) {
 	prepareFrame();
-	const auto padding = (Ui::CustomEmoji::ShotScale() > 1) ? _size : 0;
-	p.drawImage(context.position - QPoint(padding, padding), _frame);
+	p.drawImage(context.position, _frame);
 	if (context.paused) {
 		_animation.stop();
 	} else if (!_animation.animating()) {

@@ -77,7 +77,8 @@ void ResolvingConnection::setChild(ConnectionPointer &&child) {
 			_address,
 			_port,
 			_protocolSecret,
-			_protocolDcId);
+			_protocolDcId,
+			_protocolForFiles);
 		CONNECTION_LOG_INFO("Resolving connected a new child: "
 			+ _child->debugId());
 	}
@@ -209,7 +210,8 @@ void ResolvingConnection::connectToServer(
 		const QString &address,
 		int port,
 		const bytes::vector &protocolSecret,
-		int16 protocolDcId) {
+		int16 protocolDcId,
+		bool protocolForFiles) {
 	if (!_child) {
 		InvokeQueued(this, [=] { emitError(kErrorCodeOther); });
 		return;
@@ -218,11 +220,13 @@ void ResolvingConnection::connectToServer(
 	_port = port;
 	_protocolSecret = protocolSecret;
 	_protocolDcId = protocolDcId;
+	_protocolForFiles = protocolForFiles;
 	_child->connectToServer(
 		address,
 		port,
 		protocolSecret,
-		protocolDcId);
+		protocolDcId,
+		protocolForFiles);
 	CONNECTION_LOG_INFO("Resolving connected a child: " + _child->debugId());
 }
 

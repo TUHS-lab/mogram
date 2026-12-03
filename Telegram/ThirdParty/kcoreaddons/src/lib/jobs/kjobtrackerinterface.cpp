@@ -75,16 +75,18 @@ void KJobTrackerInterface::description(KJob *job, const QString &title, const QP
     Q_UNUSED(field2)
 }
 
-void KJobTrackerInterface::infoMessage(KJob *job, const QString &text)
+void KJobTrackerInterface::infoMessage(KJob *job, const QString &plain, const QString &rich)
 {
     Q_UNUSED(job)
-    Q_UNUSED(text)
+    Q_UNUSED(plain)
+    Q_UNUSED(rich)
 }
 
-void KJobTrackerInterface::warning(KJob *job, const QString &message)
+void KJobTrackerInterface::warning(KJob *job, const QString &plain, const QString &rich)
 {
     Q_UNUSED(job)
-    Q_UNUSED(message)
+    Q_UNUSED(plain)
+    Q_UNUSED(rich)
 }
 
 void KJobTrackerInterface::totalAmount(KJob *job, KJob::Unit unit, qulonglong amount)

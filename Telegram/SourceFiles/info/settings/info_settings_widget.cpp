@@ -8,11 +8,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/settings/info_settings_widget.h"
 
 #include "info/info_memento.h"
-#include "menu/menu_send.h"
-#include "mogram/appearance/mogram_appearance.h"
-#include "settings/sections/settings_information.h"
 #include "settings/sections/settings_main.h"
+#include "settings/sections/settings_information.h"
 #include "settings/settings_common_session.h"
+#include "menu/menu_send.h"
 #include "ui/ui_utility.h"
 
 namespace Info {
@@ -85,15 +84,6 @@ Widget::Widget(
 		}) | ranges::to_vector;
 		controller->removeFromStack(sections);
 	}, _inner->lifetime());
-
-	// Mogram: fixed settings subpages need a gap below the header.
-	if (Mogram::Appearance::UseMaterial3()
-		&& !_type->hasCustomTopBar()
-		&& !_inner->hasFlexibleTopBar()
-		&& _type != ::Settings::MainId()
-		&& _type != ::Settings::InformationId()) {
-		setInnerTopReserve(style::ConvertScale(12));
-	}
 
 	if (_pinnedToTop) {
 		_inner->widthValue(
@@ -222,11 +212,6 @@ const Ui::RoundRect *Widget::bottomSkipRounding() const {
 }
 
 rpl::producer<bool> Widget::desiredShadowVisibility() const {
-	if (Mogram::Appearance::UseMaterial3()
-		&& !_type->hasCustomTopBar()
-		&& !_inner->hasFlexibleTopBar()) {
-		return scrollTopValue() | rpl::map([](int top) { return top > 0; });
-	}
 	return (_type == ::Settings::MainId()
 		|| _type == ::Settings::InformationId())
 		? ContentWidget::desiredShadowVisibility()

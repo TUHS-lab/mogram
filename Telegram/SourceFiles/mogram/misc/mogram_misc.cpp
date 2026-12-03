@@ -33,19 +33,12 @@
 #include "main/main_domain.h"
 #include "window/main_window.h"
 #include <QtGui/QPixmap>
-#ifdef Q_OS_MAC
-#include <QtGui/QPainter>
-#include <QtGui/QPainterPath>
-#endif
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QWidget>
 #include "ui/power_saving.h"
 #include "storage/cache/storage_cache_database.h"
 #include "base/call_delayed.h"
-#include <crl/crl_queue.h>
-#include <charconv>
 #include <deque>
-#include <limits>
 #include <map>
 #include <set>
 #include <QtGui/QGuiApplication>
@@ -55,7 +48,6 @@
 #include <QtCore/QFileInfo>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QFile>
-#include <QtCore/QSaveFile>
 #include <QtCore/QTimer>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
@@ -375,27 +367,6 @@ QIcon CustomAppIcon() {
 		kAppIcons[index - 1],
 		uint(kAppIconSizes[index - 1]),
 		"PNG");
-#ifdef Q_OS_MAC
-	if (!pixmap.isNull()) {
-		// Dock uses the supplied alpha channel without adding an icon mask.
-		// Proportions are relative to the image, independent of UI scaling.
-		const auto side = pixmap.width();
-		const auto inset = side * (100. / 1024.);
-		const auto bounds = QRectF(inset, inset, side - 2 * inset, side - 2 * inset);
-		auto rounded = QPixmap(pixmap.size());
-		rounded.fill(Qt::transparent);
-		auto painter = QPainter(&rounded);
-		painter.setRenderHint(QPainter::Antialiasing);
-		painter.setRenderHint(QPainter::SmoothPixmapTransform);
-		auto mask = QPainterPath();
-		const auto radius = bounds.width() * 0.24;
-		mask.addRoundedRect(bounds, radius, radius);
-		painter.setClipPath(mask);
-		painter.drawPixmap(bounds, pixmap, QRectF(pixmap.rect()));
-		painter.end();
-		pixmap = std::move(rounded);
-	}
-#endif
 	return pixmap.isNull() ? QIcon() : QIcon(pixmap);
 }
 
@@ -412,8 +383,10 @@ QImage AppIconImage(int index) {
 }
 
 void ApplyAppIcon() {
-	const auto custom = CustomAppIcon();
-	const auto icon = custom.isNull() ? QIcon(QPixmap::fromImage(Window::Logo())) : custom;
+	const auto icon = CustomAppIcon();
+	if (icon.isNull()) {
+		return;
+	}
 	QGuiApplication::setWindowIcon(icon);
 	for (const auto widget : QApplication::topLevelWidgets()) {
 		widget->setWindowIcon(icon);
@@ -610,16 +583,6 @@ void RegisterSettings() {
 		.sectionIcon = u"bot"_q,
 	});
 	Settings::Register({
-		.key = u"developer.miniapp_devtools"_q,
-		.section = QString::fromUtf8(Mogram::Lang::Tr("Для разработчиков")),
-		.title = QString::fromUtf8(Mogram::Lang::Tr("DevTools для мини-аппов")),
-		.description = QString::fromUtf8(Mogram::Lang::Tr(
-			"Переоткройте мини-апп, чтобы применить настройку.")),
-		.kind = Settings::Kind::Bool,
-		.defaultValue = false,
-		.category = u"other"_q,
-	});
-	Settings::Register({
 		.key = u"regdate.show"_q,
 		.section = QString::fromUtf8(Mogram::Lang::Tr("Дата регистрации")),
 		.title = QString::fromUtf8(Mogram::Lang::Tr("Показывать дату регистрации")),
@@ -775,26 +738,6 @@ void RegisterSettings() {
 		.key = u"look.bar_order"_q,
 		.section = QString::fromUtf8(Mogram::Lang::Tr("Боковое меню")),
 		.title = QString::fromUtf8(Mogram::Lang::Tr("Порядок значков панели")),
-		.kind = Settings::Kind::String,
-		.defaultValue = QString(),
-		.category = u"look"_q,
-		.hidden = true,
-	});
-	// Какие пункты бокового меню показывать и в каком порядке
-	// (имена через перевод строки). Правится окном по ПКМ на пункте меню.
-	Settings::Register({
-		.key = u"look.menu_hidden"_q,
-		.section = QString::fromUtf8(Mogram::Lang::Tr("Боковое меню")),
-		.title = QString::fromUtf8(Mogram::Lang::Tr("Скрытые пункты меню")),
-		.kind = Settings::Kind::String,
-		.defaultValue = QString(),
-		.category = u"look"_q,
-		.hidden = true,
-	});
-	Settings::Register({
-		.key = u"look.menu_order"_q,
-		.section = QString::fromUtf8(Mogram::Lang::Tr("Боковое меню")),
-		.title = QString::fromUtf8(Mogram::Lang::Tr("Порядок пунктов меню")),
 		.kind = Settings::Kind::String,
 		.defaultValue = QString(),
 		.category = u"look"_q,
@@ -1020,38 +963,6 @@ void LoadDcCache() {
 	}
 }
 
-void WriteDcCache(
-		const QString &path,
-		const base::flat_map<uint64, int> &values) {
-	// Ключи и значения числовые. Собираем JSON за один проход без вставок
-	// в упорядоченный QJsonObject.
-	constexpr auto kIdSize = std::numeric_limits<uint64>::digits10 + 1;
-	constexpr auto kDcSize = std::numeric_limits<int>::digits10 + 2;
-	constexpr auto kEntrySize = kIdSize + kDcSize + sizeof("\"\":,") - 1;
-	auto bytes = QByteArray();
-	bytes.reserve(2 + qsizetype(values.size()) * kEntrySize);
-	bytes.append('{');
-	for (const auto &[id, dc] : values) {
-		char entry[kEntrySize];
-		auto end = entry;
-		*end++ = '"';
-		end = std::to_chars(end, entry + sizeof(entry), id).ptr;
-		*end++ = '"';
-		*end++ = ':';
-		end = std::to_chars(end, entry + sizeof(entry), dc).ptr;
-		*end++ = ',';
-		bytes.append(entry, end - entry);
-	}
-	if (!values.empty()) {
-		bytes.chop(1);
-	}
-	bytes.append('}');
-	auto file = QSaveFile(path);
-	if (file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size()) {
-		file.commit();
-	}
-}
-
 void SaveDcCache() {
 	auto &cache = UserDcCache();
 	if (cache.saveQueued) {
@@ -1062,11 +973,14 @@ void SaveDcCache() {
 	base::call_delayed(3000, qApp, [] {
 		auto &cache = UserDcCache();
 		cache.saveQueued = false;
-		// Снимки пишутся последовательно, чтобы старый не затёр новый.
-		static const auto worker = new crl::queue();
-		worker->async([path = DcCachePath(), values = cache.values] {
-			WriteDcCache(path, values);
-		});
+		auto object = QJsonObject();
+		for (const auto &[id, dc] : cache.values) {
+			object.insert(QString::number(id), dc);
+		}
+		auto file = QFile(DcCachePath());
+		if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+			file.write(QJsonDocument(object).toJson(QJsonDocument::Compact));
+		}
 	});
 }
 
@@ -1098,29 +1012,21 @@ int RememberedUserDc(uint64 userId) {
 namespace Mogram::Bot {
 
 void Ask(const QString &query, Fn<void(Results)> done, Fn<void()> fail) {
-	const auto account = Core::App().domain().maybeLastOrSomeAuthedAccount();
-	if (const auto session = account ? account->maybeSession() : nullptr) {
-		Ask(session, query, std::move(done), std::move(fail));
-	} else if (fail) {
-		fail();
-	}
-}
-
-void Ask(
-		not_null<Main::Session*> session,
-		const QString &query,
-		Fn<void(Results)> done,
-		Fn<void()> fail) {
-	const auto botId = UserId(8687512401LL);
-	const auto botUsername = u"mokagent"_q;
+	// Mogram: своего бота нет. Запросы никуда не уходят, функции бота недоступны.
+	constexpr auto kRemoteBot = false;
+	constexpr auto kBotId = 0LL;
 	const auto failed = [fail] {
 		if (fail) {
 			fail();
 		}
 	};
-	// Mogram: своего бота нет, запросы к боту mokaGram не отправляются.
-	constexpr auto kRemoteBot = false;
 	if (!kRemoteBot) {
+		failed();
+		return;
+	}
+	const auto account = Core::App().domain().maybeLastOrSomeAuthedAccount();
+	const auto session = account ? account->maybeSession() : nullptr;
+	if (!session) {
 		failed();
 		return;
 	}
@@ -1152,19 +1058,19 @@ void Ask(
 			failed();
 		}).send();
 	};
-	if (const auto bot = session->data().userLoaded(botId)) {
+	if (const auto bot = session->data().userLoaded(UserId(kBotId))) {
 		ask(bot);
 		return;
 	}
 	session->api().request(MTPcontacts_Search(
 		MTP_flags(0),
-		MTP_string(botUsername),
+		MTP_string(QString()),
 		MTP_int(5)
 	)).done([=](const MTPcontacts_Found &result) {
 		result.match([&](const MTPDcontacts_found &data) {
 			session->data().processUsers(data.vusers());
 		});
-		if (const auto bot = session->data().userLoaded(botId)) {
+		if (const auto bot = session->data().userLoaded(UserId(kBotId))) {
 			ask(bot);
 		} else {
 			failed();
@@ -1383,34 +1289,6 @@ void ApplyRemote(
 	auto &state = Data();
 	state.fresh = true;
 	state.inFlight = false;
-	// Повторный ответ без изменений не требует записи и обновления профилей.
-	auto received = base::flat_set<quint64>();
-	for (const auto id : ids) {
-		received.emplace(id);
-	}
-	auto same = (!icon || icon == state.icon)
-		&& received.size() == state.remote.size()
-		&& custom.size() == state.custom.size();
-	for (const auto id : received) {
-		if (!state.remote.contains(id)) {
-			same = false;
-			break;
-		}
-	}
-	if (same) {
-		for (const auto &[id, value] : custom) {
-			const auto i = state.custom.find(id);
-			if (i == state.custom.end()
-				|| i->second.icon != value.icon
-				|| i->second.text != value.text) {
-				same = false;
-				break;
-			}
-		}
-	}
-	if (same) {
-		return;
-	}
 	const auto old = base::take(state.remote);
 	auto changedIds = base::flat_set<quint64>();
 	for (const auto &[id, value] : state.custom) {
@@ -1423,7 +1301,9 @@ void ApplyRemote(
 	if (icon) {
 		state.icon = icon;
 	}
-	state.remote = std::move(received);
+	for (const auto id : ids) {
+		state.remote.emplace(id);
+	}
 	SaveCache();
 	auto all = old;
 	for (const auto id : state.remote) {
@@ -1442,7 +1322,7 @@ void ApplyRemote(
 	}
 }
 
-// Основной путь: inline-запросы «badges:N» к @mokagent, страницами по 44 человека.
+// Основной путь: inline-запросы «badges:N» к @moggent, страницами по 44 человека.
 struct PagesState {
 	std::vector<quint64> ids;
 	std::map<quint64, Custom> custom;

@@ -143,16 +143,6 @@ void WrapInvokeAfter(
 	return different;
 }
 
-void WakeKeyWaiters(not_null<Instance*> instance, ShiftedDcId shiftedDcId) {
-	const auto bareDcId = BareDcId(shiftedDcId);
-	const auto dcId = isTemporaryDcId(bareDcId)
-		? getRealIdFromTemporaryDcId(bareDcId)
-		: bareDcId;
-	InvokeQueued(instance, [instance, dcId] {
-		instance->dcTemporaryKeyChanged(dcId);
-	});
-}
-
 base::options::toggle OptionPreferIPv6({
 	.id = kOptionPreferIPv6,
 	.name = "Prefer IPv6",
@@ -184,8 +174,7 @@ SessionPrivate::SessionPrivate(
 , _pingSender(thread, [=] { sendPingByTimer(); })
 , _checkSentRequestsTimer(thread, [=] { checkSentRequests(); })
 , _clearOldContainersTimer(thread, [=] { clearOldContainers(); })
-, _sessionData(std::move(data))
-, _reInitGeneration(_sessionData->reInitGeneration()) {
+, _sessionData(std::move(data)) {
 	Expects(_shiftedDcId != 0);
 
 	moveToThread(thread);
@@ -197,16 +186,11 @@ SessionPrivate::SessionPrivate(
 }
 
 SessionPrivate::~SessionPrivate() {
-	const auto hadKeyCreator = (_keyCreator != nullptr);
 	releaseKeyCreationOnFail();
 	doDisconnect();
 
 	Expects(!_connection);
 	Expects(_testConnections.empty());
-
-	if (hadKeyCreator) {
-		WakeKeyWaiters(_instance, _shiftedDcId);
-	}
 }
 
 void SessionPrivate::appendTestConnection(
@@ -253,9 +237,17 @@ void SessionPrivate::appendTestConnection(
 		});
 	});
 
+	const auto protocolForFiles = isMediaClusterDcId(_shiftedDcId)
+		//|| isUploadDcId(_shiftedDcId)
+		|| (_realDcType == DcType::Cdn);
 	const auto protocolDcId = getProtocolDcId();
 	InvokeQueued(_testConnections.back().data, [=] {
-		weak->connectToServer(ip, port, protocolSecret, protocolDcId);
+		weak->connectToServer(
+			ip,
+			port,
+			protocolSecret,
+			protocolDcId,
+			protocolForFiles);
 	});
 }
 
@@ -283,34 +275,26 @@ void SessionPrivate::checkSentRequests() {
 		return;
 	}
 	auto requesting = false;
-	auto waitingForResponses = false;
 	auto nextTimeout = kCheckSentRequestTimeout;
 	{
 		QReadLocker locker(_sessionData->haveSentMutex());
 		const auto &haveSent = _sessionData->haveSentMap();
-		waitingForResponses = !haveSent.empty();
 		for (const auto &[msgId, request] : haveSent) {
-			const auto checkedAt = std::max(
-				request->lastSentTime,
-				request->lastStateCheckTime);
-			if (checkedAt <= checkTime) {
+			if (request->lastSentTime <= checkTime) {
 				// Need to check state.
-				request->lastStateCheckTime = now;
+				request->lastSentTime = now;
 				if (_stateRequestData.emplace(msgId).second) {
 					requesting = true;
 				}
 			} else {
-				nextTimeout = std::min(
-					checkedAt - checkTime,
-					nextTimeout);
+				nextTimeout = std::min(request->lastSentTime - checkTime, nextTimeout);
 			}
 		}
 	}
 	if (requesting) {
 		_sessionData->queueSendAnything(kSendStateRequestWaiting);
 	}
-	if (waitingForResponses) {
-		// A state request (no requestId) won't re-arm this timer.
+	if (nextTimeout < kCheckSentRequestTimeout) {
 		_checkSentRequestsTimer.callOnce(nextTimeout);
 	}
 }
@@ -341,16 +325,6 @@ void SessionPrivate::clearOldContainers() {
 			++i;
 		}
 	}
-	auto &stateAndResend = _stateAndResendRequests;
-	for (auto i = begin(stateAndResend); i != end(stateAndResend);) {
-		const auto sent = i->second->lastSentTime;
-		if (sent <= checkTime) {
-			i = stateAndResend.erase(i);
-		} else {
-			nextTimeout = std::min(sent - checkTime, nextTimeout);
-			++i;
-		}
-	}
 	if (resent) {
 		_sessionData->queueNeedToResumeAndSend();
 	}
@@ -372,6 +346,10 @@ void SessionPrivate::destroyAllConnections() {
 
 void SessionPrivate::cdnConfigChanged() {
 	connectToServer(true);
+}
+
+int32 SessionPrivate::getShiftedDcId() const {
+	return _shiftedDcId;
 }
 
 void SessionPrivate::dcOptionsChanged() {
@@ -451,7 +429,6 @@ void SessionPrivate::changeSessionId() {
 	_ackRequestData.clear();
 	_resendRequestData.clear();
 	_stateRequestData.clear();
-	_stateAndResendRequests.clear();
 	_receivedMessageIds.clear();
 }
 
@@ -672,19 +649,11 @@ void SessionPrivate::tryToSend() {
 		if (!_stateRequestData.empty()) {
 			auto ids = QVector<MTPlong>();
 			ids.reserve(_stateRequestData.size());
-			QReadLocker locker(_sessionData->haveSentMutex());
-			const auto &haveSent = _sessionData->haveSentMap();
 			for (const auto id : base::take(_stateRequestData)) {
-				if (haveSent.contains(id)) {
-					ids.push_back(MTP_long(id));
-				}
+				ids.push_back(MTP_long(id));
 			}
-			locker.unlock();
-			if (!ids.isEmpty()) {
-				stateRequest = SerializedRequest::Serialize(
-					MTPMsgsStateReq(MTP_msgs_state_req(
-						MTP_vector<MTPlong>(ids))));
-			}
+			stateRequest = SerializedRequest::Serialize(MTPMsgsStateReq(
+				MTP_msgs_state_req(MTP_vector<MTPlong>(ids))));
 		}
 		if (_connection->usingHttpWait()) {
 			httpWaitRequest = SerializedRequest::Serialize(MTPHttpWait(
@@ -830,7 +799,6 @@ void SessionPrivate::tryToSend() {
 			if (toSendRequest->requestId) {
 				if (toSendRequest.needAck()) {
 					toSendRequest->lastSentTime = crl::now();
-					toSendRequest->delivered = false;
 
 					QWriteLocker locker2(_sessionData->haveSentMutex());
 					auto &haveSent = _sessionData->haveSentMap();
@@ -940,7 +908,6 @@ void SessionPrivate::tryToSend() {
 				if (request->requestId) {
 					if (request.needAck()) {
 						request->lastSentTime = crl::now();
-						request->delivered = false;
 						int32 reqNeedsLayer = (needsLayer && request->needsLayer) ? toSendRequest->size() : 0;
 						if (request->after) {
 							WrapInvokeAfter(toSendRequest, request, haveSent, reqNeedsLayer ? initSizeInInts : 0);
@@ -1014,14 +981,13 @@ void SessionPrivate::tryToSend() {
 				bigMsgId,
 				forceNewMsgId);
 			_sentContainers.emplace(containerMsgId, std::move(sentIdsWrap));
-		}
-		if (scheduleCheckSentRequests
-			&& !_checkSentRequestsTimer.isActive()) {
-			_checkSentRequestsTimer.callOnce(
-				kCheckSentRequestTimeout);
+
+			if (scheduleCheckSentRequests && !_checkSentRequestsTimer.isActive()) {
+				_checkSentRequestsTimer.callOnce(kCheckSentRequestTimeout);
+			}
 		}
 	}
-	sendSecureRequest(std::move(toSendRequest), needAnyResponse, sendAll);
+	sendSecureRequest(std::move(toSendRequest), needAnyResponse);
 	if (someSkipped) {
 		InvokeQueued(this, [=] {
 			tryToSend();
@@ -1040,11 +1006,10 @@ void SessionPrivate::retryByTimer() {
 	connectToServer();
 }
 
-void SessionPrivate::restartNow(uint64 reInitGeneration) {
+void SessionPrivate::restartNow() {
 	_retryTimeout = 1;
 	_retryTimer.cancel();
 	restart();
-	_reInitGeneration = reInitGeneration;
 }
 
 void SessionPrivate::connectToServer(bool afterConfig) {
@@ -1172,16 +1137,11 @@ void SessionPrivate::restart() {
 	setState(-_retryTimeout);
 }
 
-void SessionPrivate::onSentSome(uint64 size, bool behindUnanswered) {
+void SessionPrivate::onSentSome(uint64 size) {
 	if (!_waitForReceivedTimer.isActive()) {
 		auto remain = static_cast<uint64>(_waitForReceived);
 		if (!_oldConnection) {
 			Assert(remain <= kMaxReceiveTimeout);
-
-			// A reply may wait behind undelivered requests.
-			if (behindUnanswered) {
-				size = std::max(size, haveSentBytes());
-			}
 
 			// 8kb / sec, so 512 kb give 64 sec
 			auto remainBySize = size * _waitForReceived / 8192;
@@ -1378,8 +1338,7 @@ void SessionPrivate::handleReceived() {
 			return restart();
 		}
 
-		if ((messageLength < kIntSize)
-			|| (messageLength > kMaxMessageLength)
+		if ((messageLength > kMaxMessageLength)
 			|| (messageLength & 0x03)
 			|| (paddingSize < kMinPaddingSize)
 			|| (paddingSize > kMaxPaddingSize)) {
@@ -1467,11 +1426,11 @@ void SessionPrivate::handleReceived() {
 		}
 
 		auto lock = QReadLocker(_sessionData->haveReceivedMutex());
-		const auto receivedCount = _sessionData->haveReceivedMessages().size();
+		const auto tryToReceive = !_sessionData->haveReceivedMessages().empty();
 		lock.unlock();
 
-		if (receivedCount) {
-			DEBUG_LOG(("MTP Info: queueTryToReceive() - need to parse in another thread, %1 messages.").arg(receivedCount));
+		if (tryToReceive) {
+			DEBUG_LOG(("MTP Info: queueTryToReceive() - need to parse in another thread, %1 messages.").arg(_sessionData->haveReceivedMessages().size()));
 			_sessionData->queueTryToReceive();
 		}
 
@@ -1892,7 +1851,7 @@ SessionPrivate::HandleResult SessionPrivate::handleOneReceived(
 	} return HandleResult::Success;
 
 	case mtpc_rpc_result: {
-		if (end - from < 4) {
+		if (from + 3 > end) {
 			return HandleResult::ParseError;
 		}
 		auto response = mtpBuffer();
@@ -1944,9 +1903,7 @@ SessionPrivate::HandleResult SessionPrivate::handleOneReceived(
 			// the initConnection, so we're not sure yet that it was inited.
 			// Wait till a good response is received.
 		} else {
-			_sessionData->notifyConnectionInited(
-				*_options,
-				_reInitGeneration);
+			_sessionData->notifyConnectionInited(*_options);
 		}
 		requestsAcked(ids, true);
 
@@ -2249,7 +2206,6 @@ void SessionPrivate::requestsAcked(const QVector<MTPlong> &ids, bool byResponse)
 
 				if (!byResponse && _instance->hasCallback(requestId)) {
 					DEBUG_LOG(("Message Info: ignoring ACK for msgId %1 because request %2 requires a response").arg(msgId).arg(requestId));
-					i->second->delivered = true;
 					continue;
 				}
 				haveSent.erase(i);
@@ -2560,12 +2516,13 @@ void SessionPrivate::applyAuthKey(AuthKeyPtr &&encryptionKey) {
 		LOG(("MTP Error: No key %1 in updateAuthKey() for destroying."
 			).arg(_shiftedDcId));
 		_instance->keyWasPossiblyDestroyed(_shiftedDcId);
-	} else if (!_keyCreator) {
+	} else if (noMediaKeyWithExistingRegularKey()) {
+		DEBUG_LOG(("AuthKey Info: No key in updateAuthKey() for media, "
+			"but someone has created regular, trying to acquire."));
 		const auto dcType = tryAcquireKeyCreation();
 		if (_keyCreator && dcType != _currentDcType) {
 			DEBUG_LOG(("AuthKey Info: "
 				"Dc type changed for creation, restarting."));
-			_currentDcType = dcType;
 			restart();
 			return;
 		}
@@ -2581,6 +2538,12 @@ void SessionPrivate::applyAuthKey(AuthKeyPtr &&encryptionKey) {
 		DEBUG_LOG(("AuthKey Info: No key in updateAuthKey(), "
 			"but someone is creating already, waiting."));
 	}
+}
+
+bool SessionPrivate::noMediaKeyWithExistingRegularKey() const {
+	return (TemporaryKeyTypeByDcType(_currentDcType)
+			== TemporaryKeyType::MediaCluster)
+		&& _sessionData->getTemporaryKey(TemporaryKeyType::Regular);
 }
 
 bool SessionPrivate::destroyOldEnoughPersistentKey() {
@@ -2603,10 +2566,7 @@ bool SessionPrivate::destroyOldEnoughPersistentKey() {
 }
 
 DcType SessionPrivate::tryAcquireKeyCreation() {
-	if (_keyCreator
-		|| (_keyId
-			&& _realDcType == DcType::MediaCluster
-			&& _currentDcType == DcType::Regular)) {
+	if (_keyCreator) {
 		return _currentDcType;
 	} else if (_instance->isKeysDestroyer()) {
 		return _realDcType;
@@ -2631,7 +2591,6 @@ DcType SessionPrivate::tryAcquireKeyCreation() {
 				}
 				LOG(("AuthKey Error: could not choose public RSA key"));
 			}
-			WakeKeyWaiters(_instance, _shiftedDcId);
 			restart();
 			return;
 		}
@@ -2656,7 +2615,6 @@ DcType SessionPrivate::tryAcquireKeyCreation() {
 				: _sessionData->getPersistentKey();
 			if (!key) {
 				releaseKeyCreationOnFail();
-				WakeKeyWaiters(_instance, _shiftedDcId);
 				restart();
 				return;
 			}
@@ -2672,7 +2630,9 @@ DcType SessionPrivate::tryAcquireKeyCreation() {
 			}
 		}
 	};
-	delegate.sentSome = [=](uint64 size) { onSentSome(size, false); };
+	delegate.sentSome = [=](uint64 size) {
+		onSentSome(size);
+	};
 	delegate.receivedSome = [=] {
 		onReceivedSome();
 	};
@@ -2708,13 +2668,9 @@ void SessionPrivate::onError(
 		LOG(("Protocol Error: -429 flood code returned!"));
 	} else if (errorCode == -444) {
 		LOG(("Protocol Error: -444 bad dc_id code returned!"));
-		const auto &proxy = _options->proxy;
-		if (proxy.type == ProxyData::Type::Mtproto
-			|| proxy.type == ProxyData::Type::Web) {
-			InvokeQueued(_instance, [instance = _instance, proxy] {
-				instance->badConfigurationError(proxy);
-			});
-		}
+		InvokeQueued(_instance, [instance = _instance] {
+			instance->badConfigurationError();
+		});
 	}
 	removeTestConnection(connection);
 
@@ -2744,22 +2700,17 @@ void SessionPrivate::destroyTemporaryKey() {
 		return;
 	}
 	LOG(("MTP Info: -404 error received in %1 with temporary key, assuming it was destroyed.").arg(_shiftedDcId));
-	const auto hadKeyCreator = (_keyCreator != nullptr);
 	releaseKeyCreationOnFail();
 	if (_encryptionKey) {
 		_sessionData->destroyTemporaryKey(_encryptionKey->keyId());
 	}
 	applyAuthKey(nullptr);
-	if (hadKeyCreator) {
-		WakeKeyWaiters(_instance, _shiftedDcId);
-	}
 	restart();
 }
 
 bool SessionPrivate::sendSecureRequest(
 		SerializedRequest &&request,
-		bool needAnyResponse,
-		bool behindUnanswered) {
+		bool needAnyResponse) {
 	request.addPadding(false);
 
 	uint32 fullSize = request->size();
@@ -2809,23 +2760,10 @@ bool SessionPrivate::sendSecureRequest(
 	_connection->sendData(std::move(packet));
 
 	if (needAnyResponse) {
-		onSentSome(
-			(prefix + fullSize) * sizeof(mtpPrime),
-			behindUnanswered);
+		onSentSome((prefix + fullSize) * sizeof(mtpPrime));
 	}
 
 	return true;
-}
-
-uint64 SessionPrivate::haveSentBytes() const {
-	QReadLocker locker(_sessionData->haveSentMutex());
-	auto result = uint64();
-	for (const auto &[msgId, request] : _sessionData->haveSentMap()) {
-		if (!request->delivered) {
-			result += request.messageSize() * sizeof(mtpPrime);
-		}
-	}
-	return result;
 }
 
 mtpRequestId SessionPrivate::wasSent(mtpMsgId msgId) const {

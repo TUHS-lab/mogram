@@ -135,13 +135,6 @@ QMargins BasicWindowHelper::frameMargins() {
 	return nativeFrameMargins();
 }
 
-QRect BasicWindowHelper::fitFrameInWorkArea(
-		QRect body,
-		QRect space,
-		not_null<const QScreen*> screen) const {
-	return body;
-}
-
 int BasicWindowHelper::additionalContentPadding() const {
 	return 0;
 }
@@ -517,9 +510,7 @@ RpWidget *DefaultWindowHelper::titleWidget() {
 QMargins DefaultWindowHelper::frameMargins() {
 	return _title->isHidden()
 		? BasicWindowHelper::nativeFrameMargins()
-		: QMargins{ 0, _title->height(), 0, 0 } + (hasShadow()
-			? QMargins()
-			: normalResizeArea());
+		: QMargins{ 0, _title->height(), 0, 0 };
 }
 
 bool DefaultWindowHelper::hasShadow() const {
@@ -527,15 +518,9 @@ bool DefaultWindowHelper::hasShadow() const {
 }
 
 QMargins DefaultWindowHelper::resizeArea() const {
-	if (window()->isMaximized() || window()->isFullScreen()) {
-		return QMargins();
-	}
-
-	return normalResizeArea();
-}
-
-QMargins DefaultWindowHelper::normalResizeArea() const {
-	if (_title->isHidden()
+	if (window()->isMaximized()
+		|| window()->isFullScreen()
+		|| _title->isHidden()
 		|| (!hasShadow() && !_title->controlsGeometry().height())) {
 		return QMargins();
 	}

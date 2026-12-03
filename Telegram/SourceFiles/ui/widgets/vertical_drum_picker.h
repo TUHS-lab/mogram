@@ -7,8 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "ui/effects/animations.h"
 #include "ui/rp_widget.h"
+
+#include "ui/effects/animations.h"
 
 namespace Ui {
 
@@ -93,7 +94,7 @@ private:
 	rpl::event_stream<> _changes;
 
 	struct {
-		const bool looped = false;
+		const bool looped;
 		int minIndex = 0;
 		int maxIndex = 0;
 	} _loopData;
@@ -102,7 +103,7 @@ private:
 
 	struct {
 		bool pressed = false;
-		int lastPositionY = 0;
+		int lastPositionY;
 		bool clickDisabled = false;
 	} _mouse;
 

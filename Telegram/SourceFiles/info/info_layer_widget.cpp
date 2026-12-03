@@ -6,33 +6,41 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/info_layer_widget.h"
-#include "mogram/appearance/mogram_appearance.h"
 #include "ui/painter.h"
 
-#include "core/application.h"
 #include "info/info_content_widget.h"
-#include "info/info_memento.h"
 #include "info/info_top_bar.h"
-#include "main/main_session.h"
+#include "info/info_memento.h"
+#include "ui/rp_widget.h"
+#include "ui/qt_object_factory.h"
+#include "ui/focus_persister.h"
 #include "ui/widgets/buttons.h"
 #include "ui/cached_round_corners.h"
-#include "ui/focus_persister.h"
-#include "ui/rp_widget.h"
-#include "window/main_window.h"
 #include "window/section_widget.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
-
+#include "window/main_window.h"
+#include "main/main_session.h"
+#include "core/application.h"
 #include "styles/style_info.h"
+#include "ui/style/style_core_scale.h"
 #include "styles/style_layers.h"
 
+#include <QtGui/QPainterPath>
+#include <QtGui/QRegion>
+
 namespace Info {
+
+namespace {
+
+} // namespace
 
 LayerWidget::LayerWidget(
 	not_null<Window::SessionController*> controller,
 	not_null<Memento*> memento)
 : _controller(controller)
 , _contentWrap(this, controller, Wrap::Layer, memento) {
+	setProperty("mog-round", true);
 	controller->registerActiveLayerSection(_contentWrap.data());
 	setupHeightConsumers();
 	controller->window().replaceFloatPlayerDelegate(floatPlayerDelegate());
@@ -43,6 +51,7 @@ LayerWidget::LayerWidget(
 	not_null<MoveMemento*> memento)
 : _controller(controller)
 , _contentWrap(memento->takeContent(this, Wrap::Layer)) {
+	setProperty("mog-round", true);
 	controller->registerActiveLayerSection(_contentWrap.data());
 	setupHeightConsumers();
 	controller->window().replaceFloatPlayerDelegate(floatPlayerDelegate());
@@ -124,26 +133,10 @@ void LayerWidget::setupHeightConsumers() {
 			return;
 		}
 		std::swap(_desiredHeight, height);
-		if (Mogram::Appearance::UseMaterial3()) {
-			// Resize immediately instead of stretching the Material surface.
-			_heightAnimation.stop();
-			_heightAnimated = false;
-			setContentHeight(_desiredHeight);
-		} else if (!height
-			|| (_heightAnimated && !_heightAnimation.animating())) {
-			_heightAnimated = true;
-			setContentHeight(_desiredHeight);
-		} else {
-			_heightAnimated = true;
-			_heightAnimation.start([=] {
-				setContentHeight(_heightAnimation.value(_desiredHeight));
-			}, _contentWrapHeight, _desiredHeight, st::slideDuration);
-			if (_inResize) {
-				_pendingResize = true;
-			} else {
-				resizeToWidth(width());
-			}
-		}
+		// Mogram: высота окна меняется сразу, без растяжения при переходах.
+		_heightAnimation.stop();
+		_heightAnimated = false;
+		setContentHeight(_desiredHeight);
 	}, lifetime());
 }
 
@@ -309,15 +302,16 @@ QRect LayerWidget::countGeometry(int newWidth) {
 	const auto windowWidth = parentSize.width();
 	const auto windowHeight = parentSize.height();
 	const auto newLeft = (windowWidth - newWidth) / 2;
+	// Mogram: отступ слоя от верха и низа окна меньше, чем в оригинале.
 	const auto newTop = std::clamp(
-		windowHeight / 24,
-		st::infoLayerTopMinimal,
-		st::infoLayerTopMaximal);
+		windowHeight / 60,
+		style::ConvertScale(8),
+		style::ConvertScale(14));
 	const auto newBottom = newTop;
 
-	const auto bottomRadius = Mogram::Appearance::UseMaterial3()
-		? 20
-		: st::boxRadius;
+	// Mogram: внизу узкая полоса, контент почти доходит до низа окна, а его
+	// собственная подложка скруглена, поэтому нижние углы всё равно чистые.
+	const auto bottomRadius = style::ConvertScale(4);
 	const auto maxVisibleHeight = windowHeight - newTop;
 	// Top rounding is included in _contentWrapHeight.
 	auto desiredHeight = _contentWrapHeight + bottomRadius;
@@ -341,7 +335,7 @@ QRect LayerWidget::countGeometry(int newWidth) {
 	if (_tillBottom) {
 		additionalScroll += contentBottom;
 	}
-	_contentTillBottom = _tillBottom && !_contentWrap->scrollBottomSkip();
+	_contentTillBottom = false;
 	if (_contentTillBottom) {
 		contentHeight += contentBottom;
 	}
@@ -351,6 +345,62 @@ QRect LayerWidget::countGeometry(int newWidth) {
 		contentWidth,
 		contentHeight,
 	}, expanding, _contentTillBottom, additionalScroll, maxVisibleHeight);
+
+	// Mogram: внизу содержимое обрезается по скруглению слоя, но на два
+	// пикселя глубже него. Ступеньки маски тогда лежат внутри подложки слоя
+	// того же цвета, а видимый край остаётся гладким краем подложки.
+	{
+		const auto radius = style::ConvertScale(28);
+		const auto inset = style::ConvertScale(2);
+		auto body = QPainterPath();
+		body.addRect(QRectF(0, 0, newWidth, desiredHeight - radius));
+		auto rounded = QPainterPath();
+		rounded.addRoundedRect(
+			QRectF(
+				inset,
+				-2 * radius,
+				newWidth - 2 * inset,
+				desiredHeight + 2 * radius - inset),
+			radius,
+			radius);
+		_contentWrap->setMask(QRegion(
+			body.united(rounded).toFillPolygon().toPolygon(),
+			Qt::WindingFill));
+		// Mogram: у маски края ступенчатые; тонкое кольцо цвета слоя со
+		// сглаживанием по нижним углам закрывает ступеньки.
+		auto ring = findChild<QWidget*>(
+			u"mog-corner-ring"_q,
+			Qt::FindDirectChildrenOnly);
+		if (!ring) {
+			const auto created = Ui::CreateChild<Ui::RpWidget>(this);
+			created->setObjectName(u"mog-corner-ring"_q);
+			created->setAttribute(Qt::WA_TransparentForMouseEvents);
+			created->paintRequest(
+			) | rpl::on_next([=] {
+				auto p = QPainter(created);
+				auto hq = PainterHighQualityEnabler(p);
+				const auto r = style::ConvertScale(28);
+				const auto in = style::ConvertScale(3);
+				const auto w = created->width();
+				const auto h = created->height();
+				auto outer = QPainterPath();
+				outer.addRoundedRect(QRectF(0, -4 * r, w, h + 4 * r), r, r);
+				auto inner = QPainterPath();
+				inner.addRoundedRect(
+					QRectF(in, -4 * r, w - 2 * in, h + 4 * r - in),
+					r - in,
+					r - in);
+				p.fillPath(outer.subtracted(inner), st::dialogsBg);
+			}, created->lifetime());
+			ring = created;
+		}
+		const auto ringHeight = style::ConvertScale(28) + style::ConvertScale(6);
+		ring->setGeometry(0, desiredHeight - ringHeight, newWidth, ringHeight);
+		ring->raise();
+		ring->show();
+		// Mogram: непрозрачные потомки оставляют чёрный клин за маской.
+		Ui::KeepDescendantsTranslucent(_contentWrap.data());
+	}
 
 	return QRect(newLeft, newTop, newWidth, desiredHeight);
 }
@@ -369,73 +419,13 @@ void LayerWidget::paintEvent(QPaintEvent *e) {
 		return;
 	}
 	auto p = QPainter(this);
-
-	const auto clip = e->rect();
-	if (!Mogram::Appearance::UseMaterial3()) {
-		const auto radius = st::boxRadius;
-		const auto &corners = Ui::CachedCornerPixmaps(Ui::BoxCorners);
-		if (!_tillBottom) {
-			const auto bottom = QRect(0, height() - radius, width(), radius);
-			if (clip.intersects(bottom)) {
-				if (const auto rounding = _contentWrap->bottomSkipRounding()) {
-					rounding->paint(p, rect(), RectPart::FullBottom);
-				} else {
-					Ui::FillRoundRect(p, bottom, st::boxBg, {
-						.p = { QPixmap(), QPixmap(), corners.p[2], corners.p[3] }
-					});
-				}
-			}
-		} else if (!_contentTillBottom) {
-			const auto rounding = _contentWrap->bottomSkipRounding();
-			const auto &color = rounding ? rounding->color() : st::boxBg;
-			p.fillRect(0, height() - radius, width(), radius, color);
-		}
-		if (_contentWrap->animatingShow()) {
-			const auto top = QRect(0, 0, width(), radius);
-			if (clip.intersects(top)) {
-				Ui::FillRoundRect(p, top, st::boxBg, {
-					.p = { corners.p[0], corners.p[1], QPixmap(), QPixmap() }
-				});
-			}
-			p.fillRect(0, radius, width(), height() - 2 * radius, st::boxBg);
-		}
-		return;
-	}
-	const auto radius = style::ConvertScale(32);
-	// Mogram: нижние углы слоя скруглены радиусом 20.
-	{
-		const auto bradius = style::ConvertScale(20);
-		const auto bottom = QRect{ 0, height() - bradius, width(), bradius };
-		if (clip.intersects(bottom)
-			&& (!_tillBottom || !_contentTillBottom)) {
-			const auto rounding = _contentWrap->bottomSkipRounding();
-			Q_UNUSED(rounding);
-			const auto color = st::boxBg->c;
-			p.save();
-			p.setClipRect(bottom);
-			p.setRenderHint(QPainter::Antialiasing);
-			p.setPen(Qt::NoPen);
-			p.setBrush(color);
-			p.drawRoundedRect(
-				QRect(0, height() - 2 * bradius, width(), 2 * bradius),
-				bradius,
-				bradius);
-			p.restore();
-		}
-	}
-	// Mogram: при смене высоты между содержимым и нижней полосой не должно
-	// оставаться непрозрачной дыры, сквозь которую виден чат.
-	p.fillRect(0, radius, width(), std::max(0, height() - radius - 20), st::boxBg);
-	if (_contentWrap->animatingShow()) {
-		const auto top = QRect{ 0, 0, width(), radius };
-		if (clip.intersects(top)) {
-			auto hq = PainterHighQualityEnabler(p);
-			p.setPen(Qt::NoPen);
-			p.setBrush(st::boxBg);
-			p.drawRoundedRect(QRect(0, 0, width(), radius * 2), radius, radius);
-		}
-		p.fillRect(0, radius, width(), height() - 2 * radius, st::boxBg);
-	}
+	// Mogram: один радиус и один цвет у всего слоя (как у диалогов): одна
+	// целая скруглённая подложка, без щелей между кусками.
+	const auto radius = style::ConvertScale(28);
+	auto hq = PainterHighQualityEnabler(p);
+	p.setPen(Qt::NoPen);
+	p.setBrush(st::dialogsBg);
+	p.drawRoundedRect(rect(), radius, radius);
 }
 
 void LayerWidget::restoreFloatPlayerDelegate() {

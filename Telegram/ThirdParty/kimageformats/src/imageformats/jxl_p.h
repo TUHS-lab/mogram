@@ -14,8 +14,8 @@
 #include <QImage>
 #include <QImageIOHandler>
 #include <QImageIOPlugin>
-#include <QList>
 #include <QVariant>
+#include <QVector>
 
 #include <jxl/decode.h>
 
@@ -51,8 +51,6 @@ private:
     bool countALLFrames();
     bool decode_one_frame();
     bool rewind();
-    bool decodeContainer();
-    bool extractBox(QByteArray &output, size_t container_size);
 
     enum ParseJpegXLState {
         ParseJpegXLError = -1,
@@ -65,7 +63,7 @@ private:
     ParseJpegXLState m_parseState;
     int m_quality;
     int m_currentimage_index;
-    QImageIOHandler::Transformations m_transformations;
+    int m_previousimage_index;
 
     QByteArray m_rawData;
 
@@ -73,23 +71,17 @@ private:
     void *m_runner;
     JxlBasicInfo m_basicinfo;
 
-    QList<int> m_framedelays;
+    QVector<int> m_framedelays;
     int m_next_image_delay;
 
     QImage m_current_image;
     QColorSpace m_colorspace;
-    bool m_isCMYK;
-    uint32_t m_cmyk_channel_id;
-    uint32_t m_alpha_channel_id;
-    QByteArray m_xmp;
-    QByteArray m_exif;
 
     QImage::Format m_input_image_format;
     QImage::Format m_target_image_format;
 
     JxlPixelFormat m_input_pixel_format;
-
-    size_t m_maxBytes;
+    size_t m_buffer_size;
 };
 
 class QJpegXLPlugin : public QImageIOPlugin
