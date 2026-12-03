@@ -14,17 +14,26 @@
 class AudioMsgId;
 class QImage;
 
+namespace Main {
+class Session;
+} // namespace Main
+
 namespace Window {
 class SessionController;
 } // namespace Window
 
 namespace Ui {
 class RpWidget;
+class VerticalLayout;
 } // namespace Ui
 
 namespace Mogram::Music {
 
 struct Track;
+
+namespace Presence {
+struct Track;
+} // namespace Presence
 
 void ShowMusicBox(
 	not_null<Window::SessionController*> controller,
@@ -35,6 +44,11 @@ void ShowAlbumsBox(
 	not_null<Window::SessionController*> controller,
 	const QString &query,
 	const QString &trackId = QString());
+
+void AddSoundCloudAccountCard(
+	not_null<Ui::VerticalLayout*> parent,
+	Fn<void()> login,
+	Fn<void()> logout);
 
 // Мост к плееру клиента: если играет трек из очереди SoundCloud, кнопки
 // «вперёд/назад», повтор и перемешивание работают по этой очереди.
@@ -49,6 +63,7 @@ void Step(int delta);
 [[nodiscard]] rpl::producer<> QueueChanges();
 // Текущий трек очереди SoundCloud, пустой для обычных аудио Telegram.
 [[nodiscard]] Track CurrentQueueTrack();
+[[nodiscard]] Presence::Track CurrentProfileTrack(not_null<Main::Session*> session);
 
 // Название и исполнитель текущего трека из очереди (false, если играет чужой трек).
 [[nodiscard]] bool CurrentTrackInfo(QString &title, QString &artist);
@@ -70,6 +85,7 @@ void ShowPlayerBox(not_null<Window::SessionController*> controller);
 
 // Полноэкранный плеер поверх окна: открывается по клику на обложку в мини-плеере.
 void ShowFullscreenPlayer(not_null<Window::SessionController*> controller);
+void ShowFullscreenPlayerHome(not_null<Window::SessionController*> controller);
 
 // Панель с текстом песни справа от чата. Кнопка в панели плеера переключает её,
 // anchor - сама панель плеера: под ней и начинается текст.
@@ -81,13 +97,12 @@ void SyncLyricsPanel(
 	not_null<Window::SessionController*> controller,
 	not_null<Ui::RpWidget*> anchor);
 
-// Значок комментариев в баре, когда у трека нет текста песни.
-void AttachCommentsToPlayer(
+// Комментарии над очередью, которая заменяет отсутствующий текст.
+void AttachMissingLyricsComments(
 	not_null<Window::SessionController*> controller,
 	not_null<Ui::RpWidget*> parent,
 	not_null<Ui::RpWidget*> anchor,
-	bool compactTimeline = false,
-	Fn<bool()> available = nullptr);
+	Fn<bool()> available);
 
 // Найден ли текст для играющего трека (кнопка в плеере неактивна, пока нет).
 [[nodiscard]] bool LyricsAvailable();
@@ -95,6 +110,9 @@ void AttachCommentsToPlayer(
 
 void DebugSaveTrack(int index);
 void DebugPlay(int index);
+void DebugPlayYouTube(
+	not_null<Window::SessionController*> controller,
+	const QString &videoId);
 void DebugGrabFullscreen(const QString &path);
 void DebugLike(int index);
 void DebugTab(int tab);

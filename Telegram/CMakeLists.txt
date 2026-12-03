@@ -31,6 +31,7 @@ include(cmake/lib_tgcalls.cmake)
 include(cmake/lib_prisma.cmake)
 include(cmake/lib_fido2.cmake)
 include(cmake/lib_zxcvbn.cmake)
+include(cmake/mogram_tinyasr.cmake)
 include(cmake/td_export.cmake)
 include(cmake/td_gram.cmake)
 include(cmake/td_iv.cmake)
@@ -103,6 +104,8 @@ PRIVATE
     mogram/secure/mogram_secure.h
     mogram/lang/mogram_lang.cpp
     mogram/lang/mogram_lang.h
+    mogram/asr/mogram_asr.cpp
+    mogram/asr/mogram_asr.h
     mogram/msginfo/mogram_message_info.cpp
     mogram/passcode/mogram_fake_passcode.cpp
     mogram/passcode/mogram_fake_passcode.h
@@ -136,8 +139,14 @@ PRIVATE
     mogram/appearance/mogram_appearance.h
     mogram/music/mogram_music_canvas.cpp
     mogram/music/mogram_music_canvas.h
+    mogram/music/mogram_generated_lyrics.cpp
     mogram/music/mogram_lyrics.cpp
     mogram/music/mogram_lyrics.h
+    mogram/music/mogram_lyrics_alignment.cpp
+    mogram/music/mogram_lyrics_alignment.h
+    mogram/music/mogram_lyrics_ui.cpp
+    mogram/music/mogram_lyrics_ui.h
+    mogram/music/mogram_player_style.h
     mogram/music/mogram_motion.cpp
     mogram/music/mogram_motion.h
     mogram/music/mogram_motion_protocol.cpp
@@ -158,10 +167,16 @@ PRIVATE
     mogram/music/mogram_music_ui.h
     mogram/link/mogram_link.cpp
     mogram/link/mogram_link.h
+    mogram/music/mogram_tyanka_hikka.cpp
+    mogram/music/mogram_tyanka_hikka.h
+    mogram/music/mogram_music_presence.cpp
+    mogram/music/mogram_music_presence.h
     mogram/music/mogram_soundcloud.cpp
     mogram/music/mogram_soundcloud.h
     mogram/music/mogram_soundcloud_login.cpp
     mogram/music/mogram_soundcloud_login.h
+    mogram/music/mogram_youtube_music.cpp
+    mogram/music/mogram_youtube_music.h
     mogram/plugins/mogram_plugin_api.cpp
     mogram/plugins/mogram_plugin_api.h
     mogram/plugins/mogram_plugin_install.cpp
@@ -310,6 +325,7 @@ PRIVATE
     desktop-app::external_auto_updates
     desktop-app::external_openssl
     desktop-app::external_openal
+    mogram::tinyasr
     desktop-app::external_wallet_engine
     desktop-app::external_xxhash
 )
@@ -2668,6 +2684,10 @@ PRIVATE
 )
 
 if (APPLE)
+    nice_target_sources(Telegram ${src_loc} PRIVATE
+        mogram/music/mogram_island_mac.h
+        mogram/music/mogram_island_mac.mm
+    )
     nice_target_sources(Telegram ${src_loc}
     PRIVATE
         tray_accounts_menu.cpp
@@ -2711,6 +2731,7 @@ PRIVATE
     qrc/telegram/picker.qrc
     qrc/telegram/telegram.qrc
     qrc/telegram/sounds.qrc
+    qrc/telegram/asr.qrc
     winrc/Telegram.rc
     winrc/Telegram.manifest
     langs/lang.strings

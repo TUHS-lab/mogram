@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/history.h"
 #include "mogram/tweaks/mogram_tweaks.h"
+#include "mogram/music/mogram_tyanka_hikka.h" // Mogram: message sounds.
 #include "mogram/stash/mogram_compose_stash.h"
 
 #include "history/view/history_view_element.h"
@@ -1696,6 +1697,7 @@ void History::newItemAdded(not_null<HistoryItem*> item, NewAddType type) {
 		item->notificationThread()->pushNotification(notification);
 	}
 	owner().notifyNewItemAdded(item);
+	Mogram::TyankaHikka::OnIncomingMessage(item); // Mogram: open chat sound.
 	const auto stillShow = item->showNotification(); // Could be read already.
 	if (stillShow) {
 		Core::App().notifications().schedule(notification);

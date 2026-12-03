@@ -6,6 +6,10 @@
     <file alias="art/business_logo.png">../../art/business_logo.png</file>
     <file alias="art/affiliate_logo.png">../../art/affiliate_logo.png</file>
     <file alias="art/mogram_music_hint.png">../../art/mogram_music_hint.png</file>
+    <file alias="art/tyanka_waffle_rect.png">../../art/tyanka_waffle_rect.png</file>
+    <file alias="art/tyanka_waffle_round.png">../../art/tyanka_waffle_round.png</file>
+    <file alias="art/tyanka_waffle_heart.png">../../art/tyanka_waffle_heart.png</file>
+    <file alias="art/tyanka_waffle_belgian.png">../../art/tyanka_waffle_belgian.png</file>
     <file alias="art/mog_support_ozon.png">../../art/mog_support_ozon.png</file>
     <file alias="art/mog_support_cryptobot.png">../../art/mog_support_cryptobot.png</file>
     <file alias="art/mog_support_xrocket.png">../../art/mog_support_xrocket.png</file>

@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_updates.h"
 #include "mogram/peek/mogram_peek.h"
 #include "mogram/ghost/mogram_ghost.h"
+#include "mogram/music/mogram_tyanka_hikka.h" // Mogram: message sounds.
 
 #include "api/api_authorizations.h"
 #include "api/api_user_names.h"
@@ -1724,6 +1725,10 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 					// registerMessageSentData.
 					return;
 				} else {
+					// Mogram: play on confirmation of a send from this client.
+					if (local->isSending() && local->out() && local->isHistoryEntry()) {
+						Mogram::TyankaHikka::OnOwnMessage();
+					}
 					const auto existing = session().data().message(
 						id.peer,
 						newId);

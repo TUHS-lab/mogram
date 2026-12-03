@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mogram/commands/mogram_commands.h"
 #include "mogram/settings/mogram_settings.h"
 #include "mogram/music/mogram_music_ui.h"
+#include "mogram/music/mogram_tyanka_hikka.h" // Mogram: secret music mode.
 #include "mogram/settings/mogram_settings_box.h"
 #include "mogram/settings/mogram_network_settings.h"
 #include "mogram/streamer/mogram_streamer.h"
@@ -337,6 +338,7 @@ Application::~Application() {
 
 	_mediaControlsManager = nullptr;
 
+	Mogram::TyankaHikka::Finish(); // Mogram: release action sounds before audio.
 	Media::Player::finish(_audio.get());
 	style::StopManager();
 
@@ -439,6 +441,7 @@ void Application::run() {
 	startEmojiImageLoader();
 	startSystemDarkModeViewer();
 	Media::Player::start(_audio.get());
+	Mogram::TyankaHikka::Start(); // Mogram: restore the unlocked music mode.
 	Media::Encode::ClearStaleTempFiles();
 	Storage::ClearStaleArchiveFiles();
 	Webview::ClearStaleTemporaryStorage();

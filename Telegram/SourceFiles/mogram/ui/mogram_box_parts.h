@@ -43,6 +43,8 @@ enum class RoundIcon {
 void MakePill(not_null<Ui::RpWidget*> widget, Fn<QColor()> pageBg);
 
 void RoundLayer(not_null<Ui::BoxContent*> box);
+// Радиус карточки в пикселях.
+[[nodiscard]] int CardRadius();
 void PaintCard(QPainter &p, QRect rect);
 
 [[nodiscard]] const style::Box &PillButtonsBox();

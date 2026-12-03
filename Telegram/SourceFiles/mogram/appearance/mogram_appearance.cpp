@@ -380,6 +380,10 @@ int SelectionLimit() {
 	return S::Bool(u"chats.select_3000"_q) ? 3000 : 100;
 }
 
+bool UseMaterial3() {
+	return false;
+}
+
 void RegisterSettings() {
 	const auto section = QString::fromUtf8(Mogram::Lang::Tr("Пузыри сообщений"));
 	const auto add = [&](S::Entry entry) {
@@ -485,8 +489,28 @@ void RegisterSettings() {
 		.defaultValue = true,
 	});
 	playerEntry({
+		.key = u"player.hide_trending"_q,
+		.title = QString::fromUtf8(Mogram::Lang::Tr("Скрыть Trending на главной")),
+		.kind = S::Kind::Bool,
+		.defaultValue = false,
+	});
+	playerEntry({
+		.key = u"player.hide_youtube_fallback"_q,
+		.title = QString::fromUtf8(Lang::Tr("Скрывать треки из YouTube Music")),
+		.description = QString::fromUtf8(Lang::Tr("Для раздела «Популярное» на странице исполнителя.")),
+		.kind = S::Kind::Bool,
+		.defaultValue = false,
+	});
+	playerEntry({
 		.key = u"music.hint_sticker"_q,
 		.title = u"music.hint_sticker"_q,
+		.kind = S::Kind::String,
+		.defaultValue = QString(),
+		.hidden = true,
+	});
+	playerEntry({
+		.key = u"music.missing_lyrics_sticker"_q,
+		.title = u"music.missing_lyrics_sticker"_q,
 		.kind = S::Kind::String,
 		.defaultValue = QString(),
 		.hidden = true,
@@ -498,6 +522,39 @@ void RegisterSettings() {
 		.kind = S::Kind::Bool,
 		.defaultValue = true,
 		.hidden = true,
+	});
+	playerEntry({
+		.key = u"lyrics.provider"_q,
+		.title = QString::fromUtf8(Mogram::Lang::Tr("Источник текста песни")),
+		.kind = S::Kind::Choice,
+		.defaultValue = 0,
+		.choices = {
+			QString::fromUtf8(Mogram::Lang::Tr("Автоматический выбор")),
+			u"LRCLIB"_q,
+			u"LRCMux"_q,
+			u"NetEase"_q,
+			u"KuGou"_q,
+			u"Genius"_q,
+		},
+	});
+	playerEntry({
+		.key = u"lyrics.offsets"_q,
+		.title = u"lyrics.offsets"_q,
+		.kind = S::Kind::String,
+		.defaultValue = QString(),
+		.hidden = true,
+	});
+	playerEntry({
+		.key = u"lyrics.subtitle"_q,
+		.title = QString::fromUtf8(Mogram::Lang::Tr("Подстрочник песни")),
+		.description = QString::fromUtf8(Mogram::Lang::Tr("Показывается, когда источник прислал перевод или транслитерацию.")),
+		.kind = S::Kind::Choice,
+		.defaultValue = 0,
+		.choices = {
+			QString::fromUtf8(Mogram::Lang::Tr("Только оригинал")),
+			QString::fromUtf8(Mogram::Lang::Tr("Перевод от источника")),
+			QString::fromUtf8(Mogram::Lang::Tr("Транслитерация")),
+		},
 	});
 	playerEntry({
 		.key = u"lyrics.plasma"_q,

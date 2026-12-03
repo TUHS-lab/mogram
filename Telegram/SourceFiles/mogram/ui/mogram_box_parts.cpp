@@ -252,6 +252,10 @@ void RoundLayer(not_null<Ui::BoxContent*> box) {
 	base::call_delayed(0, box, apply);
 }
 
+int CardRadius() {
+	return style::ConvertScale(kCardRadius);
+}
+
 void PaintCard(QPainter &p, QRect rect) {
 	auto hq = PainterHighQualityEnabler(p);
 	const auto radius = std::min(

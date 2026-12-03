@@ -56,11 +56,12 @@ bool IsVideoUrl(const QUrl &url) {
 
 } // namespace
 
-CanvasPlayer::CanvasPlayer(QObject *parent, Fn<void()> repaint)
+CanvasPlayer::CanvasPlayer(QObject *parent, Fn<void()> repaint, bool prepareOnly)
 : QObject(parent)
 , _repaint(std::move(repaint))
+, _prepareOnly(prepareOnly)
 , _loadingAnimation([=](crl::time) {
-	if (!_loading
+	if (!_loading || !_visible
 		|| anim::Disabled()
 		|| PowerSaving::On(PowerSaving::kAnimations)
 		|| QGuiApplication::applicationState() != Qt::ApplicationActive) {
@@ -81,6 +82,20 @@ CanvasPlayer::~CanvasPlayer() {
 	_player.reset();
 }
 
+void CanvasPlayer::setVisible(bool visible) {
+	if (_visible == visible) {
+		return;
+	}
+	_visible = visible;
+	if (!visible) {
+		_loadingAnimation.stop();
+	}
+	updatePlayback();
+	if (visible) {
+		_repaint();
+	}
+}
+
 void CanvasPlayer::refresh(
 		QString id,
 		QString title,
@@ -91,8 +106,14 @@ void CanvasPlayer::refresh(
 		updatePlayback();
 		_repaint();
 	}
+	const auto youtube = id.startsWith(u"yt:"_q);
+	constexpr auto topicSuffix = QStringView(u" - Topic");
+	if (youtube && artist.endsWith(topicSuffix)) {
+		artist.chop(topicSuffix.size());
+	}
 	const auto metadata = MotionProtocol::Metadata(
-		title, artist, !id.startsWith(u"telegram:"_q));
+		std::move(title), std::move(artist),
+		!youtube && !id.startsWith(u"telegram:"_q));
 	if (_id == id && _title == metadata.title && _artist == metadata.artist) {
 		return;
 	}
@@ -115,15 +136,18 @@ void CanvasPlayer::refresh(
 	if (_id.isEmpty() || _title.isEmpty() || _artist.trimmed().isEmpty()) {
 		return;
 	}
+	if (const auto cached = Videos().object(_id)) {
+		if (!_prepareOnly) {
+			setLoading(true);
+			startVideo(*cached);
+		}
+		return;
+	}
 	setLoading(true);
 	QTimer::singleShot(90000, _requests.get(), [=] {
 		_requests.reset();
 		setLoading(false);
 	});
-	if (const auto cached = Videos().object(_id)) {
-		startVideo(*cached);
-		return;
-	}
 	findArtist(_artist);
 }
 
@@ -182,11 +206,11 @@ void CanvasPlayer::findArtist(const QString &artist) {
 void CanvasPlayer::readArtist(
 		const QByteArray &data,
 		const QString &artist) {
-	const auto artists = QJsonDocument::fromJson(data).object()
-		.value(u"artists"_q).toArray();
-	for (const auto &entry : artists) {
+	const auto artists = QJsonDocument::fromJson(data).object().value(u"artists"_q);
+	const auto normalized = Normalize(artist);
+	for (const auto &entry : artists.toArray()) {
 		const auto object = entry.toObject();
-		if (Normalize(object.value(u"name"_q).toString()) != Normalize(artist)) {
+		if (Normalize(object.value(u"name"_q).toString()) != normalized) {
 			continue;
 		}
 		const auto slug = object.value(u"slug"_q).toString();
@@ -200,6 +224,15 @@ void CanvasPlayer::readArtist(
 			readCandidates(page);
 		});
 		return;
+	}
+	// YouTube joins credits with commas. Prefer the full name, then try the
+	// longest prefix so an artist name that contains commas can still match.
+	if (artists.isArray() && _id.startsWith(u"yt:"_q)) {
+		const auto comma = artist.lastIndexOf(u", "_q);
+		if (comma > 0) {
+			findArtist(artist.left(comma));
+			return;
+		}
 	}
 	setLoading(false);
 }
@@ -314,6 +347,10 @@ void CanvasPlayer::loadVideo(QUrl url) {
 void CanvasPlayer::startVideo(QByteArray data) {
 	const auto cost = int(data.size());
 	Videos().insert(_id, new QByteArray(data), cost);
+	if (_prepareOnly) {
+		setLoading(false);
+		return;
+	}
 	_playbackLifetime.destroy();
 	_player = std::make_unique<Media::Streaming::Player>(
 		std::make_shared<Media::Streaming::Reader>(
@@ -352,7 +389,7 @@ void CanvasPlayer::updatePlayback() {
 	if (!_player || _player->failed()) {
 		return;
 	}
-	const auto animate = _playing
+	const auto animate = _playing && _visible
 		&& !anim::Disabled()
 		&& !PowerSaving::On(PowerSaving::kAnimations)
 		&& QGuiApplication::applicationState() == Qt::ApplicationActive;
@@ -370,34 +407,25 @@ QImage CanvasPlayer::frame() {
 		: QImage();
 }
 
-bool CanvasPlayer::paint(QPainter &p, QRect area) {
+QImage CanvasPlayer::frameForPaint() {
 	if (!_player || !_player->ready() || _player->failed()) {
-		return false;
+		return {};
 	}
 	updatePlayback();
-	_frameSize = _player->videoSize().scaled(480, 720, Qt::KeepAspectRatio);
+	const auto size = _player->videoSize().scaled(480, 720, Qt::KeepAspectRatio);
 	const auto frame = _player->frame({
-		.resize = _frameSize,
-		.outer = _frameSize,
+		.resize = size,
+		.outer = size,
 	});
 	_player->markFrameShown();
-	if (frame.isNull()) {
-		return false;
-	}
-	const auto scaled = frame.size().scaled(area.size(), Qt::KeepAspectRatioByExpanding);
-	const auto target = QRect(area.center() - QPoint(scaled.width(), scaled.height()) / 2, scaled);
-	p.save();
-	p.setClipRect(area, Qt::IntersectClip);
-	p.drawImage(target, frame);
-	p.restore();
-	return true;
+	return frame;
 }
 
 void CanvasPlayer::paintLoading(QPainter &p, QRect area, QColor color) {
 	if (!_loading || area.isEmpty()) {
 		return;
 	}
-	const auto animate = _loadingProgress < 0.
+	const auto animate = _visible && _loadingProgress < 0.
 		&& !anim::Disabled()
 		&& !PowerSaving::On(PowerSaving::kAnimations)
 		&& QGuiApplication::applicationState() == Qt::ApplicationActive;
