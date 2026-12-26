@@ -49,7 +49,6 @@
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 
-#include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
@@ -58,9 +57,7 @@
 #include <QtCore/QJsonObject>
 #include <QtCore/QPointer>
 #include <QtCore/QStandardPaths>
-#include <QtCore/QProcess>
 #include <QtCore/QRegularExpression>
-#include <QtCore/QUuid>
 #include <QtCore/QTimer>
 #include <QtCore/QUrl>
 #include <QtGui/QImage>
@@ -80,11 +77,22 @@ constexpr auto kMediaKey = "saveinator.media";
 constexpr auto kQualityKey = "saveinator.quality";
 constexpr auto kSpotifyPreviewKey = "saveinator.spotify_preview";
 constexpr auto kTranslateKey = "saveinator.translate_lang";
-// Mogram: чужой сервис загрузки убран. Скачивание идёт локально через yt-dlp.
-constexpr auto kToolKey = "saveinator.ytdlp";
+constexpr auto kApiUrl = "https://saveinator-hooks.xdshka.party";
+constexpr auto kApiKey = "SmPzzuTM6en_vn7AtgUKcLvB_ObB7QqafyGuBGuxl1E";
 constexpr auto kLimit = 10;
 constexpr auto kTimeout = 5 * 60 * 1000;
+constexpr auto kUserAgent = "Saveinator-Mogram/1.0";
+constexpr auto kPollDelay = 2 * 1000;
+constexpr auto kMaxPollFailures = 3;
 
+// Первые проверки частые: короткие ролики готовятся за секунду-две.
+[[nodiscard]] int PollDelay(int polls) {
+	return (polls < 3) ? 700 : (polls < 8) ? 1200 : kPollDelay;
+}
+constexpr auto kRequestTimeout = 30 * 1000;
+constexpr auto kMaxJsonSize = 64 * 1024;
+constexpr auto kMaxFileSize = qint64(2) * 1024 * 1024 * 1024;
+constexpr auto kMaxCoverSize = qint64(5) * 1024 * 1024;
 
 constexpr auto kMediaValues = std::array{
 	"auto",
@@ -177,7 +185,6 @@ struct Job {
 	QString cover;
 	QString coverCaption;
 	QPointer<QNetworkReply> reply;
-	QPointer<QProcess> process;
 	QPointer<QTimer> deadline;
 	int polls = 0;
 	int pollFailures = 0;
@@ -191,6 +198,11 @@ struct Job {
 
 auto SendingAsText = false;
 
+[[nodiscard]] QNetworkAccessManager *Manager() {
+	static const auto result = new QNetworkAccessManager();
+	return result;
+}
+
 [[nodiscard]] QString Root() {
 	// Каталог внутри кеша пользователя, а не в общем /tmp: только владелец
 	// процесса может туда писать, symlink-атака между пользователями исключена.
@@ -199,13 +211,7 @@ auto SendingAsText = false;
 }
 
 [[nodiscard]] QString ErrorText(const QString &code) {
-	if (code == u"no_tool"_q) {
-		return QString::fromUtf8(Mogram::Lang::Tr(
-			"Не найден yt-dlp. Установите его (winget install yt-dlp) или укажите путь в настройках."));
-	} else if (code == u"unsupported_media"_q) {
-		return QString::fromUtf8(Mogram::Lang::Tr(
-			"Фото и статьи без сервера не скачиваются. Выберите видео или звук."));
-	} else if (code == u"capacity_exceeded"_q
+	if (code == u"capacity_exceeded"_q
 		|| code == u"shutting_down"_q) {
 		return QString::fromUtf8(Mogram::Lang::Tr("Сервис скачивания занят. Попробуйте чуть позже."));
 	} else if (code == u"unsupported_url"_q) {
@@ -226,6 +232,27 @@ auto SendingAsText = false;
 			Mogram::Lang::Tr("Срок хранения истёк или результат недоступен."));
 	}
 	return QString::fromUtf8(Mogram::Lang::Tr("Не удалось скачать медиа по этой ссылке."));
+}
+
+[[nodiscard]] QString ExtensionFor(const QString &contentType) {
+	static const auto map = base::flat_map<QString, QString>{
+		{ u"image/jpeg"_q, u"jpg"_q },
+		{ u"image/png"_q, u"png"_q },
+		{ u"image/webp"_q, u"webp"_q },
+		{ u"image/gif"_q, u"gif"_q },
+		{ u"video/mp4"_q, u"mp4"_q },
+		{ u"video/webm"_q, u"webm"_q },
+		{ u"video/quicktime"_q, u"mov"_q },
+		{ u"video/x-matroska"_q, u"mkv"_q },
+		{ u"audio/mpeg"_q, u"mp3"_q },
+		{ u"audio/mp4"_q, u"m4a"_q },
+		{ u"audio/ogg"_q, u"ogg"_q },
+		{ u"audio/wav"_q, u"wav"_q },
+		{ u"audio/flac"_q, u"flac"_q },
+		{ u"text/plain"_q, u"txt"_q },
+	};
+	const auto i = map.find(contentType);
+	return (i != map.end()) ? i->second : QString();
 }
 
 [[nodiscard]] bool SupportedHost(const QString &host) {
@@ -261,6 +288,19 @@ auto SendingAsText = false;
 		: QString();
 }
 
+[[nodiscard]] QNetworkRequest MakeRequest(
+		const std::shared_ptr<Job> &job,
+		const QString &path) {
+	auto result = QNetworkRequest(QUrl(job->base + path));
+	result.setRawHeader("Authorization", "Bearer " + job->key);
+	result.setRawHeader("User-Agent", kUserAgent);
+	result.setAttribute(
+		QNetworkRequest::RedirectPolicyAttribute,
+		QNetworkRequest::ManualRedirectPolicy);
+	result.setTransferTimeout(kRequestTimeout);
+	return result;
+}
+
 void Toast(const std::shared_ptr<Job> &job, const QString &text) {
 	if (const auto controller = job->controller.get()) {
 		controller->showToast(text);
@@ -276,11 +316,6 @@ void Finish(const std::shared_ptr<Job> &job, const QString &error) {
 	if (job->deadline) {
 		job->deadline->deleteLater();
 	}
-	if (const auto process = job->process.data()) {
-		job->process = nullptr;
-		process->kill();
-		process->deleteLater();
-	}
 	if (const auto reply = job->reply.data()) {
 		job->reply = nullptr;
 		reply->abort();
@@ -292,6 +327,57 @@ void Finish(const std::shared_ptr<Job> &job, const QString &error) {
 		}
 		Toast(job, ErrorText(error));
 	}
+}
+
+[[nodiscard]] QString HttpError(not_null<QNetworkReply*> reply) {
+	const auto status = reply->attribute(
+		QNetworkRequest::HttpStatusCodeAttribute).toInt();
+	if (status == 401) {
+		return u"unauthorized"_q;
+	} else if (status == 404) {
+		return u"not_found"_q;
+	} else if (status == 429) {
+		return u"capacity_exceeded"_q;
+	} else if (reply->error() == QNetworkReply::OperationCanceledError
+		|| reply->error() == QNetworkReply::TimeoutError) {
+		return u"timeout"_q;
+	}
+	return u"failed"_q;
+}
+
+void SendJson(
+		const std::shared_ptr<Job> &job,
+		QNetworkReply *reply,
+		Fn<void(QJsonObject)> done,
+		Fn<void()> retry = nullptr) {
+	job->reply = reply;
+	QObject::connect(reply, &QNetworkReply::finished, [=] {
+		reply->deleteLater();
+		if (job->finished || job->reply != reply) {
+			return;
+		}
+		job->reply = nullptr;
+		const auto status = reply->attribute(
+			QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		const auto body = reply->read(kMaxJsonSize + 1);
+		const auto object = QJsonDocument::fromJson(body).object();
+		if (status == 200 || status == 202) {
+			if (body.size() > kMaxJsonSize || object.isEmpty()) {
+				Finish(job, u"failed"_q);
+			} else {
+				done(object);
+			}
+		} else if (status == 400 && object.contains(u"error"_q)) {
+			Finish(job, object.value(u"error"_q).toString());
+		} else if (retry
+			&& (status == 0 || status >= 500)
+			&& ++job->pollFailures <= kMaxPollFailures) {
+			// Сеть моргнула или сервер занят: пробуем ещё раз, а не бросаем загрузку.
+			retry();
+		} else {
+			Finish(job, HttpError(reply));
+		}
+	});
 }
 
 void Deliver(const std::shared_ptr<Job> &job) {
@@ -375,36 +461,238 @@ void Deliver(const std::shared_ptr<Job> &job) {
 	}
 }
 
-[[nodiscard]] QString FindTool() {
-	const auto custom = Settings::String(QString::fromLatin1(kToolKey)).trimmed();
-	if (!custom.isEmpty() && QFileInfo(custom).isFile()) {
-		return custom;
-	}
-	for (const auto &name : { u"yt-dlp"_q, u"yt-dlp.exe"_q }) {
-		const auto found = QStandardPaths::findExecutable(name);
-		if (!found.isEmpty()) {
-			return found;
-		}
-		const auto beside = QCoreApplication::applicationDirPath() + '/' + name;
-		if (QFileInfo(beside).isFile()) {
-			return beside;
-		}
-	}
-	return QString();
+[[nodiscard]] QNetworkRequest PlainRequest(const QUrl &url) {
+	auto result = QNetworkRequest(url);
+	result.setRawHeader("User-Agent", kUserAgent);
+	result.setTransferTimeout(kRequestTimeout);
+	return result;
 }
 
-[[nodiscard]] bool DeliverableFile(const QFileInfo &info) {
-	static const auto allowed = QStringList{
-		u"mp4"_q, u"mkv"_q, u"webm"_q, u"mov"_q, u"mp3"_q, u"m4a"_q, u"ogg"_q,
-		u"opus"_q, u"wav"_q, u"flac"_q, u"jpg"_q, u"jpeg"_q, u"png"_q,
-		u"webp"_q, u"gif"_q,
+[[nodiscard]] bool TrustedCover(const QUrl &url) {
+	const auto host = url.host().toLower();
+	return url.isValid()
+		&& (url.scheme() == u"https"_q)
+		&& (host.endsWith(u".spotifycdn.com"_q) || host.endsWith(u".scdn.co"_q));
+}
+
+// oEmbed отдаёт обложку 300px; тот же снимок 640px отличается только префиксом.
+[[nodiscard]] QUrl LargeCover(QUrl url) {
+	url.setPath(url.path().replace(
+		u"/ab67616d00001e02"_q,
+		u"/ab67616d0000b273"_q));
+	return url;
+}
+
+void FetchCover(
+		const std::shared_ptr<Job> &job,
+		const QUrl &url,
+		const QString &title) {
+	const auto reply = Manager()->get(PlainRequest(url));
+	job->reply = reply;
+	QObject::connect(reply, &QNetworkReply::downloadProgress, [=](
+			qint64 received,
+			qint64 total) {
+		if (received > kMaxCoverSize || total > kMaxCoverSize) {
+			reply->abort();
+		}
+	});
+	QObject::connect(reply, &QNetworkReply::finished, [=] {
+		reply->deleteLater();
+		if (job->finished || job->reply != reply) {
+			return;
+		}
+		job->reply = nullptr;
+		const auto bytes = reply->read(kMaxCoverSize + 1);
+		const auto type = reply->header(
+			QNetworkRequest::ContentTypeHeader).toString();
+		const auto extension = ExtensionFor(type.section(';', 0, 0).trimmed());
+		const auto path = job->directory + u"/cover."_q + extension;
+		if (reply->error() == QNetworkReply::NoError
+			&& bytes.size() <= kMaxCoverSize
+			&& !extension.isEmpty()
+			&& !QImage::fromData(bytes).isNull()) {
+			auto file = QFile(path);
+			if (file.open(QIODevice::WriteOnly)
+				&& file.write(bytes) == bytes.size()) {
+				job->cover = path;
+				job->coverCaption = title;
+			}
+		}
+		// Без обложки треки всё равно уходят в чат.
+		Deliver(job);
+	});
+}
+
+void FetchPreview(const std::shared_ptr<Job> &job) {
+	const auto url = QUrl(
+		u"https://open.spotify.com/oembed?url="_q
+		+ QString::fromLatin1(QUrl::toPercentEncoding(job->link)));
+	const auto reply = Manager()->get(PlainRequest(url));
+	job->reply = reply;
+	QObject::connect(reply, &QNetworkReply::finished, [=] {
+		reply->deleteLater();
+		if (job->finished || job->reply != reply) {
+			return;
+		}
+		job->reply = nullptr;
+		const auto object = QJsonDocument::fromJson(
+			reply->read(kMaxJsonSize)).object();
+		const auto image = QUrl(object.value(u"thumbnail_url"_q).toString());
+		if (reply->error() != QNetworkReply::NoError || !TrustedCover(image)) {
+			Deliver(job);
+			return;
+		}
+		FetchCover(
+			job,
+			LargeCover(image),
+			object.value(u"title"_q).toString().trimmed());
+	});
+}
+
+void DownloadNext(const std::shared_ptr<Job> &job) {
+	const auto index = job->next++;
+	if (index == int(job->files.size())) {
+		if (job->choice.preview) {
+			FetchPreview(job);
+		} else {
+			Deliver(job);
+		}
+		return;
+	}
+	const auto &file = job->files[index];
+	const auto path = job->directory
+		+ u"/media_%1.%2"_q.arg(index).arg(file.extension);
+	const auto output = std::make_shared<QFile>(path);
+	if (!output->open(QIODevice::WriteOnly)) {
+		Finish(job, u"failed"_q);
+		return;
+	}
+	const auto reply = Manager()->get(MakeRequest(job, file.url));
+	const auto received = std::make_shared<qint64>(0);
+	const auto consume = [=] {
+		const auto chunk = reply->readAll();
+		*received += chunk.size();
+		if (*received > file.size) {
+			Finish(job, u"too_large"_q);
+		} else if (output->write(chunk) != chunk.size()) {
+			Finish(job, u"failed"_q);
+		}
+		return !job->finished;
 	};
-	return info.isFile()
-		&& !info.isSymLink()
-		&& allowed.contains(info.suffix().toLower());
+	job->reply = reply;
+	QObject::connect(reply, &QNetworkReply::readyRead, [=] {
+		if (!job->finished && job->reply == reply) {
+			consume();
+		}
+	});
+	QObject::connect(reply, &QNetworkReply::finished, [=] {
+		reply->deleteLater();
+		if (job->finished || job->reply != reply || !consume()) {
+			output->close();
+			return;
+		}
+		output->close();
+		job->reply = nullptr;
+		const auto status = reply->attribute(
+			QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		const auto type = reply->header(
+			QNetworkRequest::ContentTypeHeader).toString();
+		if (status != 200) {
+			Finish(job, HttpError(reply));
+			return;
+		} else if (*received != file.size
+			|| type.section(';', 0, 0).trimmed() != file.contentType) {
+			Finish(job, u"failed"_q);
+			return;
+		}
+		if (file.contentType == u"text/plain"_q) {
+			QFile text(path);
+			if (text.open(QIODevice::ReadOnly)) {
+				job->text = QString::fromUtf8(text.readAll()).trimmed();
+			}
+		} else {
+			job->paths.push_back(path);
+		}
+		DownloadNext(job);
+	});
 }
 
-// Локальное скачивание: yt-dlp кладёт файлы в каталог задания, потом они уходят в чат.
+void Ready(const std::shared_ptr<Job> &job, const QJsonObject &object) {
+	const auto files = object.value(u"files"_q).toArray();
+	if (files.isEmpty() || files.size() > kLimit) {
+		Finish(job, u"no_media"_q);
+		return;
+	}
+	const auto prefix = u"/api/v1/downloads/%1/files/"_q.arg(job->id);
+	auto texts = 0;
+	for (const auto &value : files) {
+		const auto item = value.toObject();
+		const auto url = item.value(u"url"_q).toString();
+		const auto index = url.mid(prefix.size());
+		auto file = File{
+			.url = url,
+			.contentType = item.value(u"content_type"_q).toString(),
+			.size = qint64(item.value(u"size"_q).toDouble()),
+		};
+		file.extension = ExtensionFor(file.contentType);
+		if (!url.startsWith(prefix)
+			|| index.isEmpty()
+			|| !QRegularExpression(u"^\\d+$"_q).match(index).hasMatch()
+			|| file.extension.isEmpty()) {
+			Finish(job, u"failed"_q);
+			return;
+		} else if (file.size <= 0 || file.size > kMaxFileSize) {
+			Finish(job, u"too_large"_q);
+			return;
+		}
+		texts += (file.contentType == u"text/plain"_q) ? 1 : 0;
+		job->files.push_back(std::move(file));
+	}
+	if (texts > 1) {
+		Finish(job, u"failed"_q);
+		return;
+	}
+	job->directory = Root() + '/' + job->id;
+	// На месте каталога задания или самого корня symlink — отказываемся
+	// от задания, чтобы не писать за пределами нашего кеша.
+	if (QFileInfo(job->directory).isSymLink()
+		|| QFileInfo(Root()).isSymLink()) {
+		Finish(job, u"failed"_q);
+		return;
+	}
+	if (!QDir().mkpath(job->directory)) {
+		Finish(job, u"failed"_q);
+		return;
+	}
+	DownloadNext(job);
+}
+
+void Poll(const std::shared_ptr<Job> &job, const QJsonObject &object) {
+	const auto status = object.value(u"status"_q).toString();
+	if (status == u"ready"_q) {
+		Ready(job, object);
+	} else if (status == u"queued"_q || status == u"running"_q) {
+		const auto poll = std::make_shared<Fn<void()>>();
+		*poll = [=] {
+			if (job->finished) {
+				return;
+			}
+			const auto path = u"/api/v1/downloads/"_q + job->id;
+			SendJson(job, Manager()->get(MakeRequest(job, path)), [=](
+					QJsonObject object) {
+				job->pollFailures = 0;
+				Poll(job, object);
+			}, [=] {
+				QTimer::singleShot(1500, [=] { (*poll)(); });
+			});
+		};
+		QTimer::singleShot(PollDelay(job->polls++), [=] { (*poll)(); });
+	} else {
+		const auto error = object.value(u"error"_q).toString();
+		Finish(job, error.isEmpty() ? u"failed"_q : error);
+	}
+}
+
 void Download(
 		not_null<Window::SessionController*> controller,
 		const Api::SendAction &action,
@@ -415,32 +703,15 @@ void Download(
 			QString::fromUtf8(Mogram::Lang::Tr("Эта ссылка уже скачивается.")));
 		return;
 	}
-	const auto tool = FindTool();
-	if (tool.isEmpty()) {
-		controller->showToast(ErrorText(u"no_tool"_q));
-		return;
-	} else if (choice.media == u"photos"_q || choice.media == u"article"_q) {
-		controller->showToast(ErrorText(u"unsupported_media"_q));
-		return;
-	}
 	const auto job = std::make_shared<Job>(Job{
 		.controller = base::make_weak(controller),
 		.history = base::make_weak(action.history.get()),
 		.action = action,
 		.link = link,
 		.choice = choice,
+		.base = QString::fromLatin1(kApiUrl),
+		.key = QByteArray(kApiKey),
 	});
-	job->directory = Root()
-		+ '/'
-		+ QUuid::createUuid().toString(QUuid::WithoutBraces);
-	// На месте каталога задания или самого корня symlink: отказываемся, чтобы
-	// не писать за пределами нашего кеша.
-	if (QFileInfo(job->directory).isSymLink()
-		|| QFileInfo(Root()).isSymLink()
-		|| !QDir().mkpath(job->directory)) {
-		controller->showToast(ErrorText(u"failed"_q));
-		return;
-	}
 	Active().emplace(link);
 	controller->showToast(QString::fromUtf8(
 		Mogram::Lang::Tr("Скачиваю… Отправлю в чат, как только будет готово.")));
@@ -453,73 +724,32 @@ void Download(
 	job->deadline = deadline;
 	deadline->start(kTimeout);
 
-	const auto height = choice.maxHeight;
-	const auto cap = (height > 0) ? u"[height<=%1]"_q.arg(height) : QString();
-	auto args = QStringList{
-		u"--no-playlist"_q,
-		u"--no-progress"_q,
-		u"--no-warnings"_q,
-		u"--restrict-filenames"_q,
-		u"--max-filesize"_q, u"2G"_q,
-		u"-o"_q, job->directory + u"/media_%(autonumber)s.%(ext)s"_q,
+	auto request = MakeRequest(job, u"/api/v1/downloads"_q);
+	request.setHeader(
+		QNetworkRequest::ContentTypeHeader,
+		u"application/json"_q);
+	auto fields = QJsonObject{
+		{ u"url"_q, link },
+		{ u"media"_q, choice.media },
+		{ u"limit"_q, kLimit },
 	};
-	if (choice.media == u"audio"_q) {
-		args << u"-f"_q << u"ba[ext=m4a]/ba/b"_q;
-	} else if (choice.media == u"video"_q) {
-		args << u"-f"_q << (u"bv*%1/b%1"_q.arg(cap));
-	} else {
-		args << u"-f"_q << (u"bv*%1+ba/b%1/b"_q.arg(cap))
-			<< u"--merge-output-format"_q << u"mp4"_q;
+	if (choice.maxHeight > 0) {
+		fields.insert(u"max_height"_q, choice.maxHeight);
 	}
-	args << link;
-
-	const auto process = new QProcess();
-	job->process = process;
-	process->setProgram(tool);
-	process->setArguments(args);
-	process->setProcessChannelMode(QProcess::MergedChannels);
-	QObject::connect(process, &QProcess::errorOccurred, [=](
-			QProcess::ProcessError error) {
-		if (error == QProcess::FailedToStart) {
-			process->deleteLater();
-			Finish(job, u"no_tool"_q);
+	if (!choice.translate.isEmpty()) {
+		fields.insert(u"translate"_q, choice.translate);
+	}
+	const auto body = QJsonDocument(fields).toJson(QJsonDocument::Compact);
+	SendJson(job, Manager()->post(request, body), [=](QJsonObject object) {
+		job->id = object.value(u"id"_q).toString();
+		const auto valid = QRegularExpression(
+			u"^[a-f0-9-]{36}$"_q).match(job->id).hasMatch();
+		if (!valid) {
+			Finish(job, u"failed"_q);
+		} else {
+			Poll(job, object);
 		}
 	});
-	QObject::connect(process, &QProcess::finished, [=](
-			int code,
-			QProcess::ExitStatus status) {
-		const auto output = QString::fromUtf8(process->readAll());
-		process->deleteLater();
-		if (job->finished) {
-			return;
-		}
-		job->process = nullptr;
-		if (status != QProcess::NormalExit || code != 0) {
-			Finish(job, output.contains(u"Unsupported URL"_q)
-				? u"unsupported_url"_q
-				: output.contains(u"larger than max-filesize"_q)
-				? u"too_large"_q
-				: u"failed"_q);
-			return;
-		}
-		const auto files = QDir(job->directory).entryInfoList(
-			QDir::Files,
-			QDir::Name);
-		for (const auto &info : files) {
-			if (!DeliverableFile(info)) {
-				continue;
-			} else if (job->paths.size() >= kLimit) {
-				break;
-			}
-			job->paths.push_back(info.absoluteFilePath());
-		}
-		if (job->paths.isEmpty()) {
-			Finish(job, u"no_media"_q);
-			return;
-		}
-		Deliver(job);
-	});
-	process->start();
 }
 
 [[nodiscard]] bool IsMusicLink(const QString &link) {
@@ -1147,14 +1377,6 @@ void RegisterSettings() {
 			Mogram::Lang::Tr("Пункт «Скачать по ссылке» в меню сообщений.")),
 		.kind = Settings::Kind::Bool,
 		.defaultValue = true,
-	});
-	add({
-		.key = QString::fromLatin1(kToolKey),
-		.title = QString::fromUtf8(Mogram::Lang::Tr("Путь к yt-dlp")),
-		.description = QString::fromUtf8(Mogram::Lang::Tr("Если пусто, yt-dlp ищется в PATH и рядом с программой.")),
-		.kind = Settings::Kind::String,
-		.defaultValue = QString(),
-		.dependsOn = QString::fromLatin1(kEnabledKey),
 	});
 	add({
 		.key = QString::fromLatin1(kMediaKey),

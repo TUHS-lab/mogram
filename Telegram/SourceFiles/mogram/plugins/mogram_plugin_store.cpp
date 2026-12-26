@@ -4,6 +4,7 @@
 // mogram-id: fec14fab
 // Mogram: магазин плагинов (подписанный каталог в репозитории mogram-plugins).
 #include "mogram/plugins/mogram_plugin_store.h"
+#include "mogram/appearance/mogram_appearance.h"
 #include "mogram/plugins/mogram_plugin_sources.h"
 #include "mogram/lang/mogram_lang.h"
 
@@ -28,7 +29,6 @@
 #include "core/application.h"
 #include "core/click_handler_types.h"
 #include "ui/widgets/fields/input_field.h"
-#include "styles/style_menu_icons.h"
 #include "styles/style_boxes.h"
 #include "styles/style_layers.h"
 #include "styles/style_widgets.h"
@@ -52,35 +52,10 @@ namespace Mogram::Plugins {
 namespace {
 
 constexpr auto kBaseUrl
-	= "https://raw.githubusercontent.com/TUHS-lab/mogram/main/plugins-catalog/";
+	= "https://raw.githubusercontent.com/TUHS-lab/mogram-plugins/main/";
 constexpr auto kMaxIndexBytes = qint64(256 * 1024);
 constexpr auto kMaxPluginBytes = qint64(2 * 1024 * 1024);
 constexpr auto kTimeout = 20 * 1000;
-// Эмодзи из каталога плагинов в контурные иконки, чтобы не зависеть от шрифта.
-[[nodiscard]] const style::icon *PluginVectorIcon(const QString &emoji) {
-	struct Pair {
-		const char *emoji;
-		const style::icon *icon;
-	};
-	static const Pair pairs[] = {
-		{ "➡", &st::menuIconForward },
-		{ "✏", &st::menuIconEdit },
-		{ "👤", &st::menuIconProfile },
-		{ "🔔", &st::menuIconNotifications },
-		{ "🤷", &st::menuIconEmoji },
-		{ "🎲", &st::menuIconChangeOrder },
-		{ "#", &st::menuIconOrderNumber },
-		{ "🔤", &st::menuIconFont },
-		{ "🕓", &st::menuIconHourglass },
-	};
-	for (const auto &pair : pairs) {
-		if (emoji.startsWith(QString::fromUtf8(pair.emoji))) {
-			return pair.icon;
-		}
-	}
-	return nullptr;
-}
-
 [[nodiscard]] int S(int value) {
 	return style::ConvertScale(value);
 }
@@ -455,13 +430,11 @@ void StoreBox(
 	const auto content = box->verticalLayout();
 	const auto weak = base::make_weak(controller);
 	const auto alive = base::make_weak(box);
-	// Mogram: шапка закреплена, список уезжает под неё и не выходит выше окна.
-	const auto pinned = box->setPinnedToTopContent(
-		object_ptr<Ui::VerticalLayout>(box));
 
-	const auto header = pinned->add(
-		object_ptr<Ui::FixedHeightWidget>(pinned, S(48)),
-		QMargins(S(16), S(16), S(16), 0));
+	const auto headerHeight = S(40);
+	const auto header = content->add(
+		object_ptr<Ui::FixedHeightWidget>(content, headerHeight),
+		QMargins(S(14), S(10), S(14), 0));
 	const auto close = MakeHeaderButton(
 		header,
 		true,
@@ -471,9 +444,11 @@ void StoreBox(
 		U(Mogram::Lang::Tr("Магазин плагинов")),
 		st::boxTitle);
 	header->widthValue() | rpl::on_next([=](int width) {
-		close->moveToLeft(0, 0);
+		close->moveToLeft(0, (headerHeight - close->height()) / 2);
 		title->resizeToNaturalWidth(std::max(0, width - S(112)));
-		title->moveToLeft((width - title->width()) / 2, (S(48) - title->height()) / 2);
+		title->moveToLeft(
+			(width - title->width()) / 2,
+			(headerHeight - title->height()) / 2);
 	}, header->lifetime());
 	static const auto storeAction = [] {
 		auto result = st::defaultLightButton;
@@ -483,11 +458,28 @@ void StoreBox(
 		result.fullRadius = true;
 		return result;
 	}();
-	const auto sources = pinned->add(object_ptr<Ui::RoundButton>(pinned,
-		rpl::single(U(Mogram::Lang::Tr("Источники плагинов"))), storeAction),
-		QMargins(S(14), S(12), S(14), S(12)),
-		style::al_right);
+	static const auto sourcesStyle = [] {
+		auto result = BoxParts::PillLight();
+		result.height = S(44);
+		result.textTop = S(12);
+		result.radius = S(22);
+		return result;
+	}();
+	const auto &sourcesButtonStyle = Appearance::UseMaterial3()
+		? sourcesStyle
+		: st::defaultBoxButton;
+	const auto sourcesRow = content->add(
+		object_ptr<Ui::FixedHeightWidget>(content, sourcesButtonStyle.height),
+		QMargins(S(14), S(12), S(14), 0));
+	const auto sources = Ui::CreateChild<Ui::RoundButton>(
+		sourcesRow,
+		rpl::single(U(Mogram::Lang::Tr("Источники плагинов"))),
+		sourcesButtonStyle);
 	sources->setTextTransform(Ui::RoundButtonTextTransform::NoTransform);
+	sourcesRow->widthValue() | rpl::on_next([=](int width) {
+		sources->setFullWidth(width);
+		sources->moveToLeft(0, 0);
+	}, sourcesRow->lifetime());
 	sources->setClickedCallback([=] {
 		if (const auto strong = weak.get()) {
 			strong->show(Box(SourcesBox, strong, changed));
@@ -601,11 +593,6 @@ void StoreBox(
 				p.setPen(Qt::NoPen);
 				p.setBrush(st::windowBgRipple);
 				p.drawRoundedRect(avatar->rect(), S(12), S(12));
-				// Mogram: эмодзи плагина заменяется контурной иконкой, цвет по теме.
-				if (const auto vector = PluginVectorIcon(entry.icon)) {
-					vector->paintInCenter(p, avatar->rect(), st::windowActiveTextFg->c);
-					return;
-				}
 				if (!entry.icon.isEmpty() && Settings::PaintPackIcon(
 						p, avatar->rect(), entry.icon, *packState, avatar)) {
 					return;
@@ -672,7 +659,9 @@ void StoreBox(
 			const auto button = Ui::CreateChild<Ui::RoundButton>(actions,
 				rpl::single(U(Mogram::Lang::Tr(installed.isEmpty()
 					? "Установить" : (current ? "Установлен" : "Обновить")))),
-				current ? storeAction : installStyle);
+				Appearance::UseMaterial3()
+					? (current ? storeAction : installStyle)
+					: (current ? st::defaultBoxButton : st::defaultActiveButton));
 			button->setTextTransform(Ui::RoundButtonTextTransform::NoTransform);
 			button->setDisabled(current);
 			const auto installs = Ui::CreateChild<Ui::FlatLabel>(actions,

@@ -33,12 +33,19 @@
 #include "main/main_domain.h"
 #include "window/main_window.h"
 #include <QtGui/QPixmap>
+#ifdef Q_OS_MAC
+#include <QtGui/QPainter>
+#include <QtGui/QPainterPath>
+#endif
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QWidget>
 #include "ui/power_saving.h"
 #include "storage/cache/storage_cache_database.h"
 #include "base/call_delayed.h"
+#include <crl/crl_queue.h>
+#include <charconv>
 #include <deque>
+#include <limits>
 #include <map>
 #include <set>
 #include <QtGui/QGuiApplication>
@@ -48,6 +55,7 @@
 #include <QtCore/QFileInfo>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QFile>
+#include <QtCore/QSaveFile>
 #include <QtCore/QTimer>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
@@ -310,7 +318,7 @@ void ShowPrivacyLockBox() {
 				Mogram::Lang::Tr(
 					"Отметьте, что скрыть. Исключения «всегда разрешать» и «никогда не разрешать» не меняются. Прежние значения запомнятся, их можно вернуть."),
 				st::boxLabel),
-			QMargins(24, 0, 24, 8));
+			QMargins(style::ConvertScale(24), 0, style::ConvertScale(24), style::ConvertScale(8)));
 		auto checks = std::make_shared<std::vector<QPointer<Ui::Checkbox>>>();
 		const auto selection = LockSelection();
 		for (auto i = 0; i != int(LockRows().size()); ++i) {
@@ -320,7 +328,7 @@ void ShowPrivacyLockBox() {
 					QString::fromUtf8(Mogram::Lang::Tr(LockRows()[i].title)),
 					selection[i],
 					st::defaultBoxCheckbox),
-				QMargins(24, 4, 24, 4)));
+				QMargins(style::ConvertScale(24), style::ConvertScale(4), style::ConvertScale(24), style::ConvertScale(4))));
 		}
 		Ui::AddSkip(content);
 		box->addButton(
@@ -367,6 +375,27 @@ QIcon CustomAppIcon() {
 		kAppIcons[index - 1],
 		uint(kAppIconSizes[index - 1]),
 		"PNG");
+#ifdef Q_OS_MAC
+	if (!pixmap.isNull()) {
+		// Dock uses the supplied alpha channel without adding an icon mask.
+		// Proportions are relative to the image, independent of UI scaling.
+		const auto side = pixmap.width();
+		const auto inset = side * (100. / 1024.);
+		const auto bounds = QRectF(inset, inset, side - 2 * inset, side - 2 * inset);
+		auto rounded = QPixmap(pixmap.size());
+		rounded.fill(Qt::transparent);
+		auto painter = QPainter(&rounded);
+		painter.setRenderHint(QPainter::Antialiasing);
+		painter.setRenderHint(QPainter::SmoothPixmapTransform);
+		auto mask = QPainterPath();
+		const auto radius = bounds.width() * 0.24;
+		mask.addRoundedRect(bounds, radius, radius);
+		painter.setClipPath(mask);
+		painter.drawPixmap(bounds, pixmap, QRectF(pixmap.rect()));
+		painter.end();
+		pixmap = std::move(rounded);
+	}
+#endif
 	return pixmap.isNull() ? QIcon() : QIcon(pixmap);
 }
 
@@ -383,10 +412,8 @@ QImage AppIconImage(int index) {
 }
 
 void ApplyAppIcon() {
-	const auto icon = CustomAppIcon();
-	if (icon.isNull()) {
-		return;
-	}
+	const auto custom = CustomAppIcon();
+	const auto icon = custom.isNull() ? QIcon(QPixmap::fromImage(Window::Logo())) : custom;
 	QGuiApplication::setWindowIcon(icon);
 	for (const auto widget : QApplication::topLevelWidgets()) {
 		widget->setWindowIcon(icon);
@@ -583,6 +610,16 @@ void RegisterSettings() {
 		.sectionIcon = u"bot"_q,
 	});
 	Settings::Register({
+		.key = u"developer.miniapp_devtools"_q,
+		.section = QString::fromUtf8(Mogram::Lang::Tr("Для разработчиков")),
+		.title = QString::fromUtf8(Mogram::Lang::Tr("DevTools для мини-аппов")),
+		.description = QString::fromUtf8(Mogram::Lang::Tr(
+			"Переоткройте мини-апп, чтобы применить настройку.")),
+		.kind = Settings::Kind::Bool,
+		.defaultValue = false,
+		.category = u"other"_q,
+	});
+	Settings::Register({
 		.key = u"regdate.show"_q,
 		.section = QString::fromUtf8(Mogram::Lang::Tr("Дата регистрации")),
 		.title = QString::fromUtf8(Mogram::Lang::Tr("Показывать дату регистрации")),
@@ -743,6 +780,26 @@ void RegisterSettings() {
 		.category = u"look"_q,
 		.hidden = true,
 	});
+	// Какие пункты бокового меню показывать и в каком порядке
+	// (имена через перевод строки). Правится окном по ПКМ на пункте меню.
+	Settings::Register({
+		.key = u"look.menu_hidden"_q,
+		.section = QString::fromUtf8(Mogram::Lang::Tr("Боковое меню")),
+		.title = QString::fromUtf8(Mogram::Lang::Tr("Скрытые пункты меню")),
+		.kind = Settings::Kind::String,
+		.defaultValue = QString(),
+		.category = u"look"_q,
+		.hidden = true,
+	});
+	Settings::Register({
+		.key = u"look.menu_order"_q,
+		.section = QString::fromUtf8(Mogram::Lang::Tr("Боковое меню")),
+		.title = QString::fromUtf8(Mogram::Lang::Tr("Порядок пунктов меню")),
+		.kind = Settings::Kind::String,
+		.defaultValue = QString(),
+		.category = u"look"_q,
+		.hidden = true,
+	});
 	Settings::Register({
 		.key = u"privacy.lock_all"_q,
 		.section = QString::fromUtf8(Mogram::Lang::Tr("Приватный режим")),
@@ -887,9 +944,6 @@ QByteArray BrandRewrite(const QByteArray &value) {
 		QByteArrayLiteral(" stars"),
 		QByteArrayLiteral(" business"),
 		QByteArrayLiteral(" premium"),
-		// Mogram: на телефоне человек открывает официальный Telegram.
-		QByteArrayLiteral(" on your phone"),
-		QString::fromUtf8(Mogram::Lang::Tr(" на телефоне")).toUtf8(),
 		QString::fromUtf8(Mogram::Lang::Tr(" бизнес")).toUtf8(),
 		QString::fromUtf8(Mogram::Lang::Tr(" для бизнес")).toUtf8(),
 		QString::fromUtf8(Mogram::Lang::Tr(" звёзд")).toUtf8(),
@@ -963,6 +1017,38 @@ void LoadDcCache() {
 	}
 }
 
+void WriteDcCache(
+		const QString &path,
+		const base::flat_map<uint64, int> &values) {
+	// Ключи и значения числовые. Собираем JSON за один проход без вставок
+	// в упорядоченный QJsonObject.
+	constexpr auto kIdSize = std::numeric_limits<uint64>::digits10 + 1;
+	constexpr auto kDcSize = std::numeric_limits<int>::digits10 + 2;
+	constexpr auto kEntrySize = kIdSize + kDcSize + sizeof("\"\":,") - 1;
+	auto bytes = QByteArray();
+	bytes.reserve(2 + qsizetype(values.size()) * kEntrySize);
+	bytes.append('{');
+	for (const auto &[id, dc] : values) {
+		char entry[kEntrySize];
+		auto end = entry;
+		*end++ = '"';
+		end = std::to_chars(end, entry + sizeof(entry), id).ptr;
+		*end++ = '"';
+		*end++ = ':';
+		end = std::to_chars(end, entry + sizeof(entry), dc).ptr;
+		*end++ = ',';
+		bytes.append(entry, end - entry);
+	}
+	if (!values.empty()) {
+		bytes.chop(1);
+	}
+	bytes.append('}');
+	auto file = QSaveFile(path);
+	if (file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size()) {
+		file.commit();
+	}
+}
+
 void SaveDcCache() {
 	auto &cache = UserDcCache();
 	if (cache.saveQueued) {
@@ -973,14 +1059,11 @@ void SaveDcCache() {
 	base::call_delayed(3000, qApp, [] {
 		auto &cache = UserDcCache();
 		cache.saveQueued = false;
-		auto object = QJsonObject();
-		for (const auto &[id, dc] : cache.values) {
-			object.insert(QString::number(id), dc);
-		}
-		auto file = QFile(DcCachePath());
-		if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-			file.write(QJsonDocument(object).toJson(QJsonDocument::Compact));
-		}
+		// Снимки пишутся последовательно, чтобы старый не затёр новый.
+		static const auto worker = new crl::queue();
+		worker->async([path = DcCachePath(), values = cache.values] {
+			WriteDcCache(path, values);
+		});
 	});
 }
 
@@ -1011,36 +1094,27 @@ int RememberedUserDc(uint64 userId) {
 
 namespace Mogram::Bot {
 
+void Ask(const QString &query, Fn<void(Results)> done, Fn<void()> fail) {
+	const auto account = Core::App().domain().maybeLastOrSomeAuthedAccount();
+	if (const auto session = account ? account->maybeSession() : nullptr) {
+		Ask(session, query, std::move(done), std::move(fail));
+	} else if (fail) {
+		fail();
+	}
+}
+
 void Ask(
 		not_null<Main::Session*> session,
 		const QString &query,
 		Fn<void(Results)> done,
 		Fn<void()> fail) {
-	// Mogram: своего бота нет, запросы никуда не уходят.
-	if (fail) {
-		fail();
-	}
-}
-
-void Ask(const QString &query, Fn<void(Results)> done, Fn<void()> fail) {
-	// Mogram: своего бота нет. Запросы никуда не уходят, функции бота недоступны.
-	constexpr auto kRemoteBot = false;
-	constexpr auto kBotId = 0LL;
+	const auto botId = UserId(8687512401LL);
+	const auto botUsername = u"mokagent"_q;
 	const auto failed = [fail] {
 		if (fail) {
 			fail();
 		}
 	};
-	if (!kRemoteBot) {
-		failed();
-		return;
-	}
-	const auto account = Core::App().domain().maybeLastOrSomeAuthedAccount();
-	const auto session = account ? account->maybeSession() : nullptr;
-	if (!session) {
-		failed();
-		return;
-	}
 	const auto ask = [=](not_null<UserData*> bot) {
 		session->api().request(MTPmessages_GetInlineBotResults(
 			MTP_flags(0),
@@ -1069,19 +1143,19 @@ void Ask(const QString &query, Fn<void(Results)> done, Fn<void()> fail) {
 			failed();
 		}).send();
 	};
-	if (const auto bot = session->data().userLoaded(UserId(kBotId))) {
+	if (const auto bot = session->data().userLoaded(botId)) {
 		ask(bot);
 		return;
 	}
 	session->api().request(MTPcontacts_Search(
 		MTP_flags(0),
-		MTP_string(QString()),
+		MTP_string(botUsername),
 		MTP_int(5)
 	)).done([=](const MTPcontacts_Found &result) {
 		result.match([&](const MTPDcontacts_found &data) {
 			session->data().processUsers(data.vusers());
 		});
-		if (const auto bot = session->data().userLoaded(UserId(kBotId))) {
+		if (const auto bot = session->data().userLoaded(botId)) {
 			ask(bot);
 		} else {
 			failed();
@@ -1115,13 +1189,8 @@ struct State {
 // Список выданных галочек лежит в репозитории, ветка badges, файл badges.json;
 // его обновляет бот командой /publish. Только https: plain HTTP с фиксированным
 // IP позволял MITM в той же сети назначить «верификацию» любому аккаунту.
-// Mogram: значки работают локально. Своего сервера и бота нет, поэтому обращения к
-// внешнему API, к inline-боту и потоку событий выключены. Список берётся из файла
-// tdata/mog_badges.json и из badges.json в репозитории (ветка badges).
-constexpr auto kRemoteService = false;
-
 constexpr const char *kBadgesUrls[] = {
-	"https://raw.githubusercontent.com/TUHS-lab/mogram/main/data/badges.json",
+	"https://raw.githubusercontent.com/mogram/mogram/badges/badges.json",
 };
 
 [[nodiscard]] State &Data() {
@@ -1137,6 +1206,7 @@ void Load() {
 	state.loaded = true;
 	// По умолчанию галочка у владельца клиента; список можно подменить файлом
 	// tdata/mog_badges.json: {"emoji_id": "...", "users": [id, ...]}.
+	state.users.emplace(6612638154ULL);
 	// Последний полученный список: значки видны сразу при запуске, до ответа бота.
 	auto cache = QFile(cWorkingDir() + u"tdata/mog_badges_cache.json"_q);
 	if (cache.open(QIODevice::ReadOnly)) {
@@ -1193,11 +1263,10 @@ struct TeamEntry {
 	bool blue;
 };
 constexpr TeamEntry kTeam[] = {
-	// Mogram: никому не выдаём значок и подпись «разработчик». Пустое имя не совпадает ни с кем.
-	{ "", "", "", false },
+	{ "litteraliy", "Разработчик Mogram", "Maintainer Mogram", true },
+	{ "xdshka", "Разработчик Mogram", "Maintainer Mogram", true },
 };
-// Telegram id владельца (синяя галочка и подпись). 0: никому не выдаётся.
-constexpr auto kOwnerId = 0ULL;
+constexpr auto kOwnerId = 6612638154ULL;
 
 [[nodiscard]] bool Russian() {
 	return ::Lang::Id().startsWith(u"ru"_q);
@@ -1300,6 +1369,34 @@ void ApplyRemote(
 	auto &state = Data();
 	state.fresh = true;
 	state.inFlight = false;
+	// Повторный ответ без изменений не требует записи и обновления профилей.
+	auto received = base::flat_set<quint64>();
+	for (const auto id : ids) {
+		received.emplace(id);
+	}
+	auto same = (!icon || icon == state.icon)
+		&& received.size() == state.remote.size()
+		&& custom.size() == state.custom.size();
+	for (const auto id : received) {
+		if (!state.remote.contains(id)) {
+			same = false;
+			break;
+		}
+	}
+	if (same) {
+		for (const auto &[id, value] : custom) {
+			const auto i = state.custom.find(id);
+			if (i == state.custom.end()
+				|| i->second.icon != value.icon
+				|| i->second.text != value.text) {
+				same = false;
+				break;
+			}
+		}
+	}
+	if (same) {
+		return;
+	}
 	const auto old = base::take(state.remote);
 	auto changedIds = base::flat_set<quint64>();
 	for (const auto &[id, value] : state.custom) {
@@ -1312,9 +1409,7 @@ void ApplyRemote(
 	if (icon) {
 		state.icon = icon;
 	}
-	for (const auto id : ids) {
-		state.remote.emplace(id);
-	}
+	state.remote = std::move(received);
 	SaveCache();
 	auto all = old;
 	for (const auto id : state.remote) {
@@ -1333,7 +1428,7 @@ void ApplyRemote(
 	}
 }
 
-// Основной путь: inline-запросы «badges:N» к @moggent, страницами по 44 человека.
+// Основной путь: inline-запросы «badges:N» к @mokagent, страницами по 44 человека.
 struct PagesState {
 	std::vector<quint64> ids;
 	std::map<quint64, Custom> custom;
@@ -1384,11 +1479,6 @@ void Refresh(int index = 0) {
 		state.inFlight = true;
 		// Запрос мог потеряться: через 15 с разрешаем новый.
 		QTimer::singleShot(15000, [] { Data().inFlight = false; });
-		if (!kRemoteService) {
-			Data().inFlight = false;
-			Refresh(1);
-			return;
-		}
 		RefreshApi([] {
 			RefreshInline([] {
 				Data().inFlight = false;
@@ -1427,15 +1517,15 @@ void Refresh(int index = 0) {
 	});
 }
 
-constexpr auto kApiBadgesUrl = "";
-constexpr auto kApiEventsUrl = "";
+constexpr auto kApiBadgesUrl = "https://api.moka.wtf/v1/badges";
+constexpr auto kApiEventsUrl = "https://api.moka.wtf/v1/events";
 
 [[nodiscard]] QNetworkAccessManager *Manager() {
 	static auto result = new QNetworkAccessManager();
 	return result;
 }
 
-// Главный путь: JSON с api.mog.wtf (см. https://api.mog.wtf/docs/).
+// Главный путь: JSON с api.moka.wtf (см. https://api.moka.wtf/docs/).
 void RefreshApi(Fn<void()> fail) {
 	auto request = QNetworkRequest(QUrl(QString::fromLatin1(kApiBadgesUrl)));
 	request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
@@ -1509,7 +1599,6 @@ struct EventStream {
 	int failures = 0;
 	bool connected = false;
 	qint64 lastDataMs = 0;
-	qint64 retryAtMs = 0; // не переподключаться раньше (отступ после обрыва)
 };
 
 [[nodiscard]] EventStream &Events() {
@@ -1562,7 +1651,7 @@ void ParseEvents() {
 
 void ConnectEvents() {
 	auto &stream = Events();
-	if (!kRemoteService || stream.reply) {
+	if (stream.reply) {
 		return;
 	}
 	auto request = QNetworkRequest(QUrl(QString::fromLatin1(kApiEventsUrl)));
@@ -1589,9 +1678,7 @@ void ConnectEvents() {
 		stream.reply = nullptr;
 		stream.connected = false;
 		stream.failures = std::min(stream.failures + 1, 10);
-		const auto delay = std::min(3000 * stream.failures, 30000);
-		stream.retryAtMs = QDateTime::currentMSecsSinceEpoch() + delay;
-		QTimer::singleShot(delay, [] {
+		QTimer::singleShot(std::min(3000 * stream.failures, 30000), [] {
 			ConnectEvents();
 		});
 	});
@@ -1619,7 +1706,6 @@ void Start() {
 	timer->setInterval(3000);
 	QObject::connect(timer, &QTimer::timeout, [] {
 		static auto ticks = 0;
-		static auto missed = 0;
 		auto &stream = Events();
 		// Сервер шлёт ping раз в 20 с: тишина дольше минуты значит мёртвое соединение (сон, смена сети).
 		if (stream.reply
@@ -1627,26 +1713,11 @@ void Start() {
 			&& QDateTime::currentMSecsSinceEpoch() - stream.lastDataMs > 60000) {
 			stream.reply->abort();
 		}
-		// Mogram: после обрыва уважаем отступ, иначе этот таймер переподключал бы
-		// поток каждые 3 с и отступ в finished ничего не значил.
-		if (QDateTime::currentMSecsSinceEpoch() >= stream.retryAtMs) {
-			ConnectEvents();
-		}
-		// Пока список не получен, повторяем с нарастающей паузой (3, 6, 12, 24, 48 с,
-		// дальше раз в минуту): раньше бот без ответа получал запрос каждые 3 с вечно.
-		if (!Data().fresh) {
-			const auto wait = std::min(1 << std::min(missed, 4), 20);
-			if (++ticks >= wait) {
-				ticks = 0;
-				++missed;
-				Refresh(0);
-			}
-			return;
-		}
-		missed = 0;
-		// Потом раз в минуту, а при живом потоке событий раз в 5 минут, для подстраховки.
+		ConnectEvents();
+		// Пока список не получен, повторяем каждые 3 с; дальше раз в минуту,
+		// а при живом потоке событий раз в 5 минут, только для подстраховки.
 		const auto period = stream.connected ? 100 : 20;
-		if (++ticks >= period) {
+		if (!Data().fresh || ++ticks >= period) {
 			ticks = 0;
 			Refresh(0);
 		}
@@ -2134,6 +2205,8 @@ void LagTick(LagState &state) {
 		if (S::Bool(u"lag.notify"_q)) {
 			Toast(QString::fromUtf8(Mogram::Lang::Tr("Анти-лаг: включил экономный режим")));
 		}
+		// Mogram: disk cache eviction adds downloads and I/O after a UI stall.
+#ifndef Q_OS_MAC
 		if (S::Bool(u"lag.cache"_q)
 			&& (now - state.lastCacheClear > 30 * 60 * 1000)) {
 			if (const auto window = Core::App().activePrimaryWindow()) {
@@ -2155,6 +2228,7 @@ void LagTick(LagState &state) {
 				}
 			}
 		}
+#endif // Q_OS_MAC
 	} else if (state.active
 		&& now - state.lastStall > crl::time(S::Int(u"lag.calm"_q)) * 1000) {
 		PowerSaving::Set(state.saved);
