@@ -17,6 +17,14 @@ namespace Mogram::Quote {
 
 void RegisterSettings();
 
+// UI thread only. Прогревает медиа перед отрисовкой, пустая картинка значит
+// что сообщение недоступно.
+void RenderMessageShot(
+	not_null<Window::SessionController*> controller,
+	std::vector<FullMsgId> ids,
+	bool ramka,
+	Fn<void(QImage)> done);
+
 void ShowQuoteBox(
 	not_null<Window::SessionController*> controller,
 	std::vector<FullMsgId> ids);

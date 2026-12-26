@@ -39,6 +39,8 @@ m: id, peer, peer_title, peer_kind (user|bot|group|channel), from, text, entitie
 `delete_messages(peer, ids, revoke)` и `delete_message`, `get_me()`, `get_user_info(peer)` и `get_user`, `get_participants(peer, cb, limit)`,
 `search_messages(peer, query, cb)` и `get_history_remote(peer, cb)` (с сервера, не только загруженное), `clipboard_get()`,
 `download_media(peer, id, path, cb)`, `send_album(peer, paths, caption)` (2-10 файлов), `press_button(peer, id, button, cb)` (инлайн-кнопка бота из `m['buttons']`).
+
+`render_message(peer, msg_id, path, callback, ramka=False)` с правом `messages.read` делает PNG-скриншот загруженного сообщения. `ramka=True` добавляет золотую рамку, как опция «Рамка» в окне скриншота. `callback({'path': ...}, None)` при успехе и `callback(None, ошибка)` при отказе. Не больше 10 скриншотов в минуту, пути как у `download_media`. Пример: `examples/ramka.plugin` (команда `.ramka` ответом на сообщение).
 Методы с `cb` отвечают асинхронно: `cb(result, error)`.
 
 ## Команды (каркас)
