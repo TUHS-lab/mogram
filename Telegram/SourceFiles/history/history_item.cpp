@@ -4447,6 +4447,23 @@ bool HistoryItem::canUpdateDate() const {
 	return isScheduled();
 }
 
+// Mogram: settle transient state while retaining the original message.
+void HistoryItem::retainAfterServerDeletion() {
+	applyTTL(0);
+	if (isUnreadMention()) {
+		markMediaAndMentionRead();
+	}
+	if (hasUnreadReaction()) {
+		markReactionsRead();
+	}
+	if (hasUnreadPollVote()) {
+		markPollVotesRead();
+	}
+	auto &owner = _history->owner();
+	owner.requestItemViewRefresh(this);
+	owner.requestItemResize(this);
+}
+
 void HistoryItem::applyTTL(TimeId destroyAt) {
 	const auto previousDestroyAt = std::exchange(_ttlDestroyAt, destroyAt);
 	if (previousDestroyAt) {
@@ -4458,7 +4475,10 @@ void HistoryItem::applyTTL(TimeId destroyAt) {
 		const auto session = &_history->session();
 		crl::on_main(session, [session, id = fullId()]{
 			if (const auto item = session->data().message(id)) {
-				session->data().destroyMessageWithCacheCleanup(item);
+				// Mogram: a message can arrive after its chat timer expired.
+				if (!Mogram::History::OnServerDeleted(item)) {
+					session->data().destroyMessageWithCacheCleanup(item);
+				}
 			}
 		});
 	} else {
@@ -4703,7 +4723,29 @@ void HistoryItem::detectTextLinks(
 	}
 }
 
+// Mogram: resolve quoted fallbacks after the local archive finishes loading.
+void HistoryItem::restoreGhostReply() {
+	if (isService() || _text.entities.empty()) {
+		return;
+	}
+	auto text = _text;
+	if (const auto target = Mogram::History::UnpackGhostReply(this, text)) {
+		if (!Get<HistoryMessageReply>()) {
+			AddComponents(HistoryMessageReply::Bit());
+		}
+		resolveAdminLogReplyTo(target);
+		setTextValue(std::move(text), true);
+		history()->owner().requestItemResize(this);
+	}
+}
+
 void HistoryItem::setText(TextWithEntities textWithEntities) {
+	if (const auto target = Mogram::History::UnpackGhostReply(this, textWithEntities)) {
+		if (!Get<HistoryMessageReply>()) {
+			AddComponents(HistoryMessageReply::Bit());
+		}
+		resolveAdminLogReplyTo(target);
+	}
 	Mogram::Plugins::TransformMessageText(this, textWithEntities);
 	Mogram::Scam::MarkText(this, textWithEntities);
 	detectTextLinks(textWithEntities);

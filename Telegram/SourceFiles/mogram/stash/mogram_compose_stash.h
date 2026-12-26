@@ -16,11 +16,11 @@ struct ComposeStash;
 namespace Mogram::Stash {
 
 void Persist(
-	not_null<History*> history,
+	not_null<::History*> history,
 	Data::DraftKey key,
 	const Data::ComposeStash *stash);
 
 // Один раз на чат поднимает черновик с диска в History.
-void RestoreIfNeeded(not_null<History*> history, Data::DraftKey key);
+void RestoreIfNeeded(not_null<::History*> history, Data::DraftKey key);
 
 } // namespace Mogram::Stash

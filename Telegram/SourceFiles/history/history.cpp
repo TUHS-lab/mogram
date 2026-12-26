@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/history.h"
+#include "mogram/history/mogram_history.h" // Mogram
 #include "mogram/tweaks/mogram_tweaks.h"
 #include "mogram/music/mogram_tyanka_hikka.h" // Mogram: message sounds.
 #include "mogram/stash/mogram_compose_stash.h"
@@ -4274,6 +4275,12 @@ void History::checkLocalMessages() {
 		return (date >= firstDate && date < lastDate);
 	};
 	for (const auto &item : _clientSideMessages) {
+		if (!item->mainView() && goodDate(item->date())) {
+			insertMessageToBlocks(item);
+		}
+	}
+	// Mogram: server slices omit retained deletions after a history reload.
+	for (const auto &item : Mogram::History::RetainedItems(this)) {
 		if (!item->mainView() && goodDate(item->date())) {
 			insertMessageToBlocks(item);
 		}

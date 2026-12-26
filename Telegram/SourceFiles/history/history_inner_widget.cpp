@@ -2972,7 +2972,11 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 			_menu.get(),
 			_controller,
 			std::move(ghostItems),
-			[=](const TextWithTags &text) { _widget->insertTextWithTags(text); });
+			[=](FullMsgId id) {
+				if (const auto item = session->data().message(id)) {
+					_widget->replyToMessage(item);
+				}
+			});
 		_menu->popup(e->globalPos());
 		e->accept();
 		return;
@@ -3027,6 +3031,20 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 		return ((channel->flags() & ChannelDataFlag::CanGetStatistics)
 			|| (channel->canPostMessages()
 				&& item->viewsCount() >= kMinViewsCount));
+	};
+	const auto addRevisions = [&](not_null<HistoryItem*> item) {
+		if (!Mogram::History::HasRevisions(item)) {
+			return;
+		}
+		const auto id = item->fullId();
+		_menu->addAction(
+			QString::fromUtf8(Mogram::Lang::Tr("Что изменилось")),
+			[controller = _controller, id] {
+				if (const auto strong = controller->session().data().message(id)) {
+					Mogram::History::ShowRevisions(controller, strong);
+				}
+			},
+			&st::menuIconEdit);
 	};
 	const auto addItemActions = [&](
 			HistoryItem *item,
@@ -3475,6 +3493,7 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 						}
 					},
 					&st::menuIconInfo);
+				addRevisions(item);
 			}
 			// Mogram: скриншот выбранных сообщений (или одного).
 			_menu->addAction(
@@ -3812,6 +3831,7 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 						}
 					},
 					&st::menuIconInfo);
+				addRevisions(item);
 			}
 			// Mogram: скриншот выбранных сообщений (или одного).
 			_menu->addAction(

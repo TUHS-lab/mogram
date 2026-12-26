@@ -1805,9 +1805,9 @@ void FillContextMenuItems(
 			result,
 			list->controller(),
 			{ item },
-			[=](const TextWithTags &text) {
+			[=](FullMsgId id) {
 				if (const auto strong = weakList.get()) {
-					strong->insertTextAtCursor(text.text);
+					strong->replyToMessageRequestNotify({ .messageId = id });
 				}
 			});
 		return;
@@ -1972,6 +1972,18 @@ void FillContextMenuItems(
 			result,
 			list->controller(),
 			item);
+	}
+	if (item && !hasSelection && Mogram::History::HasRevisions(item)) {
+		const auto controller = list->controller();
+		const auto id = item->fullId();
+		result->addAction(
+			QString::fromUtf8(Mogram::Lang::Tr("Что изменилось")),
+			[=] {
+				if (const auto strong = controller->session().data().message(id)) {
+					Mogram::History::ShowRevisions(controller, strong);
+				}
+			},
+			&st::menuIconEdit);
 	}
 	AddMessageActions(result, request, list);
 
