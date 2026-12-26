@@ -7,6 +7,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/boxes/choose_font_box.h"
 
+#ifdef Q_OS_WIN
+#include "core/launcher.h"
+#include "mogram/lang/mogram_lang.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/labels.h"
+#include "ui/widgets/popup_menu.h"
+#endif // Q_OS_WIN
+
 #include "base/event_filter.h"
 #include "lang/lang_keys.h"
 #include "ui/boxes/confirm_box.h"
@@ -866,6 +874,54 @@ void ChooseFontBox(
 	const auto top = box->setPinnedToTopContent(
 		object_ptr<Ui::VerticalLayout>(box));
 	top->add(MakePreview(top, generatePreviewBg, state->family.value()));
+#ifdef Q_OS_WIN
+	// Mogram: движок шрифтов выбирается вместе с семейством.
+	using Mogram::Lang::Tr;
+	const auto initialEngine = Core::ReadWindowsFontEngine();
+	const auto engine = box->lifetime().make_state<
+		rpl::variable<QString>>(initialEngine);
+	const auto engines = std::array{
+		std::pair{ QString(), QString::fromUtf8(Tr("Автоматический выбор")) },
+		std::pair{ u"gdi"_q, u"GDI"_q },
+		std::pair{ u"freetype"_q, u"FreeType"_q },
+	};
+	const auto buttonText = QString::fromUtf8(Tr("Движок шрифтов: %1"));
+	const auto engineButton = top->add(object_ptr<Ui::SettingsButton>(
+		top,
+		engine->value() | rpl::map([=](const QString &value) {
+			const auto found = ranges::find_if(engines, [&](const auto &entry) {
+				return entry.first == value;
+			});
+			return buttonText.arg(
+				(found == engines.end() ? engines.front() : *found).second);
+		})));
+	engineButton->setFocusPolicy(Qt::StrongFocus);
+	engineButton->setIsMenuButton(true);
+	const auto menu = engineButton->lifetime().make_state<
+		base::unique_qptr<Ui::PopupMenu>>();
+	engineButton->setClickedCallback([=] {
+		*menu = base::make_unique_q<Ui::PopupMenu>(engineButton);
+		for (const auto &entry : engines) {
+			(*menu)->addAction(entry.second, [=, value = entry.first] {
+				*engine = value;
+			});
+		}
+		const auto left = engineButton->isRightToLeft()
+			? engineButton->width()
+			: 0;
+		(*menu)->popup(engineButton->mapToGlobal(
+			QPoint(left, engineButton->height())));
+	});
+	const auto outer = style::ConvertScale(16);
+	const auto gap = style::ConvertScale(8);
+	top->add(
+		object_ptr<Ui::FlatLabel>(
+			top,
+			QString::fromUtf8(Tr(
+				"Если буквы размыты или у них цветные края, попробуйте другой движок. Смена движка видна после перезапуска.")),
+			st::boxDividerLabel),
+		QMargins(outer, 0, outer, gap));
+#endif // Q_OS_WIN
 	const auto filter = top->add(object_ptr<Ui::MultiSelect>(
 		top,
 		st::defaultMultiSelect,
@@ -925,13 +981,32 @@ void ChooseFontBox(
 	}, selector->lifetime());
 
 	const auto apply = [=](QString chosen) {
-		if (chosen == family) {
+#ifdef Q_OS_WIN
+		const auto rendering = engine->current();
+		const auto engineChanged = (rendering != initialEngine);
+		const auto weak = QPointer(box.get());
+#else // Q_OS_WIN
+		constexpr auto engineChanged = false;
+#endif // Q_OS_WIN
+		if (chosen == family && !engineChanged) {
 			box->closeBox();
 			return;
 		}
 		box->getDelegate()->show(Ui::MakeConfirmBox({
 			.text = tr::lng_settings_need_restart(),
-			.confirmed = [=] { save(chosen); },
+			.confirmed = [=] {
+#ifdef Q_OS_WIN
+				if (engineChanged && !Core::WriteWindowsFontEngine(rendering)) {
+					if (weak) {
+						weak->getDelegate()->show(Ui::MakeInformBox(
+							rpl::single(QString::fromUtf8(Tr(
+								"Не удалось сохранить движок шрифтов.")))));
+					}
+					return;
+				}
+#endif // Q_OS_WIN
+				save(chosen);
+			},
 			.confirmText = tr::lng_settings_restart_now(),
 		}));
 	};

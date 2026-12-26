@@ -14,6 +14,11 @@ namespace Core {
 extern const char kOptionFractionalScalingEnabled[];
 extern const char kOptionHighDpiDownscale[];
 extern const char kOptionFreeType[];
+#ifdef Q_OS_WIN
+// Mogram: настройка читается до старта QApplication.
+[[nodiscard]] QString ReadWindowsFontEngine();
+[[nodiscard]] bool WriteWindowsFontEngine(const QString &engine);
+#endif // Q_OS_WIN
 
 class Launcher {
 public:

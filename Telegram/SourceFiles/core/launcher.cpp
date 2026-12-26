@@ -23,6 +23,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QLoggingCategory>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QLibraryInfo>
+#ifdef Q_OS_WIN
+#include <QtCore/QSaveFile>
+#endif // Q_OS_WIN
 
 extern "C" {
 #include <libavutil/log.h>
@@ -53,6 +56,13 @@ base::options::toggle OptionFreeType({
 	.restartRequired = true,
 });
 
+#ifdef Q_OS_WIN
+// Mogram: маленькая настройка запуска, пишется атомарно перед перезапуском.
+[[nodiscard]] QString WindowsFontEnginePath() {
+	return cWorkingDir() + u"tdata/mogram_font_engine"_q;
+}
+#endif // Q_OS_WIN
+
 class FilteredCommandLineArguments {
 public:
 	FilteredCommandLineArguments(int argc, char **argv);
@@ -82,8 +92,13 @@ FilteredCommandLineArguments::FilteredCommandLineArguments(
 #ifdef Q_OS_WIN
 	// WHY: as in Qt 5, GDI draws at dpr 1 following the system smoothing,
 	// and unlike DirectWrite it doesn't keep every font file mapped.
+	// Mogram: движок можно выбрать в окне шрифтов. Автоматический выбор
+	// остаётся прежним: GDI, если не включена опция FreeType.
+	const auto engine = ReadWindowsFontEngine();
 	pushArgument("-platform");
-	pushArgument((OptionFreeType.value() || OptionHighDpiDownscale.value())
+	pushArgument((engine == u"freetype"_q
+		|| (engine != u"gdi"_q
+			&& (OptionFreeType.value() || OptionHighDpiDownscale.value())))
 		? "windows:fontengine=freetype"
 		: "windows:fontengine=gdi");
 #elif defined Q_OS_MAC
@@ -313,6 +328,29 @@ base::options::toggle OptionFractionalScalingEnabled({
 });
 
 } // namespace
+
+#ifdef Q_OS_WIN
+// Mogram: принимаются только режимы из окна выбора шрифта.
+QString ReadWindowsFontEngine() {
+	auto file = QFile(WindowsFontEnginePath());
+	if (!file.open(QIODevice::ReadOnly)) {
+		return {};
+	}
+	const auto value = file.read(32).trimmed();
+	return (value == "gdi" || value == "freetype")
+		? QString::fromLatin1(value)
+		: QString();
+}
+
+bool WriteWindowsFontEngine(const QString &engine) {
+	Expects(engine.isEmpty() || engine == u"gdi"_q || engine == u"freetype"_q);
+	auto file = QSaveFile(WindowsFontEnginePath());
+	const auto value = engine.isEmpty() ? QByteArray("auto") : engine.toLatin1();
+	return file.open(QIODevice::WriteOnly)
+		&& (file.write(value) == value.size())
+		&& file.commit();
+}
+#endif // Q_OS_WIN
 
 const char kOptionFractionalScalingEnabled[] = "fractional-scaling-enabled";
 const char kOptionHighDpiDownscale[] = "high-dpi-downscale";
