@@ -41,13 +41,15 @@
 
 ## Скачать
 
-| Система | Версия | Файл |
-|---|---|---|
-| **macOS** | собрать один раз | одна команда: [docs/MACOS.md](docs/MACOS.md) |
-| **Windows x64** | v0.2.0 | [mogram-win-x64.zip](https://github.com/TUHS-lab/mogram/releases/download/v0.2.0/mogram-win-x64.zip) |
-| **Linux x86_64** | собрать один раз | одна команда, остальное делает Docker: [docs/LINUX.md](docs/LINUX.md) |
+Готовой сборки последней версии нет: соберите Mogram сами под свою систему. Старый архив [v0.2.1](https://github.com/TUHS-lab/mogram/releases/tag/v0.2.1) для Windows устарел и без текущих функций.
 
-Сборка для Windows без подписи разработчика, система может предупредить при первом запуске.
+| Система | Как получить |
+|---|---|
+| **Windows x64** | [docs/building-win.md](docs/building-win.md) |
+| **macOS** | одна команда: [docs/MACOS.md](docs/MACOS.md) |
+| **Linux x86_64** | одна команда, остальное делает Docker: [docs/LINUX.md](docs/LINUX.md) |
+
+Своя сборка без подписи разработчика, система может предупредить при первом запуске.
 
 ## Плагины
 

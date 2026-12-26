@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/TUHS-lab/mogram/releases/latest"><img src="https://img.shields.io/badge/release-v0.2.0-0a84ff?style=for-the-badge&labelColor=282828" alt="Release v0.2.0"></a>
+  <a href="https://github.com/TUHS-lab/mogram/releases/latest"><img src="https://img.shields.io/badge/release-v0.2.1-0a84ff?style=for-the-badge&labelColor=282828" alt="Release v0.2.1"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-8e8e93?style=for-the-badge&labelColor=282828" alt="GPLv3"></a>
   <a href="https://t.me/tuhss"><img src="https://img.shields.io/badge/author-@tuhss-8e8e93?style=for-the-badge&labelColor=282828&logo=telegram&logoColor=white" alt="@tuhss"></a>
 </p>
@@ -41,15 +41,15 @@ Everything lives in one place: **Settings → Mogram Settings**. Details: [docs/
 
 ## Download
 
-You do not need to build anything: download a ready build.
+There are no ready builds of the latest version: build Mogram yourself for your system. The old [v0.2.1](https://github.com/TUHS-lab/mogram/releases/tag/v0.2.1) Windows archive is outdated and lacks the current features.
 
-| System | Version | File |
-|---|---|---|
-| **Windows x64** | v0.2.0 | [mogram-win-x64.zip](https://github.com/TUHS-lab/mogram/releases/download/v0.2.0/mogram-win-x64.zip): unzip and run `Mogram.exe` |
-| **macOS** | build once | one command: [docs/MACOS.md](docs/MACOS.md) |
-| **Linux x86_64** | build once | one command, Docker does the rest: [docs/LINUX.md](docs/LINUX.md) |
+| System | How to get it |
+|---|---|
+| **Windows x64** | [docs/building-win.md](docs/building-win.md) |
+| **macOS** | one command: [docs/MACOS.md](docs/MACOS.md) |
+| **Linux x86_64** | one command, Docker does the rest: [docs/LINUX.md](docs/LINUX.md) |
 
-The Windows build is not signed, so the system may warn you on first launch: choose "More info", then "Run anyway".
+Your own build is not signed, so the system may warn you on first launch.
 
 ## Plugins
 
