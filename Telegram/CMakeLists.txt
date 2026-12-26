@@ -94,6 +94,8 @@ PRIVATE
     mogram/gradient/mogram_gradient_palette.h
     mogram/pet/mogram_pet.cpp
     mogram/pet/mogram_pet.h
+    mogram/tiktok/mogram_tiktok.cpp
+    mogram/tiktok/mogram_tiktok.h
     mogram/quote/mogram_frame.cpp
     mogram/quote/mogram_frame.h
     mogram/quote/mogram_quote.cpp

@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mogram/plugins/mogram_plugin_api.h"
 #include "mogram/plugins/mogram_plugin_install.h"
 #include "window/window_session_controller.h"
+#include "mogram/tiktok/mogram_tiktok.h"
 
 #include "apiwrap.h"
 #include "api/api_cloud_password.h"
@@ -2696,6 +2697,8 @@ int SessionController::minimalThreeColumnWidth() const {
 auto SessionController::computeColumnLayout() const -> ColumnLayout {
 	auto layout = Adaptive::WindowLayout::OneColumn;
 
+	const auto main = widget()->sessionContent();
+	const auto tiktok = main && main->tiktokColumnShown(); // Mogram.
 	auto bodyWidth = widget()->bodyWidget()->width() - filtersWidth();
 	auto dialogsWidth = 0, chatWidth = 0, thirdWidth = 0;
 
@@ -2714,7 +2717,8 @@ auto SessionController::computeColumnLayout() const -> ColumnLayout {
 			return true;
 		}
 		if (!Core::App().settings().tabbedSelectorSectionEnabled()
-			&& !Core::App().settings().thirdSectionInfoEnabled()) {
+			&& !Core::App().settings().thirdSectionInfoEnabled()
+			&& !tiktok) {
 			return true;
 		}
 		return false;
@@ -2757,6 +2761,11 @@ int SessionController::countDialogsWidthFromRatio(int bodyWidth) const {
 }
 
 int SessionController::countThirdColumnWidthFromRatio(int bodyWidth) const {
+	// Mogram: у панели TikTok своя ширина колонки.
+	if (const auto main = widget()->sessionContent();
+		main && main->tiktokColumnShown()) {
+		return Mogram::TikTok::ColumnWidth(*main);
+	}
 	auto result = Core::App().settings().thirdColumnWidth();
 	accumulate_max(result, st::columnMinimalWidthThird);
 	accumulate_min(result, st::columnMaximalWidthThird);
@@ -2835,8 +2844,10 @@ void SessionController::resizeForThirdSection() {
 		}
 		return widget()->tryToExtendWidthBy(minimal);
 	}();
+	const auto main = widget()->sessionContent();
+	const auto tiktok = main && main->tiktokColumnShown(); // Mogram.
 	if (extendedBy) {
-		if (extendBy != settings.thirdColumnWidth()) {
+		if (!tiktok && extendBy != settings.thirdColumnWidth()) {
 			settings.setThirdColumnWidth(extendBy);
 		}
 		const auto nochat = !mainSectionShown();
@@ -2846,7 +2857,7 @@ void SessionController::resizeForThirdSection() {
 			(currentRatio * layout.bodyWidth) / newBodyWidth,
 			nochat);
 	}
-	auto savedValue = (extendedBy == extendBy) ? -1 : extendedBy;
+	auto savedValue = (extendedBy == extendBy && !tiktok) ? -1 : extendedBy;
 	settings.setThirdSectionExtendedBy(savedValue);
 
 	settings.setTabbedSelectorSectionEnabled(
@@ -2878,6 +2889,7 @@ void SessionController::closeThirdSection() {
 			widget()->width() + (newBodyWidth - layout.bodyWidth),
 			widget()->height());
 	}
+	content()->clearTikTokColumn(); // Mogram.
 	settings.setTabbedSelectorSectionEnabled(false);
 	settings.setThirdSectionInfoEnabled(false);
 	Core::App().saveSettingsDelayed();

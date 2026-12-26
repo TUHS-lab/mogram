@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_top_bar_widget.h"
 #include "mogram/peek/mogram_peek.h"
+#include "mogram/tiktok/mogram_tiktok.h"
 #include "mogram/notes/mogram_notes.h"
 #include "mogram/plugins/mogram_plugin_install.h"
 #include <deque>
@@ -139,6 +140,7 @@ TopBarWidget::TopBarWidget(
 , _groupCall(this, st::topBarGroupCall)
 , _search(this, st::topBarSearch)
 , _infoToggle(this, st::topBarInfo)
+, _tiktok(Mogram::TikTok::MakeButton(this))
 , _menuToggle(this, st::topBarMenuToggle)
 , _titlePeerText(st::windowMinWidth / 3)
 , _onlineUpdater([=] { updateOnlineDisplay(); }) {
@@ -172,6 +174,9 @@ TopBarWidget::TopBarWidget(
 	_menuToggle->addClickHandler([=](auto) { showPeerMenu(); });
 	_menuToggle->setAcceptBoth(true, true);
 	_infoToggle->setClickedCallback([=] { toggleInfoSection(); });
+	_tiktok->setClickedCallback([=] {
+		_controller->content()->toggleTikTokColumn();
+	});
 	_back->setAcceptBoth();
 	_back->addClickHandler([=](Qt::MouseButton) {
 		InvokeQueued(_back.data(), [=] { backClicked(); });
@@ -488,6 +493,15 @@ void TopBarWidget::showCallMenu() {
 }
 
 void TopBarWidget::toggleInfoSection() {
+	// Mogram: return to chat info when it shares the right column.
+	if (_controller->content()->tiktokColumnShown()) {
+		const auto restoreInfo
+			= Core::App().settings().thirdSectionInfoEnabled();
+		_controller->content()->toggleTikTokColumn();
+		if (restoreInfo) {
+			return;
+		}
+	}
 	const auto isThreeColumn = _controller->adaptive().isThreeColumn();
 	if (isThreeColumn
 		&& (Core::App().settings().thirdSectionInfoEnabled()
@@ -1407,6 +1421,15 @@ void TopBarWidget::updateControlsGeometry() {
 	if (!_infoToggle->isHidden()) {
 		_infoToggle->moveToRight(_rightTaken, otherButtonsTop);
 		_rightTaken += _infoToggle->width();
+	}
+	_tiktok->setVisible(!hasSelected
+		&& !_searchMode
+		&& !_chooseForReportReason
+		&& _activeChat.key.peer()
+		&& _controller->canShowThirdSection());
+	if (!_tiktok->isHidden()) {
+		_tiktok->moveToRight(_rightTaken, otherButtonsTop);
+		_rightTaken += _tiktok->width();
 	}
 	if (!_call->isHidden() || !_groupCall->isHidden()) {
 		_call->moveToRight(_rightTaken, otherButtonsTop);

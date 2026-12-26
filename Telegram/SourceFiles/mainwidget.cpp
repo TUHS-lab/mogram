@@ -6,6 +6,9 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "mainwidget.h"
+#include "mogram/tiktok/mogram_tiktok.h"
+#include "mogram/settings/mogram_settings.h"
+#include "mogram/music/mogram_music_ui.h"
 
 #include "api/api_updates.h"
 #include "api/api_views.h"
@@ -339,6 +342,14 @@ MainWidget::MainWidget(
 	if (_dialogs) {
 		setupConnectingWidget();
 	}
+
+	// Mogram: reload the open social panel when the service changes.
+	Mogram::TikTok::ServiceChanges() | rpl::on_next([=] {
+		if (tiktokColumnShown()) {
+			destroyThirdSection();
+			updateControlsGeometry();
+		}
+	}, lifetime());
 
 	_history->cancelRequests(
 	) | rpl::on_next([=] {
@@ -1960,6 +1971,38 @@ void MainWidget::showSection(
 	showNewSection(std::move(memento), params);
 }
 
+// Mogram: TikTok uses the third column without saving an open site
+// in the account's chat layout preferences.
+bool MainWidget::tiktokColumnShown() const {
+	return property("mogTikTokColumn").toBool();
+}
+
+void MainWidget::clearTikTokColumn() {
+	setProperty("mogTikTokColumn", false);
+}
+
+void MainWidget::toggleTikTokColumn() {
+	if (tiktokColumnShown()) {
+		const auto &settings = Core::App().settings();
+		if (settings.thirdSectionInfoEnabled()
+			|| settings.tabbedSelectorSectionEnabled()) {
+			clearTikTokColumn();
+			destroyThirdSection();
+			_thirdShadow.destroy();
+		} else {
+			_controller->closeThirdSection();
+		}
+	} else if (_controller->canShowThirdSection()) {
+		if (Mogram::Settings::Bool(u"lyrics.enabled"_q)) {
+			Mogram::Music::ToggleLyricsPanel(_controller, this);
+		}
+		setProperty("mogTikTokColumn", true);
+		_controller->resizeForThirdSection();
+		destroyThirdSection();
+	}
+	updateControlsGeometry();
+}
+
 void MainWidget::updateColumnLayout() {
 	updateWindowAdaptiveLayout();
 }
@@ -2139,6 +2182,11 @@ void MainWidget::showNewSection(
 		? _thirdSection
 		: _mainSection;
 	if (newThirdSection) {
+		// Mogram: an explicit request for another panel replaces TikTok.
+		const auto tiktok = Mogram::TikTok::IsSection(memento.get());
+		if (!tiktok && tiktokColumnShown()) {
+			clearTikTokColumn();
+		}
 		// Mogram: боковая панель плавно выезжает справа, а не появляется сразу.
 		const auto slideIn = !_thirdSection
 			&& !anim::Disabled()
@@ -2157,6 +2205,10 @@ void MainWidget::showNewSection(
 		}
 		_thirdSection->removeRequests(
 		) | rpl::on_next([=] {
+			if (tiktok) {
+				toggleTikTokColumn();
+				return;
+			}
 			destroyThirdSection();
 			_thirdShadow.destroy();
 			updateControlsGeometry();
@@ -2746,7 +2798,14 @@ void MainWidget::updateControlsGeometry() {
 		}
 	}
 	if (isThreeColumn()) {
-		if (!_thirdSection
+		if (!_thirdSection && tiktokColumnShown()) {
+			showNewSection(
+				Mogram::TikTok::MakeSection(),
+				Window::SectionShow(
+					Window::SectionShow::Way::ClearStack,
+					anim::type::instant,
+					anim::activation::background).withThirdColumn());
+		} else if (!_thirdSection
 			&& !_controller->takeThirdSectionFromLayer()) {
 			auto params = Window::SectionShow(
 				Window::SectionShow::Way::ClearStack,
@@ -2997,11 +3056,16 @@ void MainWidget::ensureThirdColumnResizeAreaCreated() {
 		return;
 	}
 	auto moveLeftCallback = [=](int globalLeft) {
-		auto newWidth = mapToGlobal(QPoint(width(), 0)).x() - globalLeft;
-		Core::App().settings().setThirdColumnWidth(newWidth);
+		const auto newWidth = mapToGlobal(QPoint(width(), 0)).x() - globalLeft;
+		if (tiktokColumnShown()) {
+			Mogram::TikTok::SetColumnWidth(*this, newWidth);
+			updateControlsGeometry();
+		} else {
+			Core::App().settings().setThirdColumnWidth(newWidth);
+		}
 	};
 	auto moveFinishedCallback = [=] {
-		if (!isThreeColumn() || !_thirdSection) {
+		if (!isThreeColumn() || !_thirdSection || tiktokColumnShown()) {
 			return;
 		}
 		Core::App().settings().setThirdColumnWidth(std::clamp(
@@ -3064,6 +3128,10 @@ auto MainWidget::thirdSectionForCurrentMainSection(
 void MainWidget::updateThirdColumnToCurrentChat(
 		Dialogs::Key key,
 		bool canWrite) {
+	// Mogram: the TikTok panel is independent of the current chat.
+	if (tiktokColumnShown()) {
+		return;
+	}
 	auto saveOldThirdSection = [&] {
 		if (saveThirdSectionToStackBack()) {
 			_stack.back()->setThirdSectionMemento(

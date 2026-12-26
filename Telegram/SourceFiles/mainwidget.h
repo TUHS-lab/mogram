@@ -146,6 +146,10 @@ public:
 	void showSection(
 		std::shared_ptr<Window::SectionMemento> memento,
 		const SectionShow &params);
+	bool tiktokColumnShown() const;
+	void toggleTikTokColumn();
+	void clearTikTokColumn();
+
 	void updateColumnLayout();
 	bool stackIsEmpty() const;
 	[[nodiscard]] std::vector<Window::SavedChat> chatStackForSave() const;
