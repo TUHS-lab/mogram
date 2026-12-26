@@ -258,7 +258,7 @@ Cover::Cover(
 		Ui::DefaultShowFillPeerQrBoxCallback(show, _user);
 	});
 	_qrButton->show();
-	// Mogram: скриншот профиля рядом с QR, из mokaGram.
+	// Mogram: скриншот профиля рядом с QR.
 	_screenshotButton.create(this, st::infoProfileLabeledButtonQr);
 	const auto camera = &st::menuIconPhotoSuggest;
 	_screenshotButton->setIconOverride(camera, camera);

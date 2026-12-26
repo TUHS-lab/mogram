@@ -160,8 +160,8 @@ void ResetKey(const QString &key) {
 [[nodiscard]] QByteArray BuildFile(const QJsonObject &values, bool exported) {
 	auto root = QJsonObject();
 	if (exported) {
-		root.insert(u"format"_q, u"mokaset"_q);
-		root.insert(u"app"_q, u"7.3.3-moka"_q);
+		root.insert(u"format"_q, u"mogset"_q);
+		root.insert(u"app"_q, u"mogram"_q);
 	}
 	root.insert(u"version"_q, kFormatVersion);
 	root.insert(u"values"_q, values);
@@ -386,7 +386,8 @@ bool PreviewImport(
 		return fail(Mogram::Lang::Tr("Файл не похож на набор настроек."));
 	}
 	const auto root = document.object();
-	if (root.value(u"format"_q).toString() != u"mogset"_q) {
+	if (const auto format = root.value(u"format"_q).toString();
+		format != u"mogset"_q && format != u"mokaset"_q) {
 		return fail(Mogram::Lang::Tr("Это не файл .mogset."));
 	}
 	if (root.value(u"version"_q).toInt() > kFormatVersion) {

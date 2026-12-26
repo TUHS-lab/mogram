@@ -3336,7 +3336,7 @@ void TopBar::fillTopBarMenu(
 	if (!peer && !topic) {
 		return;
 	}
-	// Mogram: скриншот профиля из mokaGram.
+	// Mogram: скриншот профиля.
 	if (const auto user = peer ? peer->asUser() : nullptr; user && !user->isBot()) {
 		addAction(
 			QString::fromUtf8(Mogram::Lang::Tr("Скриншот профиля")),

@@ -33,7 +33,7 @@ class Ramka(BasePlugin):
             return
 
         try:
-            with tempfile.NamedTemporaryFile(prefix="moka_ramka_", suffix=".png", delete=False) as output:
+            with tempfile.NamedTemporaryFile(prefix="mog_ramka_", suffix=".png", delete=False) as output:
                 path = output.name
         except OSError:
             self.logger.exception("Ramka temporary file")

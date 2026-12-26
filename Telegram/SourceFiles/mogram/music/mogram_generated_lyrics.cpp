@@ -509,7 +509,7 @@ private:
 			finish({});
 			return;
 		}
-		// Mogram: сервера mokaGram нет, звук не уходит с устройства.
+		// Mogram: внешнего сервера нет, звук не уходит с устройства.
 		constexpr auto kRemoteServer = false;
 		if (!kRemoteServer || !_publicTrack) {
 			Asr::Engine::Instance().transcribeSong(

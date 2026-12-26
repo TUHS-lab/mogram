@@ -388,7 +388,7 @@ bool UseMaterial3() {
 }
 
 void RegisterSettings() {
-	// Mogram: стиль выделения активной папки сверху (из mokaGram).
+	// Mogram: стиль выделения активной папки сверху.
 	auto folderHighlights = QStringList();
 	for (const auto style : Ui::kChatsFiltersHighlights) {
 		folderHighlights.push_back(Ui::ChatsFiltersHighlightLabel(style));

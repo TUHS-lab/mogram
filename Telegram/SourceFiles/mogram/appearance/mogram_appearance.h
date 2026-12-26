@@ -20,7 +20,7 @@ void Start();
 // Сколько сообщений можно выделить за раз (100 или 3000 по настройке).
 [[nodiscard]] int SelectionLimit();
 
-// Скруглённый вид музыки из mokaGram (вкладки плашками). Включён всегда.
+// Скруглённый вид музыки (вкладки плашками). Включён всегда.
 [[nodiscard]] bool UseMaterial3();
 
 } // namespace Mogram::Appearance

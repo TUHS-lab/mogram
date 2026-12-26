@@ -369,7 +369,7 @@ void RoundLayer(not_null<Ui::BoxContent*> box) {
 	}
 	const auto apply = [=] {
 		if (const auto layer = box->parentWidget()) {
-			layer->setProperty("moka-radius", kBoxRadius);
+			layer->setProperty("mog-radius", kBoxRadius);
 			layer->update();
 		}
 	};
