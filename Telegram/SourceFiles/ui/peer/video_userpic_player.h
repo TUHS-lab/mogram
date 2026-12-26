@@ -30,7 +30,8 @@ public:
 	[[nodiscard]] QImage frame(
 		QSize size,
 		not_null<PeerData*> peer,
-		bool paused);
+		bool paused,
+		bool unmasked = false); // Mogram: без круглой маски, форму задаёт вызывающий
 	[[nodiscard]] bool ready() const;
 
 private:

@@ -71,6 +71,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "settings/sections/settings_premium.h"
 #include "ui/boxes/peer_qr_box.h"
 #include "ui/boxes/show_or_premium_box.h"
+#include "mogram/avatar/mogram_avatar_shape.h" // Mogram
 #include "mogram/lang/mogram_lang.h"
 #include "ui/color_contrast.h"
 #include "ui/controls/stars_rating.h"
@@ -2833,15 +2834,24 @@ void TopBar::paintUserpic(QPainter &p, const QRect &geometry) {
 		p.drawImage(geometry, _cachedUserpic);
 		return;
 	}
+	// Mogram: шапка строит свою аватарку, а не берёт кэш списка чатов.
+	const auto shape = _peer->monoforumBroadcast()
+		? 0
+		: Mogram::Avatar::ShapeFor(_peer);
 	if (_videoUserpicPlayer && _videoUserpicPlayer->ready()) {
 		const auto size = st::infoProfileTopBarPhotoSize;
 		const auto paused = _gifPausedChecker();
-		const auto frame = _videoUserpicPlayer->frame(
+		auto frame = _videoUserpicPlayer->frame(
 			Size(size),
 			_peer,
-			paused);
+			paused,
+			shape != 0);
 		if (!frame.isNull()) {
 			auto hq = PainterHighQualityEnabler(p);
+			if (shape) {
+				frame.setDevicePixelRatio(1.);
+				frame = Mogram::Avatar::ApplyShape(frame, shape);
+			}
 			p.drawImage(geometry, frame);
 			return;
 		}
@@ -2850,9 +2860,11 @@ void TopBar::paintUserpic(QPainter &p, const QRect &geometry) {
 	const auto overlayActive = _uploadOverlay && _uploadOverlay->shown();
 	const auto awaitingCloud = _waitingUserpicCloudLoad
 		&& !_peer->userpicCloudImage(_userpicView);
-	if (!overlayActive && !awaitingCloud && _userpicUniqueKey != key) {
+	if (!overlayActive && !awaitingCloud
+		&& (_userpicUniqueKey != key || _cachedUserpicShape != shape)) {
 		_waitingUserpicCloudLoad = false;
 		_userpicUniqueKey = key;
+		_cachedUserpicShape = shape;
 		const auto fullSize = st::infoProfileTopBarPhotoSize;
 		const auto scaled = fullSize * style::DevicePixelRatio();
 		auto image = QImage();
@@ -2875,6 +2887,10 @@ void TopBar::paintUserpic(QPainter &p, const QRect &geometry) {
 				Rect(image.size() / image.devicePixelRatio()),
 				_monoforumMask);
 			q.end();
+		} else if (shape) {
+			image = Mogram::Avatar::ApplyShape(
+				PeerData::GenerateUserpicImage(_peer, _userpicView, scaled, 0),
+				shape);
 		} else {
 			const auto radius = (_source == Source::Community)
 				? std::optional<int>(

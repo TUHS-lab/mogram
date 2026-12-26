@@ -51,7 +51,8 @@ void VideoUserpicPlayer::clear() {
 QImage VideoUserpicPlayer::frame(
 		QSize size,
 		not_null<PeerData*> peer,
-		bool paused) {
+		bool paused,
+		bool unmasked) {
 	if (!_streamed
 		|| !_streamed->player().ready()
 		|| _streamed->player().videoSize().isEmpty()
@@ -68,14 +69,14 @@ QImage VideoUserpicPlayer::frame(
 		if (_monoforumMask.isNull()) {
 			_monoforumMask = Ui::MonoforumShapeMask(request.resize);
 		}
-	} else if (peer->isForum()) {
+	} else if (!unmasked && peer->isForum()) {
 		const auto radius = int(
 			size.width() * Ui::ForumUserpicRadiusMultiplier());
 		if (_roundingCorners[0].width() != radius * ratio) {
 			_roundingCorners = Images::CornersMask(radius);
 		}
 		request.rounding = Images::CornersMaskRef(_roundingCorners);
-	} else {
+	} else if (!unmasked) {
 		if (_ellipseMask.size() != request.outer) {
 			_ellipseMask = Images::EllipseMask(size);
 		}

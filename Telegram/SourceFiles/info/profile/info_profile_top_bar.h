@@ -337,6 +337,7 @@ private:
 	Ui::PeerUserpicView _userpicView;
 	InMemoryKey _userpicUniqueKey;
 	QImage _cachedUserpic;
+	int _cachedUserpicShape = 0; // Mogram: форма аватарки, с которой собран кэш
 	Ui::CommunityUserpicEffect _communityUserpicEffect;
 	bool _communityEffect = false;
 	QImage _monoforumMask;
