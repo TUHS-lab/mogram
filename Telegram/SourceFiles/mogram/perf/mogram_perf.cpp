@@ -31,6 +31,9 @@
 #include <atomic>
 #else // Q_OS_MAC
 #include <malloc.h>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif // Q_OS_WIN
 #endif // Q_OS_MAC
 
 namespace Mogram::Perf {
@@ -73,6 +76,12 @@ void Trim() {
 	}
 #elif defined Q_OS_WIN
 	_heapmin();
+	// Окно в фоне: отдаём системе страницы, которые клиент сейчас не трогает.
+	// Нужные вернутся сами при обращении, поэтому в диспетчере задач цифра
+	// заметно меньше, а на скорость работы это не влияет.
+	if (!Data().looking) {
+		SetProcessWorkingSetSize(GetCurrentProcess(), SIZE_T(-1), SIZE_T(-1));
+	}
 #else
 	malloc_trim(0);
 #endif
