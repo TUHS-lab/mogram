@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "core/credits_amount.h"
+#include "core/file_utilities.h"
 #include "core/local_url_handlers.h"
 #include "core/ton_explorer_url.h"
 #include "core/ui_integration.h"
@@ -51,6 +52,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "mtproto/mtproto_response.h"
+#include "mogram/lang/mogram_lang.h"
+#include "mogram/ui/mogram_box_parts.h"
 #include "qr/qr_generate.h"
 #include "settings/cloud_password/settings_cloud_password_common.h"
 #include "settings/sections/settings_credits.h"
@@ -61,6 +64,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/controls/feature_list.h"
 #include "ui/controls/table_rows.h"
 #include "ui/controls/ton_common.h"
+#include "ui/effects/peer_qr_panel.h"
+#include "ui/effects/peer_qr_surface.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/effects/star_burst.h"
 #include "ui/effects/unique_gift_message_bubble.h"
@@ -76,6 +81,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/checkbox.h"
+#include "ui/widgets/color_editor.h"
+#include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/discrete_sliders.h"
 #include "ui/widgets/glare_tooltip.h"
 #include "ui/widgets/labels.h"
@@ -134,13 +141,21 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
 
+#include <QtCore/QBuffer>
+#include <QtCore/QCoreApplication>
+#include <QtCore/QFile>
 #include <QtCore/QLocale>
+#include <QtCore/QSaveFile>
 #include <QtCore/QUrl>
 #include <QtCore/QtMath>
 #include <QtGui/QClipboard>
+#include <QtGui/QLinearGradient>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QImageReader>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QPainterPath>
+#include <QtNetwork/QNetworkAccessManager>
+#include <QtNetwork/QNetworkReply>
 #include <QtSvg/QSvgRenderer>
 #include <QtWidgets/QTextEdit>
 
@@ -411,6 +426,68 @@ private:
 
 };
 
+// Mogram: optional card artwork, independent of Telegram's card stickers.
+constexpr auto kCardImageBytes = 4 * 1024 * 1024;
+constexpr auto kDefaultCardContrast = 53;
+constexpr auto kMaxCardContrast = 75;
+
+[[nodiscard]] int ArtworkContrast(const QImage &image) {
+	auto valid = false;
+	const auto value = image.text(u"MogramContrast"_q).toInt(&valid);
+	return valid ? std::clamp(value, 0, kMaxCardContrast) : kDefaultCardContrast;
+}
+
+[[nodiscard]] QString CardAppearancePath(uint64 user) {
+	return cWorkingDir() + u"tdata/mog-card-"_q + QString::number(user)
+		+ u".png"_q;
+}
+
+rpl::event_stream<uint64> &CardAppearanceChanges() {
+	static auto result = rpl::event_stream<uint64>();
+	return result;
+}
+
+[[nodiscard]] QImage ReadCardArtwork(QIODevice &device) {
+	QImageReader reader(&device);
+	reader.setDecideFormatFromContent(true);
+	reader.setAutoTransform(true);
+	const auto format = reader.format();
+	const auto size = reader.size();
+	if ((format != "png" && format != "jpeg" && format != "webp")
+		|| !size.isValid() || size.width() > 4096 || size.height() > 4096) {
+		return {};
+	}
+	auto image = reader.read();
+	if (image.width() > 960 || image.height() > 960) {
+		image = image.scaled(960, 960, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+	}
+	return image;
+}
+
+[[nodiscard]] QImage ReadCardArtwork(const QString &path) {
+	auto file = QFile(path);
+	return (file.open(QIODevice::ReadOnly) && file.size() <= kCardImageBytes)
+		? ReadCardArtwork(file)
+		: QImage();
+}
+
+[[nodiscard]] bool SaveCardArtwork(
+		const std::shared_ptr<Main::SessionShow> &show,
+		const QImage &image) {
+	const auto user = show->session().userId().bare;
+	auto file = QSaveFile(CardAppearancePath(user));
+	if (image.isNull()
+		|| !file.open(QIODevice::WriteOnly)
+		|| !image.save(&file, "PNG")
+		|| !file.commit()) {
+		show->showToast(QString::fromUtf8(
+			Mogram::Lang::Tr("Не удалось сохранить фон карты")));
+		return false;
+	}
+	CardAppearanceChanges().fire_copy(user);
+	return true;
+}
+
 class Card final : public Ui::RpWidget {
 public:
 	Card(
@@ -426,6 +503,10 @@ public:
 		const CardFold &fold,
 		not_null<QWidget*> paintOwner);
 	void liftForeground();
+	void setupArtwork(uint64 user, bool local, Fn<void()> changed = {});
+	void setPreviewArtwork(QImage image);
+	void setPreviewContrast(int value);
+	[[nodiscard]] bool hasArtwork() const;
 	void paintForeground(Painter &p, const CardFold &fold);
 	void invalidateCache();
 	[[nodiscard]] rpl::producer<> invalidations() const;
@@ -438,6 +519,7 @@ protected:
 	void paintEvent(QPaintEvent *e) override;
 
 private:
+	[[nodiscard]] const QImage &artwork() const;
 	[[nodiscard]] QRect restRect() const;
 	[[nodiscard]] float64 paintAngle(
 		not_null<QWidget*> paintOwner,
@@ -456,6 +538,8 @@ private:
 	QPointer<QWidget> _paintOwner;
 	rpl::event_stream<> _invalidations;
 	CardLookTransition _look;
+	QImage _localArtwork;
+	std::optional<int> _previewContrast;
 	QImage _cache;
 	float64 _cacheAngle = 0.;
 	std::unique_ptr<CardAngle> _angle;
@@ -499,6 +583,7 @@ public:
 	void setOuterWidth(int outerWidth);
 	void playMark(Fn<void()> repaint);
 	void setMarkTint(Fn<CardMarkTint()> tint);
+	void setArtworkContrast(Fn<bool()> enabled);
 	void refresh();
 
 	void paint(
@@ -539,6 +624,7 @@ private:
 	std::unique_ptr<Lottie::Icon> _markLottie;
 	Fn<void()> _markRepaint;
 	Fn<CardMarkTint()> _markTint;
+	Fn<bool()> _artworkContrast;
 	mutable CardMarkTinter _markTinter;
 	Wallet::AmountPainter _painter;
 	QPainterPath _fiat;
@@ -13522,6 +13608,10 @@ void BalanceInk::setMarkTint(Fn<CardMarkTint()> tint) {
 	_markTint = std::move(tint);
 }
 
+void BalanceInk::setArtworkContrast(Fn<bool()> enabled) {
+	_artworkContrast = std::move(enabled);
+}
+
 void BalanceInk::refresh() {
 	const auto &fiatFont = st::walletCardFiatLabel.style.font;
 	const auto exact = (_style != BalanceStyle::Balance);
@@ -13712,6 +13802,7 @@ void BalanceInk::paint(
 	const auto inside = cardOutline.intersected(QRegion(clip));
 	if (part != BalanceInkPart::Outside && inside.intersects(ink)) {
 		const auto secondaryOpacity = (layer == BalanceInkLayer::Secondary)
+			|| (_artworkContrast && _artworkContrast())
 			? 1.
 			: st::walletCardSecondaryOpacity;
 		p.save();
@@ -13908,6 +13999,43 @@ rpl::producer<> Card::invalidations() const {
 	return _invalidations.events();
 }
 
+void Card::setupArtwork(uint64 user, bool local, Fn<void()> changed) {
+	const auto repaint = [=] {
+		invalidateCache();
+		if (changed) {
+			changed();
+		}
+	};
+	if (local) {
+		_localArtwork = ReadCardArtwork(CardAppearancePath(user));
+		CardAppearanceChanges().events(
+		) | rpl::filter([=](uint64 updated) {
+			return updated == user;
+		}) | rpl::on_next([=] {
+			_localArtwork = ReadCardArtwork(CardAppearancePath(user));
+			repaint();
+		}, lifetime());
+	}
+}
+
+void Card::setPreviewArtwork(QImage image) {
+	_localArtwork = std::move(image);
+	invalidateCache();
+}
+
+void Card::setPreviewContrast(int value) {
+	_previewContrast = value;
+	invalidateCache();
+}
+
+bool Card::hasArtwork() const {
+	return !artwork().isNull();
+}
+
+const QImage &Card::artwork() const {
+	return _localArtwork;
+}
+
 void Card::liftForeground() {
 	_lifted = true;
 	invalidateCache();
@@ -13929,7 +14057,7 @@ rpl::producer<bool> Card::lookTransitionValue() const {
 
 CardMarkTint Card::markTint(const BalanceInk &ink) const {
 	const auto card = QRect(QPoint(), restRect().size());
-	return _look.markTint(card, ink.markRect(card));
+	return artwork().isNull() ? _look.markTint(card, ink.markRect(card)) : CardMarkTint();
 }
 
 float64 Card::paintAngle(not_null<QWidget*> paintOwner, QRectF rect) {
@@ -14018,7 +14146,37 @@ void Card::paintForeground(Painter &p, const CardFold &fold) {
 }
 
 void Card::paintContent(Painter &p, float64 angle) {
-	_look.paint(p, QRect(QPoint(), restRect().size()), angle);
+	const auto rect = QRect(QPoint(), restRect().size());
+	const auto &artwork = this->artwork();
+	if (artwork.isNull() || rect.isEmpty()) {
+		_look.paint(p, rect, angle);
+	} else {
+		const auto scale = std::max(
+			float64(rect.width()) / artwork.width(),
+			float64(rect.height()) / artwork.height());
+		const auto size = QSizeF(rect.size()) / scale;
+		const auto source = QRectF(
+			QPointF((artwork.width() - size.width()) / 2.,
+				(artwork.height() - size.height()) / 2.),
+			size);
+		const auto radius = st::walletCardRadius;
+		auto clip = QPainterPath();
+		clip.addRoundedRect(QRectF(rect), radius, radius);
+		p.save();
+		p.setClipPath(clip, Qt::IntersectClip);
+		p.fillRect(rect, Qt::black);
+		p.drawImage(QRectF(rect), artwork, source);
+		const auto contrast = _previewContrast.value_or(
+			_localArtwork.isNull() ? 24 : ArtworkContrast(artwork));
+		const auto opacity = (contrast * 255) / 100;
+		auto shade = QLinearGradient(rect.left(), 0, rect.right(), 0);
+		shade.setColorAt(0., QColor(0, 0, 0, opacity));
+		shade.setColorAt(.52, QColor(0, 0, 0, opacity));
+		shade.setColorAt(.72, QColor(0, 0, 0, opacity / 3));
+		shade.setColorAt(.90, QColor(0, 0, 0, opacity));
+		p.fillRect(rect, shade);
+		p.restore();
+	}
 	if (!_lifted) {
 		paintFace(p);
 	}
@@ -14036,7 +14194,7 @@ void Card::paintFace(Painter &p) {
 		_name.drawElided(q, layout.nameLeft, layout.nameTop, layout.nameMax);
 
 		if (!_addressLine1.isEmpty()) {
-			q.setPen(ink);
+			q.setPen(hasArtwork() ? QColor(255, 255, 255, 216) : ink);
 			q.setFont(layout.addressFont);
 			q.save();
 			q.translate(layout.addressBaseline, st::walletCardAddressSkip);
@@ -14046,7 +14204,11 @@ void Card::paintFace(Painter &p) {
 			q.restore();
 		}
 	};
-	_look.paintForeground(p, QRect(QPoint(), size), foreground);
+	if (hasArtwork()) {
+		foreground(p, Qt::white);
+	} else {
+		_look.paintForeground(p, QRect(QPoint(), size), foreground);
+	}
 }
 
 Content::Content(
@@ -14742,6 +14904,7 @@ void Content::setupPinned() {
 		this,
 		_show,
 		CardNameValue(&_show->session()));
+	_card->setupArtwork(_show->session().userId().bare, true);
 	_card->setGeometry(Ui::MapFrom(
 		this,
 		_cardPlaceholder,
@@ -14996,6 +15159,7 @@ void Content::setupProtectRow() {
 void Content::setupBalance() {
 	_ink = std::make_unique<BalanceInk>();
 	_ink->setMarkTint([=] { return _card->markTint(*_ink); });
+	_ink->setArtworkContrast([=] { return _card->hasArtwork(); });
 
 	_pinnedBalance = Ui::CreateChild<Ui::RpWidget>(_pinned);
 	_pinnedBalance->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -15055,7 +15219,7 @@ void Content::setupBalance() {
 			},
 		});
 	const auto paintInkAndStickers = [=](
-			QPainter &p,
+			Painter &p,
 			const CardFold &fold,
 			QRect clip) {
 		auto hq = PainterHighQualityEnabler(p);
@@ -15064,7 +15228,12 @@ void Content::setupBalance() {
 		}
 		if (fold.valid && fold.opacity > 0.) {
 			_cardStickers->paint(p, fold);
-			_cardForeground->paint(p, fold);
+			if (_card->hasArtwork()) {
+				_card->paintForeground(p, fold);
+				_ink->paint(p, fold, cardOutline(), clip, BalanceInkPart::Card);
+			} else {
+				_cardForeground->paint(p, fold);
+			}
 			_cardStickers->paintAbove(p, fold);
 			if (_cardEditor) {
 				_cardEditor->paint(p, fold);
@@ -15094,7 +15263,7 @@ void Content::setupBalance() {
 	_pinnedBalance->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
 		if (!_cardFloat->shown()) {
-			auto p = QPainter(_pinnedBalance);
+			auto p = Painter(_pinnedBalance);
 			paintInkAndStickers(p, cardFold(), clip);
 		}
 	}, _pinnedBalance->lifetime());
@@ -16382,11 +16551,15 @@ base::unique_qptr<Ui::RpWidget> CreateContent(
 	return base::make_unique_q<Content>(panel, std::move(show), palette);
 }
 
-object_ptr<Ui::RpWidget> MakeWalletCard(
+namespace {
+
+object_ptr<Ui::RpWidget> MakeWalletCardInternal(
 		QWidget *parent,
 		std::shared_ptr<Main::SessionShow> show,
 		std::shared_ptr<bool> markPlayed,
-		WalletCardArgs args) {
+		WalletCardArgs args,
+		rpl::producer<QImage> preview = nullptr,
+		rpl::producer<int> previewContrast = nullptr) {
 	auto result = object_ptr<Ui::FixedHeightWidget>(
 		parent,
 		st::walletCardHeight);
@@ -16401,6 +16574,20 @@ object_ptr<Ui::RpWidget> MakeWalletCard(
 			: CardNameValue(&show->session())),
 		std::move(args.address));
 	card->setAttribute(Qt::WA_TransparentForMouseEvents);
+	if (preview) {
+		std::move(preview) | rpl::on_next([=](QImage image) {
+			card->setPreviewArtwork(std::move(image));
+		}, card->lifetime());
+		std::move(previewContrast) | rpl::on_next([=](int value) {
+			card->setPreviewContrast(value);
+		}, card->lifetime());
+	}
+	if (args.appearanceUser) {
+		card->setupArtwork(
+			args.appearanceUser,
+			args.appearanceUser == show->session().userId().bare,
+			std::move(args.appearanceChanged));
+	}
 	if (args.look) {
 		std::move(args.look) | rpl::on_next([=](CardLook look) {
 			card->setLook(std::move(look));
@@ -16413,6 +16600,10 @@ object_ptr<Ui::RpWidget> MakeWalletCard(
 	overlay->raise();
 
 	const auto ink = raw->lifetime().make_state<BalanceInk>();
+	ink->setArtworkContrast([=] { return card->hasArtwork(); });
+	card->invalidations() | rpl::on_next([=] {
+		overlay->update();
+	}, raw->lifetime());
 	{
 		const auto scope = WindowPaletteScope(raw);
 		ink->setOuterWidth(st::walletPanelSize.width());
@@ -16460,6 +16651,321 @@ object_ptr<Ui::RpWidget> MakeWalletCard(
 
 	return result;
 }
+
+[[nodiscard]] QString CardEditorText(const char *russian) {
+	return QString::fromUtf8(Mogram::Lang::Tr(russian));
+}
+
+[[nodiscard]] QPainterPath CardEditorPill(QRect rect) {
+	auto path = QPainterPath();
+	const auto radius = rect.height() / 2.;
+	path.addRoundedRect(QRectF(rect), radius, radius);
+	return path;
+}
+
+void PaintCardEditorPill(
+		not_null<Ui::PeerQrSurface*> surface,
+		not_null<Ui::RpWidget*> widget) {
+	surface->colorsValue() | rpl::on_next([=] {
+		widget->update();
+	}, widget->lifetime());
+	surface->addControl(widget, [=] { return CardEditorPill(widget->rect()); });
+	widget->paintOn([=](QPainter &p) {
+		auto hq = PainterHighQualityEnabler(p);
+		p.fillPath(CardEditorPill(widget->rect()), surface->colors().control);
+	});
+}
+
+void ShowCardAppearanceEditor(const std::shared_ptr<Main::SessionShow> &show) {
+	show->showBox(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setStyle(st::peerQrBox);
+		Mogram::BoxParts::RoundLayer(box);
+		box->setWidth(st::peerQrBoxWidth);
+		box->setNoContentMargin(true);
+		box->setCustomCornersFilling(RectPart::FullTop | RectPart::FullBottom);
+		box->verticalLayout()->resizeToWidth(st::peerQrBoxWidth);
+		const auto surface = box->addRow(
+			object_ptr<Ui::PeerQrSurface>(box, Ui::PeerQrDefaultAppearance()),
+			style::margins());
+		const auto user = show->session().userId().bare;
+		const auto path = CardAppearancePath(user);
+		const auto original = ReadCardArtwork(path);
+		const auto artwork = surface->lifetime().make_state<rpl::variable<QImage>>(
+			original);
+		const auto contrast = surface->lifetime().make_state<rpl::variable<int>>(
+			ArtworkContrast(original));
+		const auto changed = surface->lifetime().make_state<bool>(false);
+		const auto reset = surface->lifetime().make_state<bool>(false);
+		const auto apply = [=](QImage image) {
+			*reset = false;
+			*changed = true;
+			*artwork = std::move(image);
+		};
+
+		const auto titlePlate = Ui::CreateChild<Ui::RpWidget>(surface);
+		PaintCardEditorPill(surface, titlePlate);
+		const auto title = Ui::CreateChild<Ui::FlatLabel>(
+			surface,
+			CardEditorText("Оформление карты"),
+			st::peerQrTitle);
+		title->setTextColorOverride(st::windowFg->c);
+		const auto closePlate = Ui::CreateChild<Ui::RpWidget>(surface);
+		PaintCardEditorPill(surface, closePlate);
+		const auto close = Ui::CreateChild<Ui::IconButton>(closePlate, st::peerQrClose);
+		close->setAccessibleName(tr::lng_close(tr::now));
+		close->setClickedCallback([=] { box->closeBox(); });
+
+		const auto card = MakeWalletCardInternal(
+			surface,
+			show,
+			std::make_shared<bool>(true),
+			{
+				.address = CardAddressValue(&show->session()),
+				.look = OwnCardLookValue(&show->session()),
+			},
+			artwork->value(),
+			contrast->value()).release();
+		const auto toolbar = Ui::CreateChild<Ui::RpWidget>(surface);
+		PaintCardEditorPill(surface, toolbar);
+		const auto button = [=](int index, const style::icon &icon, QString text) {
+			const auto result = Ui::CreateChild<Ui::IconButton>(toolbar, st::peerQrColors);
+			result->setIconOverride(&icon, &icon);
+			result->move(index * st::peerQrColors.width, 0);
+			result->setAccessibleName(text);
+			result->setToolTip(text);
+			return result;
+		};
+		const auto background = button(0, st::menuIconPhoto, CardEditorText("Фон"));
+		const auto adjust = button(1, st::menuIconSettings, CardEditorText("Контрастность"));
+		const auto color = button(2, st::menuIconChangeColors, CardEditorText("Выбрать цвет"));
+		// Mogram: use the same masked, capsule-to-panel animation as Profile screenshot.
+		const auto panel = Ui::CreateChild<Ui::PeerQrPanel>(surface);
+		const auto content = Ui::CreateChild<Ui::RpWidget>(panel);
+		panel->setContent(content, Ui::PeerQrPanelContent::Masked);
+		const auto backgroundControls = Ui::CreateChild<Ui::RpWidget>(content);
+		const auto imageButton = Ui::CreateChild<Ui::RoundButton>(
+			backgroundControls,
+			rpl::single(CardEditorText("Выбрать картинку")),
+			Mogram::BoxParts::PillLight());
+		const auto resetButton = Ui::CreateChild<Ui::RoundButton>(
+			backgroundControls,
+			rpl::single(CardEditorText("Сбросить фон карты")),
+			Mogram::BoxParts::PillAttention());
+		const auto slider = Ui::CreateChild<Ui::MediaSlider>(
+			content,
+			st::defaultContinuousSlider);
+		slider->setAlwaysDisplayMarker(true);
+		slider->setAccessibleName(CardEditorText("Контрастность"));
+		const auto colorScroll = Ui::CreateChild<Ui::ScrollArea>(
+			content,
+			st::peerQrPanelScroll);
+		// ColorEditor ignores its constructor parent. ScrollArea reparents it
+		// into its viewport before it can be shown.
+		const auto picker = colorScroll->setOwnedWidget(object_ptr<ColorEditor>(
+			nullptr,
+			ColorEditor::Mode::RGBA,
+			QColor(36, 36, 38)));
+		enum class Panel { Background, Contrast, Color };
+		const auto mode = surface->lifetime().make_state<Panel>(Panel::Background);
+		const auto progress = surface->lifetime().make_state<float64>(0.);
+		const auto relayout = [=] {
+			const auto width = surface->width();
+			const auto skip = st::peerQrButtonSkip;
+			const auto pad = style::ConvertScale(12);
+			const auto header = close->height();
+			title->resizeToNaturalWidth(std::max(width - header - 3 * skip - 2 * pad, 0));
+			title->move(skip + pad, skip + (header - title->height()) / 2);
+			titlePlate->setGeometry(title->geometry().adjusted(
+				-pad, -style::ConvertScale(6), pad, style::ConvertScale(6)));
+			closePlate->setGeometry(width - skip - close->width(), skip,
+				close->width(), header);
+			const auto cardWidth = std::clamp(width - 2 * skip, 0, PanelCardWidth());
+			const auto cardTop = skip + header + st::peerQrCardSkip;
+			card->setGeometry((width - cardWidth) / 2, cardTop,
+				cardWidth, st::walletCardHeight);
+			const auto panelHeight = (*mode == Panel::Color)
+				? style::ConvertScale(220)
+				: (*mode == Panel::Background)
+				? style::ConvertScale(106)
+				: style::ConvertScale(66);
+			const auto closedRowTop = cardTop + st::walletCardHeight + st::peerQrCardSkip;
+			const auto expanded = std::max(panelHeight - header, 0);
+			const auto rowTop = closedRowTop + qRound(expanded * (*progress));
+			const auto toolbarWidth = 3 * st::peerQrColors.width;
+			toolbar->setGeometry(
+				(width - toolbarWidth) / 2, closedRowTop, toolbarWidth, header);
+			const auto panelWidth = std::max(width - 2 * skip, 0);
+			panel->setIslandRect(toolbar->geometry());
+			panel->setGeometry(skip, closedRowTop, panelWidth, panelHeight);
+			surface->resize(width, rowTop + header + skip);
+		};
+		content->sizeValue() | rpl::on_next([=](QSize size) {
+			const auto pad = style::ConvertScale(10);
+			const auto width = std::max(size.width() - 2 * pad, 0);
+			backgroundControls->setGeometry(content->rect().marginsRemoved(
+				{ pad, pad, pad, pad }));
+			imageButton->resizeToWidth(width);
+			imageButton->move(0, 0);
+			resetButton->resizeToWidth(width);
+			resetButton->move(0, imageButton->height() + style::ConvertScale(4));
+			slider->setGeometry(pad, (size.height() - style::ConvertScale(24)) / 2,
+				width, style::ConvertScale(24));
+			colorScroll->setGeometry(content->rect().marginsRemoved(
+				{ st::lineWidth, pad, st::lineWidth, pad }));
+			picker->resize(std::max(colorScroll->width(), 0), picker->height());
+		}, content->lifetime());
+		const auto dismiss = [=] {
+			if (panel->toggled()) {
+				panel->toggle(false, anim::type::normal);
+			}
+		};
+		const auto select = [=](Panel next) {
+			if (panel->toggled()) {
+				dismiss();
+				return;
+			}
+			*mode = next;
+			backgroundControls->setVisible(next == Panel::Background);
+			slider->setVisible(next == Panel::Contrast);
+			colorScroll->setVisible(next == Panel::Color);
+			relayout();
+			box->setCloseByEscape(false);
+			toolbar->hide();
+			panel->raise();
+			panel->toggle(true, anim::type::normal);
+		};
+		panel->progressValue() | rpl::on_next([=](float64 value) {
+			*progress = value;
+			relayout();
+			if (value == 0. && !panel->toggled()) {
+				toolbar->show();
+				Ui::PostponeCall(box, [=] {
+					if (!panel->toggled()) {
+						box->setCloseByEscape(true);
+					}
+				});
+			}
+		}, surface->lifetime());
+		panel->outsidePresses() | rpl::on_next(dismiss, surface->lifetime());
+		rpl::merge(
+			surface->events() | rpl::filter([](not_null<QEvent*> e) {
+				return e->type() == QEvent::MouseButtonPress;
+			}) | rpl::to_empty,
+			box->events() | rpl::filter([](not_null<QEvent*> e) {
+				return e->type() == QEvent::KeyPress
+					&& static_cast<QKeyEvent*>(e.get())->key() == Qt::Key_Escape;
+			}) | rpl::to_empty
+		) | rpl::on_next(dismiss, surface->lifetime());
+		surface->setCovered([=] { return panel->interiorRegion().translated(panel->pos()); });
+		surface->widthValue() | rpl::on_next(relayout, surface->lifetime());
+		contrast->value() | rpl::on_next([=](int value) {
+			slider->setValue(value / float64(kMaxCardContrast));
+		}, slider->lifetime());
+		const auto changeContrast = [=](float64 value) {
+			if (!artwork->current().isNull()) {
+				*contrast = qRound(value * kMaxCardContrast);
+				*changed = true;
+				*reset = false;
+			}
+		};
+		slider->setChangeProgressCallback(changeContrast);
+		slider->setChangeFinishedCallback(changeContrast);
+		artwork->value() | rpl::on_next([=](const QImage &image) {
+			adjust->setDisabled(image.isNull());
+			if (image.isNull() && *mode == Panel::Contrast) {
+				dismiss();
+			}
+		}, adjust->lifetime());
+		adjust->setClickedCallback([=] { select(Panel::Contrast); });
+		color->setClickedCallback([=] {
+			const auto &image = artwork->current();
+			if (image.size() == QSize(1, 1)) {
+				picker->setCurrent(image.pixelColor(0, 0));
+				picker->showColor(image.pixelColor(0, 0));
+			}
+			select(Panel::Color);
+		});
+		picker->colorValue() | rpl::skip(1) | rpl::on_next([=](QColor value) {
+			if (panel->toggled() && *mode == Panel::Color) {
+				auto image = QImage(1, 1, QImage::Format_RGB32);
+				image.fill(value);
+				apply(std::move(image));
+			}
+		}, picker->lifetime());
+		background->setClickedCallback([=] { select(Panel::Background); });
+		imageButton->setClickedCallback([=] {
+			FileDialog::GetOpenPath(
+				box.get(),
+				CardEditorText("Выбрать картинку"),
+				u"PNG, JPEG, WebP (*.png *.jpg *.jpeg *.webp)"_q,
+				crl::guard(box, [=](FileDialog::OpenResult &&result) {
+					auto image = QImage();
+					if (!result.remoteContent.isEmpty()) {
+						auto buffer = QBuffer(&result.remoteContent);
+						buffer.open(QIODevice::ReadOnly);
+						if (buffer.size() <= kCardImageBytes) {
+							image = ReadCardArtwork(buffer);
+						}
+					} else if (!result.paths.isEmpty()) {
+						image = ReadCardArtwork(result.paths.front());
+					} else {
+						return;
+					}
+					if (image.isNull()) {
+						show->showToast(CardEditorText("Не удалось открыть фон карты"));
+					} else {
+						apply(std::move(image));
+					}
+				}));
+		});
+		resetButton->setClickedCallback([=] {
+			*changed = true;
+			*reset = true;
+			*artwork = QImage();
+			*contrast = kDefaultCardContrast;
+			dismiss();
+		});
+		box->boxClosing() | rpl::on_next([=] {
+			if (*changed) {
+				if (*reset) {
+					auto file = QFile(path);
+					if (file.exists() && !file.remove()) {
+						show->showToast(CardEditorText("Не удалось сбросить фон карты"));
+						return;
+					}
+					CardAppearanceChanges().fire_copy(user);
+				} else {
+					auto image = artwork->current();
+					image.setText(u"MogramContrast"_q, QString::number(contrast->current()));
+					if (!SaveCardArtwork(show, image)) {
+						return;
+					}
+				}
+			}
+		}, box->lifetime());
+		surface->colorsValue() | rpl::on_next([=](const Ui::PeerQrColors &colors) {
+			panel->setColors(colors.control, colors.glass);
+			for (const auto icon : { close, background, adjust, color }) {
+				icon->setIconColorOverride(colors.foreground);
+			}
+		}, surface->lifetime());
+	}));
+}
+
+} // namespace
+
+object_ptr<Ui::RpWidget> MakeWalletCard(
+		QWidget *parent,
+		std::shared_ptr<Main::SessionShow> show,
+		std::shared_ptr<bool> markPlayed,
+		WalletCardArgs args) {
+	return MakeWalletCardInternal(
+		parent,
+		std::move(show),
+		std::move(markPlayed),
+		std::move(args));
+}
+
 
 object_ptr<Ui::RpWidget> MakeTransferCard(
 		QWidget *parent,
@@ -16626,6 +17132,10 @@ void AddAddressPlate(
 void FillMenu(
 		std::shared_ptr<Main::SessionShow> show,
 		const Ui::Menu::MenuCallback &addAction) {
+	addAction(
+		CardEditorText("Оформление карты"),
+		[=] { ShowCardAppearanceEditor(show); },
+		&st::menuIconChangeColors);
 	const auto currency = show->session().wallet().rates().current().currency;
 	addAction(
 		(Ui::Text::FixAmpersandInAction(

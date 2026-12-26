@@ -92,6 +92,8 @@ struct WalletCardArgs {
 	rpl::producer<int64> balanceNano;
 	rpl::producer<QString> fiat;
 	rpl::producer<CardLook> look;
+	uint64 appearanceUser = 0;
+	Fn<void()> appearanceChanged;
 };
 
 [[nodiscard]] object_ptr<Ui::RpWidget> MakeWalletCard(
