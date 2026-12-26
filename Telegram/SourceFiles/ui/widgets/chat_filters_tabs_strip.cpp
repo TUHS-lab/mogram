@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "menu/menu_mark_as_read.h"
 #include "main/main_session.h"
+#include "mogram/lang/mogram_lang.h"
 #include "settings/sections/settings_folders.h"
 #include "ui/widgets/menu/menu_action.h"
 #include "ui/filter_icons.h"
@@ -127,6 +128,10 @@ void ShowMenu(
 			[=] { return session->data().chatsList(); },
 			addAction);
 	}
+	addAction(
+		QString::fromUtf8(Mogram::Lang::Tr("Выделение папок сверху")),
+		[=] { Settings::ShowFolderHighlightBox(controller); },
+		&st::menuIconPalette);
 	if (state->menu->empty()) {
 		state->menu = nullptr;
 		return;

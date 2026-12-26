@@ -9,6 +9,7 @@
 #include "mogram/settings/mogram_settings.h"
 #include "mogram/music/mogram_motion.h"
 #include "ui/style/style_core.h"
+#include "ui/widgets/chat_filters_tabs_slider.h"
 #include "ui/style/style_core_palette.h"
 #include "styles/palette.h"
 
@@ -387,6 +388,19 @@ bool UseMaterial3() {
 }
 
 void RegisterSettings() {
+	// Mogram: стиль выделения активной папки сверху (из mokaGram).
+	auto folderHighlights = QStringList();
+	for (const auto style : Ui::kChatsFiltersHighlights) {
+		folderHighlights.push_back(Ui::ChatsFiltersHighlightLabel(style));
+	}
+	S::Register({
+		.key = Ui::kChatsFiltersHighlightKey,
+		.title = QString::fromUtf8(Lang::Tr("Выделение папок сверху")),
+		.kind = S::Kind::Choice,
+		.defaultValue = int(Ui::ChatsFiltersHighlight::Underline),
+		.choices = std::move(folderHighlights),
+		.hidden = true,
+	});
 	const auto section = QString::fromUtf8(Mogram::Lang::Tr("Пузыри сообщений"));
 	const auto add = [&](S::Entry entry) {
 		entry.section = section;

@@ -152,14 +152,13 @@ protected:
 	int resizeGetHeight(int newWidth) override;
 
 	void startRipple(int sectionIndex) override;
+	virtual QImage prepareRippleMask(int sectionIndex, const Section &section);
 
 	std::vector<float64> countSectionsWidths(int newWidth) const;
 
 private:
 	const style::TextStyle &getLabelStyle() const override;
 	int getAnimationDuration() const override;
-	QImage prepareRippleMask(int sectionIndex, const Section &section);
-
 	void resizeSections(int newWidth);
 
 	const style::SettingsSlider &_st;
