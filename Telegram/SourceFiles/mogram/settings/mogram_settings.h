@@ -80,7 +80,7 @@ void ResetSection(const QString &section);
 void Load();
 void Save();
 
-// Экспорт и импорт набора настроек (.mogset, JSON).
+// Экспорт и импорт набора настроек (.mokaset, JSON).
 [[nodiscard]] QByteArray Export();
 bool Import(const QByteArray &data, QString *error = nullptr);
 

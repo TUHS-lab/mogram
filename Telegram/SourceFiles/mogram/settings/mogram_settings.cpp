@@ -160,8 +160,8 @@ void ResetKey(const QString &key) {
 [[nodiscard]] QByteArray BuildFile(const QJsonObject &values, bool exported) {
 	auto root = QJsonObject();
 	if (exported) {
-		root.insert(u"format"_q, u"mogset"_q);
-		root.insert(u"app"_q, u"7.3.3-mog"_q);
+		root.insert(u"format"_q, u"mokaset"_q);
+		root.insert(u"app"_q, u"7.3.3-moka"_q);
 	}
 	root.insert(u"version"_q, kFormatVersion);
 	root.insert(u"values"_q, values);

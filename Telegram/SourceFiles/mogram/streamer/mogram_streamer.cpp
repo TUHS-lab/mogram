@@ -6,6 +6,7 @@
 #include "mogram/lang/mogram_lang.h"
 
 #include "mogram/settings/mogram_settings.h"
+#include "ui/text/text_utilities.h" // SingleCustomEmoji
 #include "ui/toast/toast.h"
 
 #include <rpl/distinct_until_changed.h>
@@ -26,6 +27,17 @@ namespace Mogram::Streamer {
 namespace {
 
 constexpr auto kDot = QChar(0x2022);
+
+// Кастомные эмодзи «глаза» в режиме стримера вместо точек.
+constexpr uint64 kEyeEmojis[] = {
+	5900005585356590879ULL,
+	5900152048036351481ULL,
+	5900005413557899377ULL,
+	5900208440956948235ULL,
+	5899790188451729197ULL,
+	5900075425819791378ULL,
+};
+constexpr auto kEyeCount = int(sizeof(kEyeEmojis) / sizeof(kEyeEmojis[0]));
 
 enum class CopyMode {
 	Real = 0,
@@ -181,6 +193,19 @@ TextWithEntities Mask(Field field, TextWithEntities real) {
 	}
 	real.text = std::move(masked);
 	return real;
+}
+
+// Маска ровно шестью глазами подряд: без разбиения на группы и зазоров.
+TextWithEntities MaskWithEmoji(Field field, const QString &real) {
+	auto result = TextWithEntities();
+	for (const auto id : kEyeEmojis) {
+		result.append(Ui::Text::SingleCustomEmoji(QString::number(id)));
+	}
+	return result;
+}
+
+TextWithEntities MaskWithEmoji(Field field, TextWithEntities real) {
+	return MaskWithEmoji(field, real.text);
 }
 
 QString ForCopy(Field field, const QString &real) {

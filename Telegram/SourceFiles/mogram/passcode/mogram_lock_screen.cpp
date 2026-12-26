@@ -25,7 +25,7 @@
 namespace Mogram::LockScreen {
 namespace {
 
-constexpr auto kName = "mogLockBackdrop";
+constexpr auto kName = "mokaLockBackdrop";
 constexpr auto kAppearDuration = crl::time(380);
 constexpr auto kShakeDuration = crl::time(420);
 

@@ -33,16 +33,6 @@
 #include <malloc.h>
 #endif // Q_OS_MAC
 
-#ifdef Q_OS_WIN
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif // NOMINMAX
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif // WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#endif // Q_OS_WIN
-
 namespace Mogram::Perf {
 namespace {
 
@@ -200,13 +190,10 @@ void Start() {
 		Data().idleEconomy = true;
 		Apply();
 		Trim();
-#ifdef Q_OS_WIN
-		// Окно не в фокусе: отдаём системе страницы, которые не нужны сейчас.
-		// Нужные вернутся сами, а диспетчер задач показывает честно меньше.
-		SetProcessWorkingSetSize(GetCurrentProcess(), SIZE_T(-1), SIZE_T(-1));
-#endif // Q_OS_WIN
 	});
 
+	// Mogram: on macOS trim once on background entry, not periodically.
+#ifndef Q_OS_MAC
 	static auto trimTimer = QTimer();
 	trimTimer.setTimerType(Qt::VeryCoarseTimer);
 	trimTimer.setInterval(int(kTrimActive));
@@ -215,6 +202,7 @@ void Start() {
 		trimTimer.setInterval(int(Data().looking ? kTrimActive : kTrimIdle));
 	});
 	trimTimer.start();
+#endif // Q_OS_MAC
 
 	QObject::connect(qApp, &QGuiApplication::applicationStateChanged, [](
 			Qt::ApplicationState state) {

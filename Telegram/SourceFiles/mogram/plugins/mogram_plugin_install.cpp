@@ -4,6 +4,7 @@
 // mogram-id: 88dee111
 // Mogram: окно установки плагина при клике на файл .plugin в чате.
 #include "mogram/plugins/mogram_plugin_install.h"
+#include "mogram/appearance/mogram_appearance.h"
 #include "mogram/ui/mogram_box_parts.h"
 #include "mogram/misc/mogram_misc.h"
 #include "mogram/settings/mogram_settings_box.h"
@@ -22,7 +23,6 @@
 #include "data/stickers/data_custom_emoji.h"
 #include "apiwrap.h"
 #include "storage/localimageloader.h"
-#include "ui/wrap/padding_wrap.h"
 #include "ui/chat/attach/attach_prepare.h"
 #include "data/data_thread.h"
 #include "api/api_common.h"
@@ -292,15 +292,17 @@ void AddButtons(
 	const auto row = content->add(
 		object_ptr<Ui::RpWidget>(content),
 		QMargins(24, 22, 24, 22));
-	row->resize(row->width(), 48);
+	const auto &light = Appearance::UseMaterial3() ? stLight : st::defaultBoxButton;
+	const auto &active = Appearance::UseMaterial3() ? stActive : st::defaultActiveButton;
+	row->resize(row->width(), active.height);
 	const auto no = Ui::CreateChild<Ui::RoundButton>(
 		row,
 		rpl::single(cancelText),
-		stLight);
+		light);
 	const auto yes = Ui::CreateChild<Ui::RoundButton>(
 		row,
 		rpl::single(confirmText),
-		stActive);
+		active);
 	no->setClickedCallback(std::move(cancel));
 	yes->setClickedCallback(std::move(confirm));
 	row->widthValue() | rpl::on_next([=](int width) {
@@ -336,7 +338,6 @@ void FillInstallBox(
 		p.drawRoundedRect(box->rect(), style::ConvertScale(28), style::ConvertScale(28));
 	});
 	box->setWidth(st::boxWidth);
-	box->setNoContentMargin(true);
 	const auto content = box->verticalLayout();
 	const auto name = info.name.isEmpty() ? info.id : info.name;
 
@@ -423,10 +424,11 @@ void FillInstallBox(
 			info.description,
 			st::boxLabel);
 		panel->paintOn([=](QPainter &p) {
+			const auto radius = BoxParts::SurfaceRadius(22);
 			auto hq = PainterHighQualityEnabler(p);
 			p.setPen(Qt::NoPen);
 			p.setBrush(st::windowBg);
-			p.drawRoundedRect(panel->rect(), 22, 22);
+			p.drawRoundedRect(panel->rect(), radius, radius);
 		});
 		panel->widthValue() | rpl::on_next([=](int width) {
 			label->resizeToWidth(width - 36);
@@ -849,6 +851,16 @@ struct IconState {
 		not_null<QWidget*> parent,
 		int kind,
 		Fn<void()> callback) {
+	if (!Appearance::UseMaterial3()) {
+		return BoxParts::MakeRoundButton(
+			parent,
+			(kind == 1)
+				? BoxParts::RoundIcon::Close
+				: (kind == 2)
+				? BoxParts::RoundIcon::Menu
+				: BoxParts::RoundIcon::Search,
+			std::move(callback));
+	}
 	const auto button = Ui::CreateChild<Ui::AbstractButton>(parent.get());
 	button->resize(36, 36);
 	button->setPointerCursor(true);
@@ -1076,7 +1088,8 @@ Card AddPluginCard(
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
 		p.setBrush(st::windowBg);
-		p.drawRoundedRect(panel->rect(), 22, 22);
+		const auto radius = BoxParts::SurfaceRadius(22);
+		p.drawRoundedRect(panel->rect(), radius, radius);
 		auto line = st::windowSubTextFg->c;
 		line.setAlpha(36);
 		p.fillRect(
@@ -1136,15 +1149,7 @@ void RoundedKeepButtons(
 		not_null<Ui::GenericBox*> box,
 		const style::Box &base) {
 	box->setStyle(base);
-	// Скругление рисует сама подложка окна, вместе с кнопками внизу.
-	const auto apply = [=] {
-		if (const auto layer = box->parentWidget()) {
-			layer->setProperty("mog-radius", 28);
-			layer->update();
-		}
-	};
-	apply();
-	base::call_delayed(0, box, apply);
+	BoxParts::RoundLayer(box);
 }
 
 void RoundedWindow(not_null<Ui::GenericBox*> box) {
@@ -1246,7 +1251,8 @@ void WelcomeBox(
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
 		p.setBrush(st::windowBg);
-		p.drawRoundedRect(card->rect(), 22, 22);
+		const auto radius = BoxParts::SurfaceRadius(22);
+		p.drawRoundedRect(card->rect(), radius, radius);
 		auto line = st::windowSubTextFg->c;
 		line.setAlpha(36);
 		for (const auto y : *lines) {
@@ -1322,19 +1328,21 @@ void WelcomeBox(
 	const auto buttons = content->add(
 		object_ptr<Ui::RpWidget>(content),
 		QMargins(14, 0, 14, 16));
-	buttons->resize(buttons->width(), 40);
+	const auto &active = Appearance::UseMaterial3() ? stBig : st::defaultActiveButton;
+	const auto &secondary = Appearance::UseMaterial3() ? stSoft : st::defaultBoxButton;
+	buttons->resize(buttons->width(), active.height);
 	const auto plugins = Ui::CreateChild<Ui::RoundButton>(
 		buttons,
 		rpl::single(U(Mogram::Lang::Tr("Плагины"))),
-		stSoft);
+		secondary);
 	const auto more = Ui::CreateChild<Ui::RoundButton>(
 		buttons,
 		rpl::single(U(Mogram::Lang::Tr("Настройки"))),
-		stSoft);
+		secondary);
 	const auto done = Ui::CreateChild<Ui::RoundButton>(
 		buttons,
 		rpl::single(U(Mogram::Lang::Tr("Готово"))),
-		stBig);
+		active);
 	plugins->setClickedCallback([=] {
 		box->closeBox();
 		if (const auto strong = weak.get()) {
@@ -1376,10 +1384,7 @@ void PluginsBox(
 	};
 
 	// Шапка: закрыть слева, поиск справа.
-	const auto header = content->add(
-		object_ptr<Ui::RpWidget>(content),
-		QMargins(10, 10, 10, 0));
-	header->resize(header->width(), 40);
+	const auto header = BoxParts::AddHeaderRow(content);
 	const auto close = MakeRoundButton(
 		header,
 		true,
@@ -1410,7 +1415,8 @@ void PluginsBox(
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
 		p.setBrush(st::windowBg);
-		p.drawRoundedRect(pill->rect(), 18, 18);
+		const auto radius = BoxParts::SurfaceRadius(18);
+		p.drawRoundedRect(pill->rect(), radius, radius);
 	});
 	const auto field = Ui::CreateChild<Ui::InputField>(
 		header,
@@ -1442,7 +1448,11 @@ void PluginsBox(
 		EngineEnabled());
 	const auto engine = content->add(
 		object_ptr<Ui::RpWidget>(content),
-		QMargins(14, 8, 14, 4));
+		QMargins(
+			style::ConvertScale(14),
+			0,
+			style::ConvertScale(14),
+			style::ConvertScale(4)));
 	engine->resize(engine->width(), 56);
 	const auto engineLabel = Ui::CreateChild<Ui::FlatLabel>(
 		engine,
@@ -1459,7 +1469,8 @@ void PluginsBox(
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
 		p.setBrush(st::windowBg);
-		p.drawRoundedRect(engine->rect(), 28, 28);
+		const auto radius = BoxParts::SurfaceRadius(28);
+		p.drawRoundedRect(engine->rect(), radius, radius);
 	});
 	engine->widthValue() | rpl::on_next([=](int width) {
 		engineLabel->move(22, (engine->height() - engineLabel->height()) / 2);

@@ -41,6 +41,8 @@ void ShowCustomizeBox(Window::SessionController *controller);
 void ShowSettingsPage(
 	Window::SessionController *controller,
 	const QString &page);
+// Окно «Поддержать разработку» (как у вкладки «Важное»).
+void ShowSupportBox(Window::SessionController *controller);
 void StartDebugCommands();
 
 // Открывает «Кастомизацию» сразу с поиском по тексту (например, по названию плагина).
@@ -61,7 +63,7 @@ bool PaintPackIcon(
 
 // Значок строки настроек из набора iOSTelegram; nullptr, если для значка
 // нет пары или набор ещё не загрузился.
-// Отдельный значок: строка «Настройки Mogram» с эмодзи из набора mymog.
+// Отдельный значок: строка «Настройки Mogram» с эмодзи из набора mymoka.
 [[nodiscard]] const style::icon &OwnRowIcon();
 [[nodiscard]] std::unique_ptr<Ui::Text::CustomEmoji> RowIconEmoji(
 	const void *icon,
