@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/TUHS-lab/mogram/releases/latest"><img src="https://img.shields.io/badge/release-v0.2.1-0a84ff?style=for-the-badge&labelColor=282828" alt="Release v0.2.1"></a>
+  <a href="#download"><img src="https://img.shields.io/badge/build-from%20source-0a84ff?style=for-the-badge&labelColor=282828" alt="Build from source"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-8e8e93?style=for-the-badge&labelColor=282828" alt="GPLv3"></a>
   <a href="https://t.me/tuhss"><img src="https://img.shields.io/badge/author-@tuhss-8e8e93?style=for-the-badge&labelColor=282828&logo=telegram&logoColor=white" alt="@tuhss"></a>
 </p>
@@ -41,11 +41,11 @@ Everything lives in one place: **Settings → Mogram Settings**. Details: [docs/
 
 ## Download
 
-There are no ready builds of the latest version: build Mogram yourself for your system. The old [v0.2.1](https://github.com/TUHS-lab/mogram/releases/tag/v0.2.1) Windows archive is outdated and lacks the current features.
+There are no ready builds of the latest version: build Mogram yourself for your system. Older archives were removed from the releases because they are outdated.
 
 | System | How to get it |
 |---|---|
-| **Windows x64** | [docs/building-win.md](docs/building-win.md) |
+| **Windows x64** | [docs/WINDOWS.md](docs/WINDOWS.md) |
 | **macOS** | one command: [docs/MACOS.md](docs/MACOS.md) |
 | **Linux x86_64** | one command, Docker does the rest: [docs/LINUX.md](docs/LINUX.md) |
 

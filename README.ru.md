@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/TUHS-lab/mogram/releases/latest"><img src="https://img.shields.io/badge/%D1%80%D0%B5%D0%BB%D0%B8%D0%B7-v0.2.0-0a84ff?style=for-the-badge&labelColor=282828" alt="Релиз v0.2.0"></a>
+  <a href="#%D1%81%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C"><img src="https://img.shields.io/badge/%D1%81%D0%B1%D0%BE%D1%80%D0%BA%D0%B0-%D0%B8%D0%B7%20%D0%B8%D1%81%D1%85%D0%BE%D0%B4%D0%BD%D0%B8%D0%BA%D0%BE%D0%B2-0a84ff?style=for-the-badge&labelColor=282828" alt="Сборка из исходников"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/%D0%BB%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F-GPLv3-8e8e93?style=for-the-badge&labelColor=282828" alt="GPLv3"></a>
   <a href="https://t.me/tuhss"><img src="https://img.shields.io/badge/%D0%B0%D0%B2%D1%82%D0%BE%D1%80-@tuhss-8e8e93?style=for-the-badge&labelColor=282828&logo=telegram&logoColor=white" alt="@tuhss"></a>
 </p>
@@ -41,11 +41,11 @@
 
 ## Скачать
 
-Готовой сборки последней версии нет: соберите Mogram сами под свою систему. Старый архив [v0.2.1](https://github.com/TUHS-lab/mogram/releases/tag/v0.2.1) для Windows устарел и без текущих функций.
+Готовой сборки последней версии нет: соберите Mogram сами под свою систему. Старые архивы убраны из релизов, они устарели.
 
 | Система | Как получить |
 |---|---|
-| **Windows x64** | [docs/building-win.md](docs/building-win.md) |
+| **Windows x64** | [docs/WINDOWS.md](docs/WINDOWS.md) |
 | **macOS** | одна команда: [docs/MACOS.md](docs/MACOS.md) |
 | **Linux x86_64** | одна команда, остальное делает Docker: [docs/LINUX.md](docs/LINUX.md) |
 
