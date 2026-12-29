@@ -9,6 +9,11 @@
 #include <QtGui/QImage>
 
 class PeerData;
+class QPainter;
+
+namespace Window {
+class SessionController;
+} // namespace Window
 
 namespace Mogram::Avatar {
 
@@ -30,5 +35,15 @@ private:
 
 // Вырезает форму из квадратной картинки (сглаженный край).
 [[nodiscard]] QImage ApplyShape(const QImage &square, int shape);
+
+void PaintDecoration(
+	QPainter &painter,
+	const PeerData *peer,
+	const QRect &avatar,
+	bool profile = false);
+
+[[nodiscard]] uint64 DecorationRevision();
+
+void ToggleToilets(not_null<Window::SessionController*> controller);
 
 } // namespace Mogram::Avatar

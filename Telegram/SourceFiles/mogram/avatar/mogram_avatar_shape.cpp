@@ -12,18 +12,28 @@
 #include "data/data_user.h"
 #include "mogram/settings/mogram_settings.h"
 #include "mogram/ui/mogram_box_parts.h"
+#include "mainwindow.h"
+#include "media/audio/media_audio_track.h"
+#include "ui/unread_badge.h"
+
+#include <QtCore/QRandomGenerator>
+#include <QtCore/QTimer>
+#include "styles/style_layers.h"
 #include "ui/layers/generic_box.h"
+#include "ui/widgets/labels.h"
+#include "window/window_session_controller.h"
+
+#include <QtWidgets/QApplication>
+
 #include "ui/painter.h"
 #include "ui/rect.h"
 #include "ui/userpic_view.h"
 #include "ui/vertical_list.h"
 #include "ui/widgets/buttons.h"
-#include "ui/widgets/labels.h"
 #include "ui/widgets/scroll_area.h"
 #include "ui/wrap/vertical_layout.h"
 #include "window/window_controller.h"
 
-#include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_widgets.h"
 
@@ -37,6 +47,10 @@
 
 #include <array>
 #include <cmath>
+
+namespace Mogram::Badges {
+[[nodiscard]] Ui::BotVerifyDetails Synthetic(not_null<UserData*> user);
+} // namespace Mogram::Badges
 
 namespace Mogram::Avatar {
 namespace {
@@ -52,6 +66,99 @@ constexpr auto kCategoryNames = std::array{
 };
 constexpr auto kForumCategory = 4;
 int CurrentShape = 0;
+
+enum class Toilets { Original, Verified, Off };
+
+auto ToiletMode = Toilets::Original;
+uint64 ToiletRevision = 0;
+
+[[nodiscard]] const QImage &ToiletImage() {
+	static const auto image = QImage(u":/gui/art/moka_avatar_toilet.png"_q);
+	return image;
+}
+
+void PlayFlush(not_null<Window::SessionController*> controller) {
+	const auto body = controller->widget()->bodyWidget();
+	const auto stage = Ui::CreateChild<Ui::RpWidget>(body);
+	stage->setAttribute(Qt::WA_TransparentForMouseEvents);
+	stage->setGeometry(body->rect());
+	stage->show();
+	stage->raise();
+	body->sizeValue() | rpl::on_next([=](QSize size) {
+		stage->setGeometry(QRect(QPoint(), size));
+	}, stage->lifetime());
+
+	auto sound = Media::Audio::Current().createTrack();
+	sound->fillFromFile(u":/gui/art/moka_toilet_flush.wav"_q);
+	if (!sound->failed()) {
+		sound->playOnce(0.8);
+		stage->lifetime().make_state<std::unique_ptr<Media::Audio::Track>>(
+			std::move(sound));
+	}
+
+	struct Drop {
+		double x;
+		double width;
+		double delay;
+		double duration;
+		double tilt;
+	};
+	auto drops = std::array<Drop, 96>();
+	auto &random = *QRandomGenerator::global();
+	for (auto &drop : drops) {
+		drop = {
+			.x = random.generateDouble(),
+			.width = 0.035 + random.generateDouble() * 0.065,
+			.delay = random.generateDouble() * 1.4,
+			.duration = 0.8 + random.generateDouble() * 0.7,
+			.tilt = -45. + random.generateDouble() * 90.,
+		};
+	}
+	const auto started = crl::now();
+	stage->paintOn([=](QPainter &p) {
+		static const auto image = QImage(u":/gui/art/moka_skibidi_rain.png"_q);
+		if (image.isNull()) {
+			return;
+		}
+		const auto elapsed = (crl::now() - started) / 1000.;
+		p.setRenderHint(QPainter::SmoothPixmapTransform);
+		for (const auto &drop : drops) {
+			const auto progress = (elapsed - drop.delay) / drop.duration;
+			if (progress < 0. || progress > 1.) {
+				continue;
+			}
+			const auto width = stage->width() * drop.width;
+			const auto height = image.height() * width / image.width();
+			const auto y = -height + (stage->height() + 2. * height)
+				* progress * (0.65 + 0.35 * progress);
+			p.save();
+			p.translate(stage->width() * drop.x, y);
+			p.rotate(drop.tilt * (progress - 0.5));
+			p.drawImage(QRectF(-width / 2., -height / 2., width, height), image);
+			p.restore();
+		}
+	});
+	const auto timer = new QTimer(stage);
+	timer->setTimerType(Qt::PreciseTimer);
+	QObject::connect(timer, &QTimer::timeout, stage, [=] {
+		if (crl::now() - started >= 3000) {
+			stage->deleteLater();
+		} else {
+			stage->update();
+		}
+	});
+	timer->start(16);
+}
+
+void SetToilets(Toilets mode) {
+	ToiletMode = mode;
+	++ToiletRevision;
+	for (const auto widget : QApplication::allWidgets()) {
+		if (widget->isVisible()) {
+			widget->update();
+		}
+	}
+}
 
 [[nodiscard]] QString U(const char *text) {
 	return QString::fromUtf8(text);
@@ -726,6 +833,91 @@ Scope::~Scope() {
 
 QImage ApplyShape(const QImage &square, int shape) {
 	return MaskPhoto(square, UnitPath(shape));
+}
+
+void PaintDecoration(
+		QPainter &painter,
+		const PeerData *peer,
+		const QRect &avatar,
+		bool profile) {
+	if (!peer || avatar.isEmpty() || ToiletMode == Toilets::Off) {
+		return;
+	}
+	const auto user = peer->asUser();
+	const auto original = user
+		&& !user->username().compare(u"litteraliy"_q, Qt::CaseInsensitive);
+	const auto badge = (ToiletMode == Toilets::Verified)
+		? peer->botVerifyDetails()
+		: nullptr;
+	const auto verified = ToiletMode == Toilets::Verified
+		&& (peer->isVerified()
+			|| (badge && badge->iconId)
+			|| (user && Mogram::Badges::Synthetic(const_cast<UserData*>(user)).iconId));
+	if (!original && !verified) {
+		return;
+	}
+	const auto &image = ToiletImage();
+	if (image.isNull()) {
+		return;
+	}
+	// Keep the base on the hairline, even when a cached avatar has no
+	// padding above it. Fit the full image into the available height.
+	const auto bottom = avatar.top() + avatar.height() / (profile ? 8 : 3);
+	const auto top = std::max(
+		painter.window().top(),
+		avatar.top() - avatar.height() / (profile ? 2 : 5));
+	const auto availableHeight = bottom - top;
+	if (availableHeight <= 0) {
+		return;
+	}
+	const auto size = image.size().scaled(
+		QSize(avatar.width() * (profile ? 2 : 3) / 5, availableHeight),
+		Qt::KeepAspectRatio);
+	if (size.isEmpty()) {
+		return;
+	}
+	const auto position = QPoint(
+		avatar.x() + (avatar.width() - size.width()) / 2,
+		bottom - size.height());
+	painter.save();
+	painter.setRenderHint(QPainter::SmoothPixmapTransform);
+	painter.drawImage(QRect(position, size), image);
+	painter.restore();
+}
+
+uint64 DecorationRevision() {
+	return ToiletRevision;
+}
+
+void ToggleToilets(not_null<Window::SessionController*> controller) {
+	if (ToiletMode != Toilets::Verified) {
+		SetToilets(Toilets::Verified);
+		return;
+	}
+	controller->show(Box([weak = base::make_weak(controller.get())](
+			not_null<Ui::GenericBox*> box) {
+		Mogram::BoxParts::RoundLayer(box);
+		box->addRow(object_ptr<Ui::FlatLabel>(
+			box,
+			u"ты ТОЧНО хочешь убрать унитаз? я бы тебе не советовал…"_q,
+			st::boxLabel));
+		box->addLeftButton(rpl::single(u"да…"_q), [=] {
+			const auto strong = weak.get();
+			box->closeBox();
+			SetToilets(Toilets::Off);
+			if (strong) {
+				PlayFlush(strong);
+				strong->showToast(u"смыто."_q);
+			}
+		});
+		box->addButton(rpl::single(u"НЕТ!"_q), [=] {
+			const auto strong = weak.get();
+			box->closeBox();
+			if (strong) {
+				strong->showToast(u"вот и славно… больше не пробуй убрать его."_q);
+			}
+		}, st::attentionBoxButton);
+	}));
 }
 
 } // namespace Mogram::Avatar
