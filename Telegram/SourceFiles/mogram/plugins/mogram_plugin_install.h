@@ -97,6 +97,8 @@ void RoundedWindow(not_null<Ui::GenericBox*> box);
 void RoundedKeepButtons(
 	not_null<Ui::GenericBox*> box,
 	const style::Box &base);
+inline constexpr auto kMaterialHeaderButtonSize = 36;
+
 [[nodiscard]] not_null<Ui::AbstractButton*> MakeHeaderButton(
 	not_null<QWidget*> parent,
 	bool close,

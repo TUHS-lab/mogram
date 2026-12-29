@@ -1412,19 +1412,13 @@ std::string PluginsDir() {
 #endif
 }
 
-// Каталог плагинов без единой записи: движок не нужен, Python не поднимаем.
+// Запускаем Python только при наличии файлов плагинов.
 [[nodiscard]] bool HasInstalledPlugins() {
 	const auto dir = QDir(QString::fromStdString(PluginsDir()));
-	if (!dir.exists()) {
-		return false;
-	}
-	const auto entries = dir.entryList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot);
-	for (const auto &name : entries) {
-		if (!name.startsWith(QLatin1Char('.'))) {
-			return true;
-		}
-	}
-	return false;
+	return !dir.entryList(
+		{ QStringLiteral("*.plugin") },
+		QDir::Files | QDir::Hidden | QDir::CaseSensitive,
+		QDir::Unsorted).isEmpty();
 }
 
 int StartEngine(LogFn log);

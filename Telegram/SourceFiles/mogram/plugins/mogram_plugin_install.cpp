@@ -862,7 +862,7 @@ struct IconState {
 			std::move(callback));
 	}
 	const auto button = Ui::CreateChild<Ui::AbstractButton>(parent.get());
-	button->resize(36, 36);
+	button->resize(kMaterialHeaderButtonSize, kMaterialHeaderButtonSize);
 	button->setPointerCursor(true);
 	button->paintRequest(
 	) | rpl::on_next([=] {
@@ -913,7 +913,6 @@ Card AddPluginCard(
 		? id
 		: entry.value("name").toString();
 	const auto fileName = entry.value("file").toString();
-	const auto pinned = entry.value("pinned").toBool();
 	auto description = entry.value("description").toString();
 	const auto author = entry.value("author").toString();
 	if (entry.value("state").toString() == "error") {
@@ -1059,13 +1058,22 @@ Card AddPluginCard(
 	const auto open = MakeIconButton(panel, st::menuIconShowInFolder, [=] {
 		File::ShowInFolder(path);
 	});
-	const auto pin = MakeIconButton(
-		panel,
-		pinned ? st::menuIconUnpin : st::menuIconPin,
-		[=] {
-			SetPinned(id.toStdString(), !pinned);
-			refresh();
-		});
+	const auto pin = Ui::CreateChild<Ui::AbstractButton>(panel);
+	pin->resize(share->size());
+	pin->setPointerCursor(true);
+	const auto pinned = pin->lifetime().make_state<bool>(
+		entry.value("pinned").toBool());
+	pin->paintRequest() | rpl::on_next([=] {
+		auto p = QPainter(pin);
+		const auto &icon = *pinned ? st::menuIconUnpin : st::menuIconPin;
+		icon.paintInCenter(p, pin->rect());
+	}, pin->lifetime());
+	pin->setClickedCallback([=] {
+		if (SetPinned(id.toStdString(), !*pinned)) {
+			*pinned = !*pinned;
+			pin->update();
+		}
+	});
 	Ui::AbstractButton *gear = nullptr;
 	if (entry.value("has_settings").toBool()) {
 		gear = MakeIconButton(panel, st::menuIconSettings, [=] {

@@ -1411,7 +1411,7 @@ std::string CurrentChat(const QJsonObject &) {
 		const auto window = Core::App().activeWindow();
 		const auto controller = window ? window->sessionController() : nullptr;
 		const auto history = controller
-			? controller->activeChatCurrent().history()
+			? controller->activeChatCurrent().owningHistory()
 			: nullptr;
 		if (!history) {
 			return Reply(false, U(Mogram::Lang::Tr("чат не открыт")));
