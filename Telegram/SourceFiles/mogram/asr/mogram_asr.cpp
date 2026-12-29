@@ -302,7 +302,7 @@ void Recognize(
 		return;
 	}
 	// Песни: шире поиск, а известный текст подсказывает модели слова песни.
-	constexpr auto kSongBeam = 8;
+	constexpr auto kSongBeam = 4;
 	constexpr auto kLyricsBoost = 1.2f;
 	const auto file = std::unique_ptr<tinyasr_file, decltype(&tinyasr_file_free)>(
 		!music
