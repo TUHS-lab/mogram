@@ -453,22 +453,24 @@ void ProcessGhostPages() {
 	if (queue.pending.empty()) {
 		return;
 	}
+	// Mogram: finish queue bookkeeping before creating items. Callbacks
+	// can clear the queue synchronously when the user changes settings.
 	auto &page = queue.pending.front();
-	if (const auto session = page.session.get(); session && GhostsEnabled()) {
-		const auto end = std::min(page.offset + size_t(50), page.rows.size());
+	const auto session = page.session.get();
+	if (session && GhostsEnabled()) {
+		const auto end = std::min(page.offset + size_t(24), page.rows.size());
 		auto rows = std::vector<Snapshot>();
 		rows.reserve(end - page.offset);
 		while (page.offset != end) {
 			rows.push_back(std::move(page.rows[page.offset++]));
 		}
-		CreateGhosts(session, std::move(rows), end == page.rows.size());
+		const auto last = (end == page.rows.size());
+		if (last) queue.pending.pop_front();
+		CreateGhosts(session, std::move(rows), last);
 	} else {
-		page.offset = page.rows.size();
-	}
-	if (page.offset == page.rows.size()) {
 		queue.pending.pop_front();
 	}
-	if (!queue.pending.empty()) {
+	if (!queue.pending.empty() && !queue.timer.isActive()) {
 		queue.timer.callOnce(10);
 	}
 }
@@ -1097,6 +1099,9 @@ void OnChatShown(not_null<::History*> history) {
 			now.loading = false;
 			now.loaded = true;
 			now.loadedFrom = from;
+		} else {
+			// Mogram: the chat was unloaded while the page was in flight.
+			return;
 		}
 		std::sort(rows.begin(), rows.end(), [](const auto &a, const auto &b) {
 			return a.id < b.id;
