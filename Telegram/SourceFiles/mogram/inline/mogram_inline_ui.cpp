@@ -199,7 +199,7 @@ protected:
 	}
 
 	void paintEvent(QPaintEvent*) override {
-		Painter p(this);
+		QPainter p(this);
 		p.setFont(st::normalFont);
 		p.setPen(st::windowSubTextFg);
 		p.drawText(rect(), Qt::AlignVCenter | Qt::AlignLeft, _display);
