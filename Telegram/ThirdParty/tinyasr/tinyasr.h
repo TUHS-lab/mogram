@@ -126,7 +126,7 @@ tinyasr_file *tinyasr_music_new_with_text(const tinyasr_models *m, const float *
 const char *tinyasr_file_lang(const tinyasr_file *f);
 const char *tinyasr_file_next(tinyasr_file *f);
 /* Music: finalize the next batch of windows in chronological order as one JSON array, or NULL at end.
- * windows is clamped to 1..4. With a NULL executor or only one window, decoding is sequential.
+ * windows is clamped to 1..6. With a NULL executor or only one window, decoding is sequential.
  * The executor must call task(ctx, i) exactly once for each i in [0, n), in any order and on any threads,
  * and wait for all calls to finish before returning. It must not retain task/ctx or access f during the call.
  * A speech file behaves like tinyasr_file_next. Output ownership and progress are the same as file_next. */

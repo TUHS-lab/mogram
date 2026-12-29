@@ -60,7 +60,7 @@ constexpr auto kAsrModelFile = "en-ru-uk.tzf";
 constexpr auto kVadModelFile = "silero_vad.onnx";
 constexpr auto kSampleRate = 16000;
 constexpr auto kMaxRecordingSeconds = kMaxRecordingDurationMs / 1000;
-constexpr auto kMaxSongThreads = 4;
+constexpr auto kMaxSongThreads = 6;
 constexpr auto kMaxPendingTasks = 24;
 constexpr auto kMaxCachedResults = 4096;
 

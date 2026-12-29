@@ -22,7 +22,7 @@ use crate::{Models, Word, allowed};
 const LONG: usize = 75;
 const MUSIC_WINDOW: usize = (10 * SR / FR) as usize;
 const MUSIC_CONTEXT: usize = (SR / FR) as usize;
-const MUSIC_BATCH: usize = 4;
+const MUSIC_BATCH: usize = 6; // Mogram: было 4
 const LANGUAGE_PROBE: usize = (5 * SR / FR) as usize;
 
 /// Recognition of a whole recording; an iterator over its pieces' final words, in order.
