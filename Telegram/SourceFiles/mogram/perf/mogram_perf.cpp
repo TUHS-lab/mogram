@@ -11,14 +11,19 @@
 #include "platform/platform_specific.h"
 #include "core/core_settings.h"
 #include "core/application.h"
+#include "window/window_controller.h"
+#include "mainwindow.h"
 #include "settings.h"
 #include "ui/text/text_emoji_budget.h"
 #include "ui/style/style_core_scale.h"
+#include <crl/crl_async.h>
 
 #include <QtCore/QEvent>
+#include <QtCore/QPointer>
 #include <QtGui/QWindow>
 #include <QtWidgets/QLabel>
 #include <algorithm>
+#include <atomic>
 #include <deque>
 #include <vector>
 
@@ -26,9 +31,7 @@
 #include <QtGui/QGuiApplication>
 
 #ifdef Q_OS_MAC
-#include <crl/crl_async.h>
 #include <malloc/malloc.h>
-#include <atomic>
 #else // Q_OS_MAC
 #include <malloc.h>
 #ifdef Q_OS_WIN
@@ -64,27 +67,29 @@ void Apply() {
 		|| (state.idleEconomy && S::Bool(u"lag.idle"_q));
 }
 
-// Мелкие блоки возвращаем системе: glibc иначе держит их в арене и память растёт.
+// Возвращаем свободную память системе в фоне, чтобы не задерживать интерфейс.
 void Trim() {
-#if defined Q_OS_MAC
 	static auto trimming = std::atomic_flag();
 	if (!trimming.test_and_set()) {
 		crl::async([] {
+#if defined Q_OS_MAC
 			malloc_zone_pressure_relief(nullptr, 0);
+#elif defined Q_OS_WIN
+			_heapmin();
+#else
+			malloc_trim(0);
+#endif
 			trimming.clear();
 		});
 	}
-#elif defined Q_OS_WIN
-	_heapmin();
+#ifdef Q_OS_WIN
 	// Окно в фоне: отдаём системе страницы, которые клиент сейчас не трогает.
 	// Нужные вернутся сами при обращении, поэтому в диспетчере задач цифра
 	// заметно меньше, а на скорость работы это не влияет.
 	if (!Data().looking) {
 		SetProcessWorkingSetSize(GetCurrentProcess(), SIZE_T(-1), SIZE_T(-1));
 	}
-#else
-	malloc_trim(0);
-#endif
+#endif // Q_OS_WIN
 }
 
 // Оверлей lag.fps: кадры считаем по UpdateRequest верхних окон, пока включён тумблер.
@@ -105,8 +110,7 @@ public:
 			.arg(style::ConvertScale(8)));
 		_label->setText(u"fps ..."_q);
 		_label->adjustSize();
-		_label->move(style::ConvertScale(8), style::ConvertScale(8));
-		_label->show();
+
 		_timer.setInterval(500);
 		QObject::connect(&_timer, &QTimer::timeout, [=] { update(); });
 		_timer.start();
@@ -119,9 +123,7 @@ public:
 	bool eventFilter(QObject *watched, QEvent *e) override {
 		if (e->type() == QEvent::UpdateRequest) {
 			const auto window = qobject_cast<QWindow*>(watched);
-			if (window
-				&& window->isTopLevel()
-				&& window != _label->windowHandle()) {
+			if (window && _window && window == _window->windowHandle()) {
 				_frames.push_back(crl::now());
 			}
 		}
@@ -130,6 +132,21 @@ public:
 
 private:
 	void update() {
+		const auto controller = Core::App().activeWindow();
+		const auto window = controller ? controller->widget().get() : nullptr;
+		if (window != _window.data()) {
+			_window = window;
+			_frames.clear();
+		}
+		const auto visible = window && window->isVisible() && !window->isMinimized()
+			&& QGuiApplication::applicationState() == Qt::ApplicationActive;
+		if (!visible) {
+			_label->hide();
+			return;
+		}
+		const auto inset = style::ConvertScale(8);
+		_label->move(window->mapToGlobal(QPoint(inset, inset)));
+		_label->show();
 		const auto now = crl::now();
 		while (!_frames.empty() && now - _frames.front() > 5000) {
 			_frames.pop_front();
@@ -149,13 +166,14 @@ private:
 			const auto worst = gaps[std::min(gaps.size() - 1, gaps.size() * 99 / 100)];
 			low = worst > 0 ? 1000. / worst : 0.;
 		}
-		_label->setText(u"%1 fps  1%% low %2"_q.arg(fps).arg(int(low)));
-		_label->adjustSize();
-		if (const auto bg = _label->windowHandle()) {
-			bg->raise();
+		const auto text = u"%1 fps  1% low %2"_q.arg(fps).arg(int(low));
+		if (_label->text() != text) {
+			_label->setText(text);
+			_label->adjustSize();
 		}
 	}
 
+	QPointer<QWidget> _window;
 	std::unique_ptr<QLabel> _label;
 	QTimer _timer;
 	std::deque<crl::time> _frames;
