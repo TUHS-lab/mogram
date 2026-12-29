@@ -211,7 +211,9 @@ auto SendingAsText = false;
 }
 
 [[nodiscard]] QString ErrorText(const QString &code) {
-	if (code == u"capacity_exceeded"_q
+	if (code == u"storage_error"_q) {
+		return QString::fromUtf8(Mogram::Lang::Tr("Хранилище сервиса скачивания недоступно. Попробуйте позже."));
+	} else if (code == u"capacity_exceeded"_q
 		|| code == u"shutting_down"_q) {
 		return QString::fromUtf8(Mogram::Lang::Tr("Сервис скачивания занят. Попробуйте чуть позже."));
 	} else if (code == u"unsupported_url"_q) {
@@ -367,15 +369,16 @@ void SendJson(
 			} else {
 				done(object);
 			}
-		} else if (status == 400 && object.contains(u"error"_q)) {
-			Finish(job, object.value(u"error"_q).toString());
 		} else if (retry
 			&& (status == 0 || status >= 500)
 			&& ++job->pollFailures <= kMaxPollFailures) {
 			// Сеть моргнула или сервер занят: пробуем ещё раз, а не бросаем загрузку.
 			retry();
 		} else {
-			Finish(job, HttpError(reply));
+			const auto error = (body.size() <= kMaxJsonSize)
+				? object.value(u"error"_q).toString()
+				: QString();
+			Finish(job, error.isEmpty() ? HttpError(reply) : error);
 		}
 	});
 }
