@@ -3181,7 +3181,7 @@ void DetailsFiller::buildBlocks() {
 		if (user->isBot() && !_topic && !_sublist) {
 			AddAgentBotSections(_blocks, _controller, user);
 		}
-		addBotVerify();
+		// Mogram: подпись от проверяющего бота под профилем не показываем.
 		if (const auto info = user->botInfo.get()) {
 			if (info->hasMainApp) {
 				addMainApp(user);
@@ -3207,7 +3207,7 @@ void DetailsFiller::buildBlocks() {
 			}
 		}
 	} else if (const auto channel = _peer->asChannel()) {
-		addBotVerify();
+		// Mogram: подпись от проверяющего бота под профилем не показываем.
 		if (!channel->isMegagroup()) {
 			_blocks.add(makeViewChannel(channel));
 		}
