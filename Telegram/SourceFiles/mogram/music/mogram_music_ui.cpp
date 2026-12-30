@@ -13081,7 +13081,10 @@ private:
 			: 0.);
 		_seek->setDuration(state.length * 1000 / frequency);
 		const auto now = FormatSeekTime(state.position / frequency);
-		const auto total = FormatSeekTime(state.length / frequency);
+		// Пока трек не загружен, длительность берём из его описания, а не 0:00.
+		const auto total = FormatSeekTime((state.length > 0)
+			? (state.length / frequency)
+			: (track.durationMs / 1000));
 		const auto nowChanged = (_timeNow != now);
 		const auto totalChanged = (_timeTotal != total);
 		if (nowChanged || totalChanged) {
