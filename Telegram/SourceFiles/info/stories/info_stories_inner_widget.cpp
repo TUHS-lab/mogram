@@ -316,6 +316,7 @@ void InnerWidget::createProfileTop() {
 		.duration = st::infoSlideDuration,
 		.cards = true, // Mogram: как в чужом профиле, без жирных полос.
 	});
+	Ui::AddSkip(_top, st::infoProfileSkip + style::ConvertScale(5)); // Mogram
 	Profile::AddDetailsBlocks(
 		blocks,
 		_controller,
