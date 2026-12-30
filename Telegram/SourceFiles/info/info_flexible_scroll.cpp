@@ -165,6 +165,17 @@ void SetupFlexibleRegularScroll(
 			settle->callOnce(60);
 		}
 	}, scroll->lifetime());
+	pinnedToTop->desiredHeightValue(
+	) | rpl::map([=] {
+		return pinnedToTop->maximumHeight();
+	}) | rpl::distinct_until_changed(
+	) | rpl::on_next([=](int max) {
+		state->animation.stop();
+		state->lastApplied = -1;
+		setInnerTopReserve(max - min);
+		applyTop(scroll->scrollTop());
+	}, scroll->lifetime());
+
 	scroll->setCustomWheelProcess([=](not_null<QWheelEvent*> e) {
 		const auto delta = e->angleDelta().y();
 		if (std::abs(delta) != 120 || e->phase() != Qt::NoScrollPhase) {
