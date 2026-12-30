@@ -7,6 +7,10 @@
 
 #include <QtGui/QColor>
 
+#include <rpl/producer.h>
+
+class PeerData;
+
 namespace Mogram::Appearance {
 
 void RegisterSettings();
@@ -22,5 +26,10 @@ void Start();
 
 // Скруглённый вид музыки (вкладки плашками). Включён всегда.
 [[nodiscard]] bool UseMaterial3();
+
+// "@username" для строки списка чатов или пустая строка, если для этого
+// вида чатов показ выключен.
+[[nodiscard]] QString ChatListUsername(const PeerData &peer);
+[[nodiscard]] rpl::producer<> ChatListUsernameChanges();
 
 } // namespace Mogram::Appearance

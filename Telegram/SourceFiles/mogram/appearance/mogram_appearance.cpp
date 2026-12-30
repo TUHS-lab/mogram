@@ -7,6 +7,9 @@
 #include "mogram/lang/mogram_lang.h"
 
 #include "mogram/settings/mogram_settings.h"
+#include "mogram/streamer/mogram_streamer.h"
+#include "data/data_peer.h"
+#include "data/data_user.h"
 #include "mogram/music/mogram_motion.h"
 #include "ui/style/style_core.h"
 #include "ui/widgets/chat_filters_tabs_slider.h"
@@ -387,7 +390,49 @@ bool UseMaterial3() {
 	return true;
 }
 
+QString ChatListUsername(const PeerData &peer) {
+	const auto username = peer.username();
+	if (username.isEmpty()
+		|| peer.isSelf()
+		|| peer.isRepliesChat()
+		|| peer.isVerifyCodes()
+		|| Streamer::Active(Streamer::Field::Username)) {
+		return {};
+	}
+	const auto user = peer.asUser();
+	const auto kind = user
+		? (user->isBot() ? u"bots"_q : u"people"_q)
+		: peer.isBroadcast()
+		? u"channels"_q
+		: u"groups"_q;
+	return S::Bool(u"look.chat_username."_q + kind)
+		? u'@' + username
+		: QString();
+}
+
+rpl::producer<> ChatListUsernameChanges() {
+	return S::Changed() | rpl::filter([](const QString &key) {
+		return key.startsWith(u"look.chat_username."_q);
+	}) | rpl::to_empty;
+}
+
 void RegisterSettings() {
+	const auto usernameEntry = [](const QString &kind, const char *title) {
+		S::Register({
+			.key = u"look.chat_username."_q + kind,
+			.section = QString::fromUtf8(Lang::Tr("Юзернеймы в списке чатов")),
+			.title = QString::fromUtf8(Lang::Tr(title)),
+			.description = QString::fromUtf8(Lang::Tr("@username справа от имени")),
+			.kind = S::Kind::Bool,
+			.defaultValue = false,
+			.category = u"look"_q,
+		});
+	};
+	usernameEntry(u"people"_q, "Люди");
+	usernameEntry(u"bots"_q, "Боты");
+	usernameEntry(u"channels"_q, "Каналы");
+	usernameEntry(u"groups"_q, "Группы и форумы");
+
 	// Mogram: стиль выделения активной папки сверху.
 	auto folderHighlights = QStringList();
 	for (const auto style : Ui::kChatsFiltersHighlights) {

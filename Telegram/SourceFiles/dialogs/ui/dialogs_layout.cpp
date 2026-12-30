@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "dialogs/ui/dialogs_layout.h"
 #include "mogram/notes/mogram_notes.h"
+#include "mogram/appearance/mogram_appearance.h"
 
 #include "base/options.h"
 #include "base/unixtime.h"
@@ -991,6 +992,40 @@ void PaintRow(
 			const auto muteTop = rectForName.top()
 				+ (st::semiboldFont->height - muteIcon.height()) / 2;
 			muteIcon.paint(p, muteLeft, muteTop, context.width);
+		}
+		// Mogram: юзернейм занимает только место, оставшееся после имени и значков.
+		if (history && !fakeRow && Mogram::Notes::Tag(from->id).isEmpty()) {
+			if (const auto username = Mogram::Appearance::ChatListUsername(*from);
+				!username.isEmpty()) {
+				const auto left = rectForName.left()
+					+ std::min(rowName.maxWidth(), rectForName.width())
+					+ badgeWidth
+					+ (drawMuteIcon
+						? ThreeStateIcon(
+							st::dialogsMuteIcon,
+							context.active,
+							context.selected).width() + st::dialogsMuteIconSkip
+						: 0)
+					+ style::ConvertScale(6);
+				const auto available = rectForName.left()
+					+ rectForName.width()
+					+ badgeWidth
+					- left;
+				const auto &font = st::dialogsTextFont;
+				const auto text = (available >= style::ConvertScale(28))
+					? font->elided(username, available)
+					: QString();
+				if (text.size() > 2) {
+					p.setFont(font);
+					p.setPen(context.active
+						? st::dialogsDateFgActive
+						: context.selected
+						? st::dialogsDateFgOver
+						: st::dialogsDateFg);
+					p.drawText(left, rectForName.top() + st::semiboldFont->ascent, text);
+					p.setFont(st::semiboldFont);
+				}
+			}
 		}
 		// Mogram: личный тег стоит плашкой справа от имени.
 		if (const auto tag = Mogram::Notes::Tag(from->id); !tag.isEmpty()) {

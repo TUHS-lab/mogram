@@ -102,6 +102,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_media_player.h"
 #include "styles/style_menu_icons.h"
 #include "mogram/streamer/mogram_streamer.h"
+#include "mogram/appearance/mogram_appearance.h"
 
 #include <QtWidgets/QApplication>
 #include <QtCore/QMimeData>
@@ -321,7 +322,9 @@ InnerWidget::InnerWidget(
 	_communityViewable.setRepaint([=] { update(); });
 
 	// Режим стримера: ник в результатах поиска рисуется без rpl.
-	Mogram::Streamer::Changed(
+	rpl::merge(
+		Mogram::Appearance::ChatListUsernameChanges(),
+		Mogram::Streamer::Changed() | rpl::to_empty
 	) | rpl::on_next([=] {
 		update();
 	}, lifetime());
