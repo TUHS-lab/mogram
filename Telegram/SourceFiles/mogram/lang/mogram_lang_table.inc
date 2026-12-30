@@ -696,7 +696,7 @@
 	{ "Плагин Mogram (*.plugin);;", "Mogram plugin (*.plugin);;" },
 	{ "Плагин «", "Plugin \"" },
 	{ "Плагин скачался с ошибкой или не совпал с каталогом.", "The plugin downloaded with an error or did not match the catalog." },
-	{ "Плагинов пока нет. Добавьте файл .plugin кнопкой ниже или нажмите на него в чате.", "No plugins yet. Add a .plugin file with the button below or click it in a chat." },
+	{ "Плагинов пока нет. Откройте магазин, добавьте файл .plugin через меню сверху или нажмите на него в чате.", "No plugins yet. Open the store, add a .plugin file from the menu above or click it in a chat." },
 	{ "Плагины", "Plugins" },
 	{ "Оттенок обложки за текстом", "Cover tint behind lyrics" },
 	{ "Переслано копией: %1", "Forwarded as a copy: %1" },

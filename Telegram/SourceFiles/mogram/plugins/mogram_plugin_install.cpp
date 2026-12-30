@@ -1490,7 +1490,7 @@ void PluginsBox(
 	if (list.isEmpty()) {
 		AddCenteredLabel(
 			content,
-			U(Mogram::Lang::Tr("Плагинов пока нет. Добавьте файл .plugin кнопкой ниже или нажмите на него в чате.")),
+			U(Mogram::Lang::Tr("Плагинов пока нет. Откройте магазин, добавьте файл .plugin через меню сверху или нажмите на него в чате.")),
 			st::boxDividerLabel,
 			QMargins(24, 16, 24, 8));
 		static const auto stStore = [] {
