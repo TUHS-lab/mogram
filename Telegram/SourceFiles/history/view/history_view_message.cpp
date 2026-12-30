@@ -81,14 +81,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_polls.h"
 #include "styles/style_widgets.h"
 
-namespace Mogram::Badges {
-[[nodiscard]] Ui::BotVerifyDetails Synthetic(not_null<UserData*> user);
-} // namespace Mogram::Badges
-
 namespace HistoryView {
 namespace {
-
-base::flat_map<const void*, std::unique_ptr<Ui::Text::CustomEmoji>> MogBadgeEmojis;
 
 
 base::options::toggle UnlimitedMessageWidth({
@@ -623,7 +617,6 @@ Message::Message(
 }
 
 Message::~Message() {
-	MogBadgeEmojis.erase(this);
 	if (_comments
 		|| _textLayoutCache
 		|| _fromNameVerification
@@ -2670,32 +2663,6 @@ void Message::paintFromName(
 		context,
 		colorIndex(),
 		colorCollectible());
-	// Mogram: значок слева от имени у тех, кому выдана галочка.
-	if (from) {
-		if (const auto user = from->asUser()) {
-			const auto details = ::Mogram::Badges::Synthetic(user);
-			if (details) {
-				auto &emoji = MogBadgeEmojis[this];
-				if (!emoji) {
-					const auto that = const_cast<Message*>(this);
-					emoji = MakeWrappedEmoji<Ui::Text::FirstFrameEmoji>(
-						history()->owner().customEmojiManager().create(
-							details.iconId,
-							[=] { that->customEmojiRepaint(); }));
-				}
-				clearCustomEmojiRepaint();
-				emoji->paint(p, {
-					.textColor = nameFg,
-					.now = context.now,
-					.position = QPoint(availableLeft - 2, trect.top() - 1),
-					.paused = true,
-				});
-				const auto skip = emoji->width() - 4 + st::msgServiceFont->spacew;
-				availableLeft += skip;
-				availableWidth -= skip;
-			}
-		}
-	}
 	const auto nameText = [&] {
 		if (from) {
 			validateFromNameText(from);

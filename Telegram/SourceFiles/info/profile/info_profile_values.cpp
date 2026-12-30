@@ -39,10 +39,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/unixtime.h"
 #include "mogram/streamer/mogram_streamer.h"
 
-namespace Mogram::Badges {
-[[nodiscard]] bool HasProfileVerification(UserData *user);
-} // namespace Mogram::Badges
-
 #include <QtCore/QDate>
 
 namespace Info {
@@ -801,8 +797,7 @@ rpl::producer<BadgeType> BadgeValueFromFlags(Peer peer) {
 			? BadgeType::Fake
 			: peer->isMonoforum()
 			? BadgeType::Direct
-			: ((value & Flag::Verified)
-				|| ::Mogram::Badges::HasProfileVerification(peer->asUser()))
+			: (value & Flag::Verified)
 			? BadgeType::Verified
 			: premium
 			? BadgeType::Premium

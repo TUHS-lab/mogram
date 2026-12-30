@@ -686,14 +686,8 @@ void UserData::removeFlags(UserDataFlags which) {
 	setFlags(flags() & ~which);
 }
 
-namespace Mogram::Badges {
-[[nodiscard]] bool IsOwner(UserData *user);
-} // namespace Mogram::Badges
-
 bool UserData::isVerified() const {
-	// Mogram: владелец клиента получает обычную галочку подтверждения.
-	return (flags() & UserDataFlag::Verified)
-		|| Mogram::Badges::IsOwner(const_cast<UserData*>(this));
+	return flags() & UserDataFlag::Verified;
 }
 
 bool UserData::isScam() const {
@@ -843,15 +837,7 @@ bool UserData::isOldWalletBot() const {
 	});
 }
 
-namespace Mogram::Badges {
-[[nodiscard]] Ui::BotVerifyDetails Synthetic(not_null<UserData*> user);
-} // namespace Mogram::Badges
-
 void UserData::setBotVerifyDetails(Ui::BotVerifyDetails details) {
-	if (!details) {
-		// Mogram: галочка клиента остаётся, даже если сервер её не присылает.
-		details = Mogram::Badges::Synthetic(this);
-	}
 	if (!details) {
 		if (_botVerifyDetails) {
 			_botVerifyDetails = nullptr;

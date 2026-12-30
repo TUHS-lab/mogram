@@ -190,9 +190,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <ksandbox.h>
 
-namespace Mogram::Badges {
-void Start();
-} // namespace Mogram::Badges
 namespace Mogram::Guard {
 void Start();
 } // namespace Mogram::Guard
@@ -419,7 +416,6 @@ void Application::run() {
 	Mogram::Settings::Load();
 	// Mogram: apply the native WebSocket transport setting before accounts connect.
 	Mogram::Network::RegisterSettings();
-	Mogram::Badges::Start();
 	Mogram::Perf::Start();
 	Mogram::Guard::Start();
 	Mogram::Streamer::RegisterSettings();

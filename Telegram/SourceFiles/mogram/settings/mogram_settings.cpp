@@ -387,7 +387,7 @@ bool PreviewImport(
 	}
 	const auto root = document.object();
 	if (const auto format = root.value(u"format"_q).toString();
-		format != u"mogset"_q && format != u"mokaset"_q) {
+		format != u"mogset"_q) {
 		return fail(Mogram::Lang::Tr("Это не файл .mogset."));
 	}
 	if (root.value(u"version"_q).toInt() > kFormatVersion) {

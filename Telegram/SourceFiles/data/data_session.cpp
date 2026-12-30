@@ -107,10 +107,6 @@ namespace Test {
 
 } // namespace Test
 
-namespace Mogram::Badges {
-void Apply(not_null<UserData*> user);
-} // namespace Mogram::Badges
-
 namespace Data {
 namespace {
 
@@ -1030,7 +1026,6 @@ not_null<UserData*> Session::processUser(const MTPUser &data) {
 		}
 	}
 
-	Mogram::Badges::Apply(result);
 	if (flags) {
 		session().changes().peerUpdated(result, flags);
 	}

@@ -916,7 +916,7 @@ HistoryItem *FindGhost(not_null<Main::Session*> session, FullMsgId original) {
 
 namespace {
 
-const auto kGhostReplyFragment = u"#moka-reply-v1="_q;
+const auto kGhostReplyFragment = u"#mog-reply-v1="_q;
 
 } // namespace
 
@@ -927,7 +927,7 @@ QString GhostReplyLink(not_null<HistoryItem*> target) {
 		? (u"https://t.me/"_q + username)
 		: from->isUser()
 		? (u"tg://user?id="_q + QString::number(peerToUser(from->id).bare))
-		: u"https://moka.wtf/"_q;
+		: u"https://t.me/"_q;
 	auto id = target->id.bare;
 	if (const auto ghosts = GhostsIfExist(&target->history()->session())) {
 		const auto original = ghosts->origin.find(target);
@@ -962,8 +962,7 @@ HistoryItem *UnpackGhostReply(not_null<HistoryItem*> item, TextWithEntities &tex
 	}
 	const auto url = marker->data();
 	if (!url.startsWith(u"https://t.me/"_q)
-		&& !url.startsWith(u"tg://user?id="_q)
-		&& !url.startsWith(u"https://moka.wtf/"_q)) {
+		&& !url.startsWith(u"tg://user?id="_q)) {
 		return nullptr;
 	}
 	const auto parts = url.sliced(url.lastIndexOf(kGhostReplyFragment)
