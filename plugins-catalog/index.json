@@ -65,6 +65,22 @@
       "size": 6060
     },
     {
+      "id": "punto",
+      "name": "Punto",
+      "description": "Ответьте на сообщение командой .punto: текст из не той раскладки станет читаемым",
+      "details": "Что делает: ответьте на сообщение командой .punto, и его текст переведётся между английской и русской раскладкой (ghbdtn → привет).\nПрава: messages.read (читать сообщения), ui (уведомления).",
+      "author": "mogram",
+      "version": "1.0.0",
+      "icon": "⌨️",
+      "permissions": [
+        "messages.read",
+        "ui"
+      ],
+      "file": "punto.plugin",
+      "sha256": "18baf9036090268a02e58b922338caf217d9751bf621e3c01e49b392c8a7c2c5",
+      "size": 2517
+    },
+    {
       "id": "quick_phrases",
       "name": "Быстрые фразы",
       "description": "Пишешь ;shrug, ;lenny или ;tableflip в конце текста, и он заменится на смайл из символов",
@@ -78,6 +94,24 @@
       "file": "quick_phrases.plugin",
       "sha256": "8dfb805d0c429c914db3019dd94681c7865e7241194c48bd41818dedd880b525",
       "size": 1234
+    },
+    {
+      "id": "ramka",
+      "name": "Ramka",
+      "description": "Ответьте на сообщение командой .ramka: его скриншот уйдёт в золотой рамке",
+      "details": "Что делает: ответьте на сообщение командой .ramka, и в этот чат отправится картинка с этим сообщением в золотой рамке.\nПрава: messages.read, messages.send (отправить картинку), ui, files (временный файл картинки).",
+      "author": "mogram",
+      "version": "1.0.0",
+      "icon": "🖼️",
+      "permissions": [
+        "messages.read",
+        "messages.send",
+        "ui",
+        "files"
+      ],
+      "file": "ramka.plugin",
+      "sha256": "a04c8758691fb23af0d4ec16c3d09d3986f4f99e0a20a728d2440e5b8acee734",
+      "size": 3349
     },
     {
       "id": "random_picker",

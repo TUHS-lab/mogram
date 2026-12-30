@@ -8,6 +8,7 @@ key=${MOGRAM_UPDATE_KEY:-$HOME/.config/mogram/update-key.pem}
 python3 lint.py plugins/*.plugin || { echo "Проверка не пройдена, каталог не подписан" >&2; exit 1; }
 python3 - <<'PY' > index.json.tmp
 import ast, glob, hashlib, json, os, re, sys
+sys.stdout.reconfigure(newline="\n")
 out = []
 seen = {}
 for path in sorted(glob.glob("plugins/*.plugin")):
