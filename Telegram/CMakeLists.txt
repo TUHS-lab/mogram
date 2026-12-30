@@ -188,8 +188,6 @@ PRIVATE
     mogram/link/mogram_link.h
     mogram/music/mogram_tyanka_hikka.cpp
     mogram/music/mogram_tyanka_hikka.h
-    mogram/music/mogram_music_presence.cpp
-    mogram/music/mogram_music_presence.h
     mogram/music/mogram_soundcloud.cpp
     mogram/music/mogram_soundcloud.h
     mogram/music/mogram_soundcloud_login.cpp
@@ -3660,6 +3658,12 @@ if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/build/keys/datereg.key")
     string(STRIP "${MOGRAM_DATEREG_KEY_VALUE}" MOGRAM_DATEREG_KEY_VALUE)
 elseif (DEFINED ENV{MOGRAM_DATEREG_KEY})
     set(MOGRAM_DATEREG_KEY_VALUE "$ENV{MOGRAM_DATEREG_KEY}")
+endif()
+
+# Mogram: команды управления клиентом из файла только для разработки.
+option(MOGRAM_DEBUG_COMMANDS "Read debug commands from a file" OFF)
+if (MOGRAM_DEBUG_COMMANDS)
+    target_compile_definitions(Telegram PRIVATE MOGRAM_DEBUG_COMMANDS)
 endif()
 
 target_compile_definitions(Telegram

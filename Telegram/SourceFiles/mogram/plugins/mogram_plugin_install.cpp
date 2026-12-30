@@ -571,10 +571,6 @@ void ShowInstallBox(
 	controller->uiShow()->show(Box([=](not_null<Ui::GenericBox*> box) {
 		FillInstallBox(box, weak.get(), info, version, unverifiedSource, [=] {
 			Install(weak.get(), info, bytes);
-			// Бот считает установки: один человек один раз на плагин.
-			if (QRegularExpression(u"^[a-z0-9_.-]{1,48}$"_q).match(info.id).hasMatch()) {
-				Mogram::Bot::Ask(u"inst:"_q + info.id, nullptr);
-			}
 			if (installed) {
 				installed();
 			}

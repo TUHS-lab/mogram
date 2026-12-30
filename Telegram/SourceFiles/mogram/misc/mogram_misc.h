@@ -81,27 +81,6 @@ void ShowStickerSetOwner(
 
 } // namespace Mogram::Misc
 
-namespace Mogram::Bot {
-
-// Ответ бота на inline-запрос: пары (id результата, заголовок).
-struct Result {
-	QString id;
-	QString title;
-	QString description;
-};
-using Results = std::vector<Result>;
-
-// Спрашивает своего бота inline-запросом (без сообщений в чатах, нужна только сессия).
-// fail вызывается, если нет сессии, бот не нашёлся или запрос не прошёл.
-void Ask(const QString &query, Fn<void(Results)> done, Fn<void()> fail = nullptr);
-void Ask(
-	not_null<Main::Session*> session,
-	const QString &query,
-	Fn<void(Results)> done,
-	Fn<void()> fail = nullptr);
-
-} // namespace Mogram::Bot
-
 namespace Mogram::Guard {
 
 // Человек из списка исключений: проверка угроз на него не действует.

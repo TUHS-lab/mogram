@@ -63,7 +63,6 @@ void Step(int delta);
 [[nodiscard]] rpl::producer<> QueueChanges();
 // Текущий трек очереди SoundCloud, пустой для обычных аудио Telegram.
 [[nodiscard]] Track CurrentQueueTrack();
-[[nodiscard]] Presence::Track CurrentProfileTrack(not_null<Main::Session*> session);
 
 // Название и исполнитель текущего трека из очереди (false, если играет чужой трек).
 [[nodiscard]] bool CurrentTrackInfo(QString &title, QString &artist);
