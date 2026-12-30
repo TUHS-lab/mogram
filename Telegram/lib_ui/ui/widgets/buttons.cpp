@@ -1010,7 +1010,17 @@ void SettingsButton::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 
 	const auto paintOver = (isOver() || isDown()) && !isDisabled();
-	paintBg(p, e->rect(), paintOver);
+	// Mogram: подсветка строки появляется и гаснет плавно.
+	const auto over = isDisabled()
+		? 0.
+		: _overAnimation.value(paintOver ? 1. : 0.);
+	if (over > 0.) {
+		p.setOpacity(over);
+		paintBg(p, e->rect(), true);
+		p.setOpacity(1.);
+	} else {
+		paintBg(p, e->rect(), false);
+	}
 
 	paintRipple(p, 0, 0);
 
@@ -1128,6 +1138,16 @@ void SettingsButton::onStateChanged(
 		StateChangeSource source) {
 	const auto wasDisabled = !!(was & StateFlag::Disabled);
 	const auto nowDisabled = isDisabled();
+	const auto wasOver = !!(was & StateFlag::Over)
+		|| !!(was & StateFlag::Down);
+	const auto nowOver = isOver() || isDown();
+	if (wasOver != nowOver) {
+		_overAnimation.start(
+			[=] { update(); },
+			nowOver ? 0. : 1.,
+			nowOver ? 1. : 0.,
+			st::universalDuration);
+	}
 	if (!nowDisabled || !isDown()) {
 		RippleButton::onStateChanged(was, source);
 	}

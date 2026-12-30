@@ -370,6 +370,7 @@ private:
 	std::unique_ptr<Ui::ToggleView> _toggle;
 	std::optional<QColor> _textColorOverride;
 	Text::MarkedContext _context;
+	Ui::Animations::Simple _overAnimation; // Mogram
 
 };
 
