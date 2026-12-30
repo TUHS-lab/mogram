@@ -676,8 +676,7 @@ std::string EditMessage(const QJsonObject &args) {
 			[](mtpRequestId) {},
 			[](const QString &error, mtpRequestId) {
 				LOG(("[mogram] edit_message: %1").arg(error));
-			},
-			false);
+			});
 		MarkFromPlugin(false);
 		return Reply(true);
 	});

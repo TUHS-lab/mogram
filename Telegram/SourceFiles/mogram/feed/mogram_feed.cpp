@@ -437,6 +437,7 @@ PostRow::PostRow(
 				if (const auto voiceItem = _session->data().message(_itemId)) {
 					Data::ResolveDocument(
 						_controller.get(),
+						_controller->uiShow(),
 						_voiceDocument,
 						voiceItem,
 						voiceItem->topicRootId(),

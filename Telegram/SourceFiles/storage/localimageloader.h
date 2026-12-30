@@ -290,6 +290,7 @@ public:
 		Api::RoundVideoSource videoSource;
 		FileLoadTo to;
 		HistoryTranscription transcription;
+		TextWithTags caption; // Mogram
 	};
 
 	explicit FileLoadTask(Args &&args);

@@ -169,7 +169,13 @@ void PrepareProfileMediaFromFile(
 		if (animated) {
 			const auto info = Media::Video::ReadFileInfo(path);
 			if (info.valid() && AcceptableDimensions(info.dimensions)) {
-				PrepareProfileVideo(parent, controller, data, path, std::move(done));
+				PrepareProfileVideo(
+					parent,
+					controller,
+					data,
+					path,
+					photoGeneration,
+					std::move(done));
 				return;
 			}
 		}

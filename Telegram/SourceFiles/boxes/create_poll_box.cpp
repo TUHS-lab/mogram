@@ -684,47 +684,6 @@ void Options::Option::removePlaceholder() const {
 	field()->setPlaceholder(rpl::single(QString()));
 }
 
-void Options::Option::showAddIcon(bool show) {
-	if (show && !_addIcon) {
-		const auto icon = std::make_shared<Settings::Icon>(
-			Settings::IconDescriptor{
-				&st::settingsIconAdd,
-				Settings::IconType::Round,
-				&st::windowBgActive,
-			});
-		const auto iconSize = icon->size();
-		auto widget = object_ptr<Ui::RpWidget>(_content.get());
-		const auto raw = widget.data();
-		raw->resize(iconSize);
-		raw->paintOn([=](QPainter &p) { icon->paint(p, 0, 0); });
-
-		const auto wrap =
-			Ui::CreateChild<Ui::FadeWrapScaled<Ui::RpWidget>>(
-				_content.get(),
-				std::move(widget));
-		wrap->hide(anim::type::instant);
-
-		_content->sizeValue(
-		) | rpl::on_next([=](QSize size) {
-			const auto &handleIcon = st::pollBoxMenuPollOrderIcon;
-			const auto left = st::createPollFieldPadding.left()
-				+ (handleIcon.width() - iconSize.width()) / 2;
-			wrap->moveToLeft(
-				left,
-				(size.height() - wrap->heightNoMargins()) / 2);
-		}, wrap->lifetime());
-
-		_addIcon = wrap;
-	}
-	if (_addIcon) {
-		if (show) {
-			_addIcon->show(anim::type::normal);
-		} else {
-			_addIcon->hide(anim::type::normal);
-		}
-	}
-}
-
 PollAnswer Options::Option::toPollAnswer(int index) const {
 	Expects(index >= 0 && index < kMaxOptionsCount);
 

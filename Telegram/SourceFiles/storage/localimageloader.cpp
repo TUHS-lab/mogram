@@ -546,6 +546,7 @@ FileLoadTask::FileLoadTask(VoiceArgs &&args)
 , _videoSource(std::move(args.videoSource.trim))
 , _shapes(std::move(args.videoSource.shapes))
 , _transcription(std::move(args.transcription)) {
+	_caption = std::move(args.caption); // Mogram
 }
 
 FileLoadTask::~FileLoadTask() = default;

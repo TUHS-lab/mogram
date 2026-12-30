@@ -2505,6 +2505,7 @@ void InnerWidget::performDrag() {
 				mimeData->setData(
 					u"application/x-telegram-input-field"_q,
 					mention.toUtf8());
+			}
 		}
 	}
 

@@ -1049,7 +1049,8 @@ bool Handle(
 			MTPVector<MTPint>(),
 			MTP_vector<MTPTextWithEntities>(list),
 			MTP_string(lang),
-			MTPstring()
+			MTPstring(), // tone
+			MTPstring() // ref
 		)).done([=](const MTPmessages_TranslatedText &result) {
 			const auto &v = result.data().vresult().v;
 			if (v.isEmpty()) {
@@ -1195,8 +1196,8 @@ bool Handle(
 						? (name + U(Mogram::Lang::Tr(": запрещено писать ")) + Describe(seconds))
 						: (name + U(Mogram::Lang::Tr(": снова может писать"))));
 				},
-				[=](const QString &error) {
-					toast(U(Mogram::Lang::Tr("Не получилось: ")) + error);
+				[=](const MTP::Error &error) {
+					toast(U(Mogram::Lang::Tr("Не получилось: ")) + error.type());
 				});
 			return true;
 		}
