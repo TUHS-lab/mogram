@@ -3660,6 +3660,12 @@ elseif (DEFINED ENV{MOGRAM_DATEREG_KEY})
     set(MOGRAM_DATEREG_KEY_VALUE "$ENV{MOGRAM_DATEREG_KEY}")
 endif()
 
+# Mogram: защита потока управления (Control Flow Guard), труднее эксплуатировать ошибки памяти.
+if (MSVC)
+    target_compile_options(Telegram PRIVATE /guard:cf)
+    target_link_options(Telegram PRIVATE /guard:cf)
+endif()
+
 # Mogram: команды управления клиентом из файла только для разработки.
 option(MOGRAM_DEBUG_COMMANDS "Read debug commands from a file" OFF)
 if (MOGRAM_DEBUG_COMMANDS)
