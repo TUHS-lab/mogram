@@ -209,6 +209,8 @@ not_null<Ui::AbstractButton*> MakeSwitch(
 }
 
 void MakePill(not_null<Ui::RpWidget*> widget, Fn<QColor()> pageBg) {
+	// Строка сама себе карточка: подсветка занимает её целиком.
+	widget->setProperty("mog-card", true);
 	if (!Appearance::UseMaterial3()) {
 		return;
 	}

@@ -1036,10 +1036,19 @@ void SettingsButton::paintEvent(QPaintEvent *e) {
 // поэтому их углы никогда не упираются в углы самой карточки.
 namespace {
 
-[[nodiscard]] QRect SettingsHoverRect(const QRect &outer) {
-	// Плашка наведения занимает всю ширину строки: карточка вокруг неё
-	// имеет небольшое поле, поэтому края плашки и карточки идут параллельно.
-	const auto side = 0;
+[[nodiscard]] QRect SettingsHoverRect(
+		const QWidget *row,
+		const QRect &outer) {
+	// В карточке плашка занимает всю ширину строки, края идут параллельно.
+	// Вне карточки отступает, чтобы не упираться в края окна.
+	auto side = style::ConvertScale(8);
+	for (auto up = row; up; up = up->parentWidget()) {
+		if (up->property("mog-card").toBool()
+			|| up->property("mog-group-outer").isValid()) {
+			side = 0;
+			break;
+		}
+	}
 	const auto vertical = style::ConvertScale(1);
 	return outer.adjusted(side, vertical, -side, -vertical);
 }
@@ -1051,7 +1060,7 @@ namespace {
 } // namespace
 
 QImage SettingsButton::prepareRippleMask() const {
-	const auto inner = SettingsHoverRect(rect());
+	const auto inner = SettingsHoverRect(this, rect());
 	const auto radius = SettingsHoverRadius(inner);
 	return RippleAnimation::MaskByDrawer(size(), false, [&](QPainter &p) {
 		p.drawRoundedRect(inner, radius, radius);
@@ -1067,7 +1076,7 @@ void SettingsButton::paintBg(
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
 		p.setBrush(_st.textBgOver);
-		const auto inner = SettingsHoverRect(this->rect());
+		const auto inner = SettingsHoverRect(this, this->rect());
 		const auto radius = SettingsHoverRadius(inner);
 		p.drawRoundedRect(inner, radius, radius);
 	}

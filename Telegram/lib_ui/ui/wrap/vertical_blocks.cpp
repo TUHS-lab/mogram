@@ -39,6 +39,7 @@ constexpr auto kCardRadius = 28;
 // цвета страницы: дочерние строки красят свой прямоугольник целиком.
 // Радиус не больше половины высоты, чтобы низкие секции стали пилюлями.
 void MakeCard(not_null<Ui::RpWidget*> card) {
+	card->setProperty("mog-card", true);
 	card->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
 		auto p = QPainter(card);

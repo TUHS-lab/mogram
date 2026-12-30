@@ -1633,6 +1633,7 @@ void AddActionRow(
 }
 
 void PaintGroupBg(not_null<Ui::RpWidget*> card) {
+	card->setProperty("mog-card", true);
 	card->paintOn([=](QPainter &p) {
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
