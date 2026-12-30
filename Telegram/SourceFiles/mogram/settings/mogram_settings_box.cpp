@@ -2819,6 +2819,7 @@ void ShowCommandsPage(Window::SessionController *controller) {
 }
 
 void StartDebugCommands() {
+#ifdef MOGRAM_DEBUG_COMMANDS
 	if (qEnvironmentVariableIsEmpty("MOGRAM_DEBUG_CMD")) {
 		return;
 	}
@@ -3427,6 +3428,7 @@ void StartDebugCommands() {
 		}
 	});
 	timer->start(400);
+#endif // MOGRAM_DEBUG_COMMANDS
 }
 
 
