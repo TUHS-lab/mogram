@@ -87,12 +87,12 @@ RepList::~RepList() {
   }
 }
 
-int RepList::find(const char* word, size_t max_len) {
-  int p1 = 0;
-  int p2 = dat.size() - 1;
-  int ret = -1;
+ptrdiff_t RepList::find(const char* word, size_t max_len) {
+  ptrdiff_t p1 = 0;
+  ptrdiff_t p2 = dat.size() - 1;
+  ptrdiff_t ret = -1;
   while (p1 <= p2) {
-    int m = ((unsigned)p1 + (unsigned)p2) >> 1;
+    ptrdiff_t m = (p1 + p2) >> 1;
     const std::string& pattern = dat[m]->pattern;
     // compare only as far as max_len, so a caller can restrict the search to
     // patterns no longer than a given length
@@ -114,7 +114,7 @@ int RepList::find(const char* word, size_t max_len) {
   return ret;
 }
 
-std::string RepList::replace(const size_t wordlen, int ind, bool atstart) {
+std::string RepList::replace(const size_t wordlen, ptrdiff_t ind, bool atstart) {
   int type = atstart ? 1 : 0;
   if (wordlen == dat[ind]->pattern.size())
     type = atstart ? 3 : 2;
@@ -155,7 +155,7 @@ int RepList::add(const std::string& in_pat1, const std::string& pat2) {
   }
 
   // find existing entry
-  int m = find(pat1.c_str(), pat1.size());
+  ptrdiff_t m = find(pat1.c_str(), pat1.size());
   if (m >= 0 && dat[m]->pattern == pat1) {
     // since already used
     dat[m]->outstrings[type] = pat2;
@@ -181,11 +181,11 @@ int RepList::add(const std::string& in_pat1, const std::string& pat2) {
   return 0;
 }
 
-bool RepList::conv(const std::string& in_word, std::string& dest) {
+bool RepList::conv(const std::string& in_word, std::string& dest, size_t maxlen) {
   // get_status guards against a trie that overflowed its index type while
   // building, in which case the linear scan below is the correct fallback.
   if (can_use_trie && trie.get_status())
-    return trie.transcode(in_word, dest) != TranscodeResult::None;
+    return trie.transcode(in_word, dest, maxlen) != TranscodeResult::None;
 
   dest.clear();
 
@@ -193,8 +193,8 @@ bool RepList::conv(const std::string& in_word, std::string& dest) {
   const char* word = in_word.c_str();
 
   bool change = false;
-  for (size_t i = 0; i < wordlen; ++i) {
-    int n = -1;
+  for (size_t i = 0; i < wordlen && dest.size() <= maxlen; ++i) {
+    ptrdiff_t n = -1;
     std::string l;
 
     // Find the longest matching pattern whose replacement actually applies.
@@ -202,7 +202,7 @@ bool RepList::conv(const std::string& in_word, std::string& dest) {
     // is not at the end of the word, in which case retry with strictly shorter
     // patterns so a shorter match can still apply.
     for (size_t max_len = wordlen - i; max_len > 0;) {
-      int m = find(word + i, max_len);
+      ptrdiff_t m = find(word + i, max_len);
       if (m < 0)
         break;
       l = replace(wordlen - i, m, i == 0);

@@ -8,7 +8,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/view/media_view_recognition_selection.h"
 
 #include "ui/rect.h"
-#include "ui/style/style_core.h"
 
 namespace Media::View {
 namespace {
@@ -65,6 +64,29 @@ RecognitionCacheMap *RecognitionCache() {
 	return cache.get();
 }
 
+RecognitionResult ScaleRecognitionResult(
+		RecognitionResult result,
+		QSize size) {
+	if (!result.success || result.coordinateSize.isEmpty()) {
+		return {};
+	} else if (size.isEmpty() || result.coordinateSize == size) {
+		return result;
+	}
+	const auto transform = QTransform::fromScale(
+		size.width() / float64(result.coordinateSize.width()),
+		size.height() / float64(result.coordinateSize.height()));
+	for (auto &item : result.items) {
+		item.rect = transform.mapRect(item.rect);
+		for (auto &glyph : item.glyphs) {
+			if (!glyph.isEmpty()) {
+				glyph = transform.mapRect(glyph);
+			}
+		}
+	}
+	result.coordinateSize = size;
+	return result;
+}
+
 QString RecognizedText(const Platform::TextRecognition::Result &result) {
 	const auto &items = result.items;
 	const auto reading = ComputeReadingOrder(items);
@@ -86,9 +108,13 @@ QString RecognizedText(const Platform::TextRecognition::Result &result) {
 
 void RecognitionSelection::setSources(
 		not_null<const Result*> result,
-		not_null<const QImage*> image) {
+		not_null<const QImage*> image,
+		Fn<int(int, qreal)> cursorAt) {
+	_cursorAt = std::move(cursorAt);
 	_result = result;
 	_image = image;
+	_boundsCache.clear();
+	_boundsKey = 0;
 }
 
 RecognitionPosition RecognitionSelection::positionAt(
@@ -125,6 +151,9 @@ RecognitionPosition RecognitionSelection::positionAt(
 	auto bestDy = std::numeric_limits<int>::max();
 	auto bestDx = std::numeric_limits<int>::max();
 	for (auto i = 0, count = int(items.size()); i != count; ++i) {
+		if (items[i].text.isEmpty()) {
+			continue;
+		}
 		const auto box = scaled(items[i].rect);
 		if (allowOutside) {
 			const auto dy = (position.y() < box.top())
@@ -149,6 +178,10 @@ RecognitionPosition RecognitionSelection::positionAt(
 	}
 	if (found < 0) {
 		return {};
+	}
+	if (_cursorAt) {
+		const auto x = (position.x() - contentRect.x()) / scale;
+		return { found, _cursorAt(found, x) };
 	}
 	const auto length = int(items[found].text.size());
 	const auto &bounds = charBounds(found);

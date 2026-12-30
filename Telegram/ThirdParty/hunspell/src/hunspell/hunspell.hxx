@@ -100,6 +100,16 @@
 
 class HunspellImpl;
 
+/* receives one line of trace output at a time, without a trailing newline.
+ * depth is the nesting level of the record and carries no indentation, so a
+ * caller that wants an indented transcript prints the spaces itself.
+ *
+ * the words and flags in a record are in the encoding of the dictionary they
+ * came from, so a transcript covering several dictionaries can carry several
+ * encodings.
+ */
+typedef void (*HunspellTraceCallback)(void* userdata, int depth, const char* line);
+
 class LIBHUNSPELL_DLL_EXPORTED Hunspell {
  private:
   HunspellImpl* m_Impl;
@@ -137,7 +147,7 @@ class LIBHUNSPELL_DLL_EXPORTED Hunspell {
    * input: pointer to an array of strings pointer and the (bad) word
    *   array of strings pointer (here *slst) may not be initialized
    * output: number of suggestions in string array, and suggestions in
-   *   a newly allocated array of strings (*slts will be NULL when number
+   *   a newly allocated array of strings (*slst will be NULL when number
    *   of suggestion equals 0.)
    */
   std::vector<std::string> suggest(const std::string& word);
@@ -148,7 +158,7 @@ class LIBHUNSPELL_DLL_EXPORTED Hunspell {
    * input: pointer to an array of strings pointer and the  word
    *   array of strings pointer (here *slst) may not be initialized
    * output: number of suggestions in string array, and suggestions in
-   *   a newly allocated array of strings (*slts will be NULL when number
+   *   a newly allocated array of strings (*slst will be NULL when number
    *   of suggestion equals 0.)
    */
   std::vector<std::string> suffix_suggest(const std::string& root_word);
@@ -193,7 +203,10 @@ class LIBHUNSPELL_DLL_EXPORTED Hunspell {
   std::vector<std::string> generate(const std::string& word, const std::vector<std::string>& pl);
   H_DEPRECATED int generate(char*** slst, const char* word, char** desc, int n);
 
-  /* functions for run-time modification of the dictionary */
+  /* functions for run-time modification of the dictionary.
+   * Word arguments (including the affix example) undergo ICONV once,
+   * as in spell(). Flags and morphological descriptions are not converted.
+   */
 
   /* add word to the run-time dictionary */
 
@@ -214,7 +227,7 @@ class LIBHUNSPELL_DLL_EXPORTED Hunspell {
 
   /* other */
 
-  /* get extra word characters definied in affix file for tokenization */
+  /* get extra word characters defined in affix file for tokenization */
   const char* get_wordchars() const;
   const std::string& get_wordchars_cpp() const;
   const std::vector<w_char>& get_wordchars_utf16() const;
@@ -234,6 +247,12 @@ class LIBHUNSPELL_DLL_EXPORTED Hunspell {
   /* need for putdic */
   bool input_conv(const std::string& word, std::string& dest);
   H_DEPRECATED int input_conv(const char* word, char* dest, size_t destsize);
+
+  /* report each decision spell() makes to the given callback, for dictionary
+   * debugging. A null callback turns reporting off again. The userdata is
+   * handed back to the callback untouched.
+   */
+  void set_trace_callback(HunspellTraceCallback callback, void* userdata);
 };
 
 #endif

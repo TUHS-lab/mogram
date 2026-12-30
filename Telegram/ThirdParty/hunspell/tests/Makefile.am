@@ -4,15 +4,22 @@ SUBDIRS = suggestiontest
 
 AM_CPPFLAGS = -I$(top_srcdir)/src/hunspell -I$(top_builddir)/src/hunspell $(HUNSPELL_STATIC_DEFINE)
 
-check_PROGRAMS = gh1032 gh1058
+check_PROGRAMS = gh1032 gh1058 gh1155 gh1055 gh616_api
 gh1032_SOURCES = gh1032.cxx
 gh1032_LDADD = $(top_builddir)/src/hunspell/libhunspell-1.7.la
 gh1058_SOURCES = gh1058.cxx
 gh1058_LDADD = $(top_builddir)/src/hunspell/libhunspell-1.7.la
+gh1055_SOURCES = gh1055.cxx
+gh1055_LDADD = $(top_builddir)/src/hunspell/libhunspell-1.7.la
+gh616_api_SOURCES = gh616.cxx
+gh616_api_LDADD = $(top_builddir)/src/hunspell/libhunspell-1.7.la
+gh1155_SOURCES = gh1155.cxx
+gh1155_LDADD = $(top_builddir)/src/hunspell/libhunspell-1.7.la
 
 TEST_EXTENSIONS = .dic
 AM_TESTS_ENVIRONMENT = export HUNSPELL=$(top_builddir)/src/tools/hunspell; \
                        export ANALYZE=$(top_builddir)/src/tools/analyze; \
+                       export CHMORPH=$(top_builddir)/src/tools/chmorph; \
                        export LIBTOOL="$(LIBTOOL)";
 DIC_LOG_COMPILER = $(top_srcdir)/tests/test.sh
 
@@ -91,9 +98,13 @@ checkcompoundpattern.dic \
 checkcompoundpattern2.dic \
 checkcompoundpattern3.dic \
 checkcompoundpattern4.dic \
+checkcompoundpattern5.dic \
+checkcompoundpattern6.dic \
+checkcompoundpattern7.dic \
 utfcompound.dic \
 checksharps.dic \
 checksharpsutf.dic \
+checksharpsutf2.dic \
 germancompounding.dic \
 germancompoundingold.dic \
 i35725.dic \
@@ -142,6 +153,7 @@ opentaal_cpdpat.dic \
 opentaal_cpdpat2.dic \
 2999225.dic \
 onlyincompound2.dic \
+onlyincompound3.dic \
 forceucase.dic \
 nepali.dic \
 hu.dic \
@@ -157,6 +169,9 @@ gh1122.dic \
 gh353.dic \
 gh1032.test \
 gh1058.test \
+gh1155.test \
+gh1055.test \
+gh616.test \
 gh1002.dic \
 gh-hunzip-overflow.test \
 gh1086.test \
@@ -164,6 +179,8 @@ gh1018.test \
 gh1044.test \
 gh646.test \
 gh910.test \
+gh686.test \
+gh220.test \
 ofz51432.test \
 ofz5627151457255424.test \
 gh1095.test \
@@ -176,12 +193,34 @@ gh100.test \
 gh106.dic \
 gh1045.dic \
 gh1060.dic \
-abi-check.sh
+gh151.dic \
+trace_avoidflag.dic \
+trace_basic.dic \
+trace_circumfix.dic \
+trace_compound.dic \
+trace_reject.dic \
+trace_xprod.dic \
+compoundaffixmorph.dic \
+compoundrootmorph.dic \
+abi-check.sh \
+listdicpath.sh
 
 clean-local:
 	-rm -rf testSubDir
         
 EXTRA_DIST = \
+gh1055.cxx \
+gh1055.aff \
+gh1055.dic \
+gh1055.test \
+gh616.cxx \
+gh616.aff \
+gh616.dic \
+gh616.test \
+gh1155.cxx \
+gh1155.aff \
+gh1155.dic \
+gh1155.test \
 test.sh \
 affixes.aff \
 affixes.dic \
@@ -250,6 +289,7 @@ sug2.sug \
 sug2.wrong \
 wordpair.aff \
 wordpair.dic \
+wordpair.good \
 wordpair.wrong \
 sugutf.aff \
 sugutf.dic \
@@ -265,6 +305,7 @@ ph.sug \
 ph.wrong \
 ph2.aff \
 ph2.dic \
+ph2.good \
 ph2.sug \
 ph2.wrong \
 alias.aff \
@@ -332,6 +373,7 @@ needaffix4.good \
 needaffix5.aff \
 needaffix5.dic \
 needaffix5.good \
+needaffix5.morph \
 needaffix5.wrong \
 needaffix.aff \
 needaffix.dic \
@@ -458,6 +500,18 @@ checkcompoundpattern4.aff \
 checkcompoundpattern4.dic \
 checkcompoundpattern4.good \
 checkcompoundpattern4.wrong \
+checkcompoundpattern5.aff \
+checkcompoundpattern5.dic \
+checkcompoundpattern5.good \
+checkcompoundpattern5.wrong \
+checkcompoundpattern6.aff \
+checkcompoundpattern6.dic \
+checkcompoundpattern6.good \
+checkcompoundpattern6.wrong \
+checkcompoundpattern7.aff \
+checkcompoundpattern7.dic \
+checkcompoundpattern7.good \
+checkcompoundpattern7.wrong \
 checksharps.aff \
 checksharps.dic \
 checksharps.good \
@@ -468,6 +522,10 @@ checksharpsutf.dic \
 checksharpsutf.good \
 checksharpsutf.sug \
 checksharpsutf.wrong \
+checksharpsutf2.aff \
+checksharpsutf2.dic \
+checksharpsutf2.good \
+checksharpsutf2.wrong \
 conditionalprefix.aff \
 conditionalprefix.dic \
 conditionalprefix.good \
@@ -680,6 +738,10 @@ onlyincompound2.aff \
 onlyincompound2.dic \
 onlyincompound2.good \
 onlyincompound2.wrong \
+onlyincompound3.aff \
+onlyincompound3.dic \
+onlyincompound3.good \
+onlyincompound3.wrong \
 forceucase.aff \
 forceucase.dic \
 forceucase.good \
@@ -688,9 +750,11 @@ forceucase.wrong \
 nepali.aff \
 nepali.dic \
 nepali.good \
+nepali.wrong \
 hu.aff \
 hu.dic \
 hu.good \
+hu.wrong \
 warn.aff \
 warn.dic \
 warn.good \
@@ -768,6 +832,14 @@ gh910.aff \
 gh910.dic \
 gh910.pers \
 gh910.txt \
+gh686.test \
+gh686.aff \
+gh686.dic \
+gh686.txt \
+gh686.html \
+gh220.test \
+gh220.aff \
+gh220.dic \
 ofz51432.aff \
 ofz51432.dic \
 ofz51432.test \
@@ -799,6 +871,49 @@ gh1060.aff \
 gh1060.dic \
 gh1060.good \
 gh1060.wrong \
+gh151.aff \
+gh151.dic \
+gh151.good \
+gh151.wrong \
+trace_avoidflag.aff \
+trace_avoidflag.dic \
+trace_avoidflag.good \
+trace_avoidflag.wrong \
+trace_avoidflag.trace \
+trace_basic.aff \
+trace_basic.dic \
+trace_basic.good \
+trace_basic.wrong \
+trace_basic.trace \
+trace_circumfix.aff \
+trace_circumfix.dic \
+trace_circumfix.good \
+trace_circumfix.wrong \
+trace_circumfix.trace \
+trace_compound.aff \
+trace_compound.dic \
+trace_compound.good \
+trace_compound.wrong \
+trace_compound.trace \
+trace_reject.aff \
+trace_reject.dic \
+trace_reject.good \
+trace_reject.wrong \
+trace_reject.trace \
+trace_xprod.aff \
+trace_xprod.dic \
+trace_xprod.good \
+trace_xprod.wrong \
+trace_xprod.trace \
+compoundaffixmorph.aff \
+compoundaffixmorph.dic \
+compoundaffixmorph.good \
+compoundaffixmorph.morph \
+compoundrootmorph.aff \
+compoundrootmorph.dic \
+compoundrootmorph.good \
+compoundrootmorph.morph \
 utf8_nonbmp.test \
 abi-check.sh \
-abi-baseline.txt
+abi-baseline.txt \
+listdicpath.sh

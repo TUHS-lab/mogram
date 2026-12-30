@@ -9,33 +9,20 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_chat_participants.h"
 #include "apiwrap.h"
-#include "info/profile/info_profile_phone_menu.h"
-#include "info/profile/info_profile_badge.h"
+#include "chat_helpers/stickers_emoji_pack.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
 #include "countries/countries_instance.h"
-#include "main/main_session.h"
-#include "main/main_session_settings.h"
-#include "ui/wrap/slide_wrap.h"
-#include "ui/text/format_values.h" // Ui::FormatPhone
-#include "ui/text/text_utilities.h"
-#include "lang/lang_keys.h"
 #include "data/notify/data_notify_settings.h"
-#include "data/data_peer_values.h"
-#include "data/data_saved_messages.h"
-#include "data/data_saved_sublist.h"
-#include "data/data_shared_media.h"
-#include "data/data_message_reactions.h"
-#include "data/data_folder.h"
-#include "data/data_changes.h"
 #include "data/stickers/data_custom_emoji.h"
-#include "chat_helpers/stickers_emoji_pack.h"
+#include "data/data_changes.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
-#include "data/data_user.h"
+#include "data/data_folder.h"
 #include "data/data_forum_topic.h"
-#include "data/data_session.h"
+#include "data/data_peer_values.h"
 #include "data/data_premium_limits.h"
+<<<<<<< HEAD
 #include "boxes/peers/edit_peer_permissions_box.h"
 #include "base/unixtime.h"
 #include "mogram/streamer/mogram_streamer.h"
@@ -43,6 +30,23 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Mogram::Badges {
 [[nodiscard]] bool HasProfileVerification(UserData *user);
 } // namespace Mogram::Badges
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+#include "boxes/peers/edit_peer_permissions_box.h"
+#include "base/unixtime.h"
+=======
+#include "data/data_saved_messages.h"
+#include "data/data_saved_sublist.h"
+#include "data/data_session.h"
+#include "data/data_shared_media.h"
+#include "data/data_user.h"
+#include "info/profile/info_profile_badge.h"
+#include "info/profile/info_profile_phone_menu.h"
+#include "lang/lang_keys.h"
+#include "main/main_session.h"
+#include "main/main_session_settings.h"
+#include "ui/text/format_values.h" // Ui::FormatPhone
+#include "ui/text/text_utilities.h"
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 namespace Info {
 namespace Profile {
@@ -409,6 +413,7 @@ rpl::producer<bool> NotificationsEnabledValue(
 	if (!topic) {
 		return NotificationsEnabledValue(thread->peer());
 	}
+	const auto weak = base::make_weak(topic);
 	return rpl::merge(
 		topic->session().changes().topicFlagsValue(
 			topic,
@@ -419,7 +424,9 @@ rpl::producer<bool> NotificationsEnabledValue(
 			UpdateFlag::Notifications
 		) | rpl::to_empty,
 		topic->owner().notifySettings().defaultUpdates(topic->peer())
-	) | rpl::map([=] {
+	) | rpl::filter([=] {
+		return (weak.get() != nullptr);
+	}) | rpl::map([=] {
 		return !topic->owner().notifySettings().isMuted(topic);
 	}) | rpl::distinct_until_changed();
 }
@@ -769,16 +776,6 @@ rpl::producer<bool> CanAddMemberValue(not_null<PeerData*> peer) {
 	return rpl::single(false);
 }
 
-rpl::producer<int> FullReactionsCountValue(
-		not_null<Main::Session*> session) {
-	const auto reactions = &session->data().reactions();
-	return rpl::single(rpl::empty) | rpl::then(
-		reactions->defaultUpdates()
-	) | rpl::map([=] {
-		return int(reactions->list(Data::Reactions::Type::Active).size());
-	}) | rpl::distinct_until_changed();
-}
-
 rpl::producer<bool> CanViewParticipantsValue(
 		not_null<ChannelData*> megagroup) {
 	if (megagroup->amCreator()) {
@@ -841,6 +838,21 @@ rpl::producer<EmojiStatusId> EmojiStatusIdValue(not_null<PeerData*> peer) {
 		peer,
 		Data::PeerUpdate::Flag::EmojiStatus
 	) | rpl::map([=] { return peer->emojiStatusId(); });
+}
+
+rpl::producer<EmojiStatusId> ShownEmojiStatusIdValue(
+		not_null<PeerData*> peer) {
+	if (peer->isChat()) {
+		return rpl::single(EmojiStatusId());
+	}
+	return rpl::merge(
+		EmojiStatusIdValue(peer) | rpl::to_empty,
+		peer->barSettingsValue() | rpl::to_empty
+	) | rpl::map([=] {
+		return peer->hideEmojiStatus()
+			? EmojiStatusId()
+			: peer->emojiStatusId();
+	}) | rpl::distinct_until_changed();
 }
 
 rpl::producer<QString> BirthdayLabelText(

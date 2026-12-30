@@ -16,7 +16,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/ui_integration.h"
 #include "data/components/recent_shared_media_gifts.h"
 #include "data/stickers/data_custom_emoji.h"
-#include "data/data_channel.h"
 #include "data/data_credits.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
@@ -24,8 +23,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/peer_gifts/info_peer_gifts_common.h"
 #include "info/info_controller.h"
 #include "info/info_memento.h"
+#include "lang/lang_keys.h"
+#include "main/main_app_config.h"
+#include "main/main_session.h"
+#include "mtproto/sender.h"
+#include "settings/settings_credits_graphics.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/controls/sub_tabs.h"
+#include "ui/effects/animations.h"
 #include "ui/layers/generic_box.h"
 #include "ui/text/text_utilities.h"
 #include "ui/widgets/menu/menu_add_action_callback.h"
@@ -37,18 +42,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/scroll_area.h"
 #include "ui/wrap/slide_wrap.h"
 #include "ui/ui_utility.h"
-#include "ui/effects/animations.h"
-#include "lang/lang_keys.h"
-#include "main/main_app_config.h"
-#include "main/main_session.h"
-#include "mtproto/sender.h"
 #include "window/window_session_controller.h"
-#include "settings/settings_credits_graphics.h"
+
+#include "styles/style_credits.h" // giftBoxPadding
 #include "styles/style_info.h"
 #include "styles/style_layers.h" // boxRadius
 #include "styles/style_media_player.h" // mediaPlayerMenuCheck
 #include "styles/style_menu_icons.h"
-#include "styles/style_credits.h" // giftBoxPadding
 
 #include <QtWidgets/QApplication>
 
@@ -407,9 +407,15 @@ InnerWidget::InnerWidget(
 }
 
 void InnerWidget::switchTo(int collectionId) {
+	const auto entries = collectionId
+		? &_perCollection[collectionId]
+		: &_all;
+	if (entries != _entries.get() && _dragging.index >= 0) {
+		cancelDragging();
+	}
 	_collectionsLoadedCallback = nullptr;
 	_api.request(base::take(_loadMoreRequestId)).cancel();
-	_entries = collectionId ? &_perCollection[collectionId] : &_all;
+	_entries = entries;
 	_list = &_entries->list;
 	refreshButtons();
 	refreshAbout();
@@ -507,6 +513,9 @@ void InnerWidget::applyUpdateTo(
 			if (view.index >= index) {
 				--view.index;
 			}
+		}
+		if (_dragging.index >= 0) {
+			cancelDragging();
 		}
 		if (list.empty()) {
 			refreshAbout();
@@ -1086,7 +1095,7 @@ void InnerWidget::editCollectionName(int id) {
 		peer(),
 		id,
 		i->title,
-		done));
+		crl::guard(this, done)));
 }
 
 void InnerWidget::confirmDeleteCollection(int id) {
@@ -1141,8 +1150,10 @@ void InnerWidget::addGiftToCollection(
 		.collectionId = collectionId,
 		.added = { giftId },
 	};
+	const auto session = &_window->session();
+	const auto weak = base::make_weak(this);
 	using Flag = MTPpayments_UpdateStarGiftCollection::Flag;
-	_window->session().api().request(
+	session->api().request(
 		MTPpayments_UpdateStarGiftCollection(
 			MTP_flags(Flag::f_add_stargift),
 			_peer->input(),
@@ -1154,7 +1165,10 @@ void InnerWidget::addGiftToCollection(
 			}),
 			MTPVector<MTPInputSavedStarGift>())
 	).done([=](const MTPStarGiftCollection &result) {
-		_window->session().data().notifyGiftsUpdate(base::duplicate(changes));
+		session->data().notifyGiftsUpdate(base::duplicate(changes));
+		if (!weak) {
+			return;
+		}
 
 		const auto i = ranges::find(
 			_collections,
@@ -1579,7 +1593,7 @@ void InnerWidget::refreshCollectionsTabs() {
 					_window,
 					peer(),
 					Data::SavedStarGiftId(),
-					added));
+					crl::guard(this, added)));
 			} else {
 				_collectionsTabs->setActiveTab(id);
 
@@ -1634,8 +1648,10 @@ void InnerWidget::removeGiftFromCollection(
 		.collectionId = collectionId,
 		.removed = { giftId },
 	};
+	const auto session = &_window->session();
+	const auto weak = base::make_weak(this);
 	using Flag = MTPpayments_UpdateStarGiftCollection::Flag;
-	_window->session().api().request(
+	session->api().request(
 		MTPpayments_UpdateStarGiftCollection(
 			MTP_flags(Flag::f_delete_stargift),
 			_peer->input(),
@@ -1647,7 +1663,10 @@ void InnerWidget::removeGiftFromCollection(
 			MTPVector<MTPInputSavedStarGift>(),
 			MTPVector<MTPInputSavedStarGift>())
 	).done([=](const MTPStarGiftCollection &result) {
-		_window->session().data().notifyGiftsUpdate(base::duplicate(changes));
+		session->data().notifyGiftsUpdate(base::duplicate(changes));
+		if (!weak) {
+			return;
+		}
 
 		const auto i = ranges::find(
 			_collections,
@@ -1669,6 +1688,9 @@ void InnerWidget::removeGiftFromCollection(
 					_list->erase(it);
 					if (_entries->total > 0) {
 						--_entries->total;
+					}
+					if (_dragging.index >= 0) {
+						cancelDragging();
 					}
 					refreshButtons();
 				}

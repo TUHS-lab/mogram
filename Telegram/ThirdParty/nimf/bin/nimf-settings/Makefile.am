@@ -1,5 +1,7 @@
 bin_PROGRAMS = nimf-settings
 
+bin_SCRIPTS = nimf-settings-wrapper
+
 man_MANS = nimf-settings.1
 
 applicationsdir   = $(datadir)/applications

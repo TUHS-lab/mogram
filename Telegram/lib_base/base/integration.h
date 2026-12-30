@@ -12,8 +12,9 @@ namespace base {
 
 class Integration {
 public:
-	static void Set(not_null<Integration*> instance);
+	static void Set(Integration *instance);
 	static Integration &Instance();
+	[[nodiscard]] static Integration *InstanceOrNull();
 	static bool Exists();
 
 	Integration(int argc, char *argv[]);
@@ -31,6 +32,7 @@ public:
 	[[nodiscard]] QString executableDir() const;
 	[[nodiscard]] QString executableName() const;
 	[[nodiscard]] QString executablePath() const;
+	[[nodiscard]] virtual std::string instanceHash() const;
 
 	virtual ~Integration();
 

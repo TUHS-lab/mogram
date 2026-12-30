@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/painter.h"
 #include "styles/style_menu_icons.h"
 
+<<<<<<< HEAD
 #include "platform/platform_specific.h"
 #include "data/data_document.h"
 #include "data/data_document_media.h"
@@ -23,8 +24,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "data/data_changes.h"
 #include "ui/userpic_view.h"
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+#include "platform/platform_specific.h"
+#include "data/data_document.h"
+#include "data/data_session.h"
+#include "data/data_peer.h"
+=======
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "core/application.h"
 #include "core/core_settings.h"
+<<<<<<< HEAD
 #include "ui/widgets/labels.h"
 #include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/shadow.h"
@@ -45,6 +54,30 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/player/media_player_dropdown.h"
 #include "media/player/media_player_volume_controller.h"
 #include "history/history.h"
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+#include "ui/widgets/labels.h"
+#include "ui/widgets/continuous_sliders.h"
+#include "ui/widgets/shadow.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/popup_menu.h"
+#include "ui/widgets/dropdown_menu.h"
+#include "ui/widgets/menu/menu_action.h"
+#include "ui/wrap/fade_wrap.h"
+#include "ui/effects/ripple_animation.h"
+#include "ui/text/format_values.h"
+#include "ui/text/format_song_document_name.h"
+#include "lang/lang_keys.h"
+#include "media/audio/media_audio.h"
+#include "media/view/media_view_playback_progress.h"
+#include "media/player/media_player_button.h"
+#include "media/player/media_player_instance.h"
+#include "media/player/media_player_dropdown.h"
+#include "media/player/media_player_volume_controller.h"
+=======
+#include "data/data_document.h"
+#include "data/data_peer.h"
+#include "data/data_session.h"
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "history/history_item.h"
 #include "history/history_item_helpers.h"
 #include "lang/lang_keys.h"
@@ -55,6 +88,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/player/media_player_instance.h"
 #include "media/player/media_player_volume_controller.h"
 #include "media/view/media_view_playback_progress.h"
+<<<<<<< HEAD
 #include "platform/platform_specific.h"
 #include "storage/storage_account.h"
 #include "ui/effects/ripple_animation.h"
@@ -66,6 +100,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/dropdown_menu.h"
 #include "ui/widgets/labels.h"
 #include "ui/widgets/popup_menu.h"
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+=======
+#include "ui/text/format_song_document_name.h"
+#include "ui/text/format_values.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/continuous_sliders.h"
+#include "ui/widgets/dropdown_menu.h"
+#include "ui/widgets/labels.h"
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "ui/widgets/shadow.h"
 #include "ui/wrap/fade_wrap.h"
 #include "window/window_session_controller.h"

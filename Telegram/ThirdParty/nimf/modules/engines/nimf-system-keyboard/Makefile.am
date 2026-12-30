@@ -11,7 +11,7 @@ libnimf_system_keyboard_la_CFLAGS  = \
 	-DG_LOG_DOMAIN=\"nimf\" \
 	$(NIMF_SYSTEM_KEYBOARD_DEPS_CFLAGS)
 
-libnimf_system_keyboard_la_LDFLAGS = -avoid-version -module \
+libnimf_system_keyboard_la_LDFLAGS = -avoid-version -module -no-undefined \
 	                                $(NIMF_SYSTEM_KEYBOARD_DEPS_LIBS)
 libnimf_system_keyboard_la_LIBADD  = $(top_builddir)/libnimf/libnimf.la
 

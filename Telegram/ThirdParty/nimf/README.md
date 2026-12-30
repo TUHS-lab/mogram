@@ -1,211 +1,193 @@
-![ubuntu-bionic](https://img.shields.io/badge/ubuntu-18.04-red)
-![ubuntu-focal](https://img.shields.io/badge/ubuntu-20.04-red)
-![ubuntu-jammy](https://img.shields.io/badge/ubuntu-22.04-red)
-![ubuntu-noble](https://img.shields.io/badge/ubuntu-24.04-red)
+# Nimf Input Method Framework
 
-![hamonikr-sun](https://img.shields.io/badge/hamonikr-sun-blue)
-![hamonikr-jin](https://img.shields.io/badge/hamonikr-jin-blue)
-![hamonikr-hanla](https://img.shields.io/badge/hamonikr-hanla-blue)
-![hamonikr-kumkang](https://img.shields.io/badge/hamonikr-kumkang-blue)
-![hamonikr-paektu](https://img.shields.io/badge/hamonikr-paektu-blue)
+[![Build Status](https://github.com/hamonikr/nimf/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/hamonikr/nimf/actions/workflows/build.yml)
+[![Donate Liberapay](https://liberapay.com/assets/widgets/donate.svg)](https://ko.liberapay.com/hamonikr/)
 
-[English](#nimf) | [한국어](#가볍고-빠른-입력기-프레임워크-nimf)
+![version](https://img.shields.io/badge/version-1.4.19-blue)
+![toolkits](https://img.shields.io/badge/GTK-2%2F3%2F4-green)
+![qt](https://img.shields.io/badge/Qt-5%2F6-green)
+![arch](https://img.shields.io/badge/arch-x86__64%20%7C%20arm64-darkblue)
+![ubuntu](https://img.shields.io/badge/Ubuntu-24.04%2B-orange)
+![debian](https://img.shields.io/badge/Debian-Bookworm%2FTrixie-brown)
+![fedora](https://img.shields.io/badge/Fedora-33%2B-blue)
+![opensuse](https://img.shields.io/badge/openSUSE-Leap%2015.6-green)
+![archlinux](https://img.shields.io/badge/Arch-Rolling-blue)
 
-# nimf
+**🇺🇸 English** | [🇰🇷 한국어](README-ko.md)
 
-Nimf is a lightweight, fast and extensible input method framework.
+---
+
+Nimf is a lightweight, fast and extensible input method framework that supports Korean, Japanese, Chinese, and many other languages through multilingual input engines.
 
 ![nimf](docs/nimf.png)
 
-Nimf provides:
-  * Input Method Server:
-    * nimf
+## 📋 Table of Contents
 
-  * Language Engines:
-    * System keyboard
-    * Chinese (based on librime)
-    * Japanese (based on anthy)
-    * Korean (based on libhangul)
-    * Various languages (based on m17n)
+- [About](#-about)
+- [Key Features](#-key-features) 
+- [Installation](#-installation)
+- [Build from Source](#-build-from-source)
+- [Contributing](#-contributing)
 
-  * Service Modules:
-    * Indicator (based on appindicator)
-    * Wayland
-    * NIM (Nimf Input Method)
-    * XIM (based on IMdkit)
-    * Preedit window
-    * Candidate
+## 🎯 About
 
-  * Client Modules:
-    * GTK+2, GTK+3, Qt5, Qt6
-    
-  * Settings tool to configure the Nimf:
-    * nimf-settings
+Nimf is maintained by the **HamoniKR Team** as a continuation of the original nimf project. This fork ensures the sustainability of this essential input method framework for Korean and multilingual text input on Linux systems.
 
-# Install
+### What's New
+- **Full GTK4 support** with backwards compatibility (GTK2/3/4)
+- **Modular packaging**: Core package + optional multilingual extension (`nimf-i18n`)
+- **Enhanced platform support** across major Linux distributions
+- **Improved Wayland compatibility** and environment integration
 
-## Ubuntu, Debian, LinuxMint...
-On Ubuntu 21.10 or later distributions, the ibus-daemon starts automatically, causing conflicts with the input method nimf. 
+## ⚡ Key Features
 
-Method 1: Remove ibus
+### 🌐 **Multilingual Input Support**
+- **Korean**: Advanced Hangul input with libhangul (Dubeolsik, Sebeolsik, etc.)
+- **Japanese**: Comprehensive hiragana/katakana/kanji input via Anthy
+- **Chinese**: Traditional and simplified Chinese with librime engine  
+- **100+ Languages**: Extended multilingual support through m17n library
+
+### 🖥️ **Universal Compatibility**
+- **Toolkit Support**: GTK2, GTK3, GTK4, Qt5, Qt6
+- **Display Protocols**: X11 and Wayland native support
+- **Desktop Environments**: GNOME, KDE, XFCE, and others
+
+### 🚀 **Performance & Usability**
+- **Lightweight**: Minimal resource usage and fast startup
+- **System Integration**: Native desktop indicator and configuration tools
+- **Customizable**: Flexible keyboard layouts and input preferences
+
+### 📦 **Supported Platforms**
+
+| Architecture | Distributions |
+|--------------|---------------|
+| **x86_64** | Ubuntu 24.04+, Debian 12+, Fedora 33+, openSUSE 15.6+, Arch Linux |
+| **arm64** | Ubuntu 24.04+, Debian 12+, Arch Linux |
+
+## 🚀 Installation
+
+### Automatic Installation (Recommended)
+
+Install the latest version with a single command on all supported distributions:
+
+```bash
+# Using curl
+curl -fsSL https://raw.githubusercontent.com/hamonikr/nimf/master/install | sudo bash
+
+# Or using wget  
+wget -qO- https://raw.githubusercontent.com/hamonikr/nimf/master/install | sudo -E bash -
 ```
-sudo apt purge ibus
+
+**This script automatically:**
+- ✅ Detects your distribution and installs the appropriate package
+- ✅ **Handles ibus conflicts** (disables ibus-daemon if present)  
+- ✅ Configures environment variables for all desktop environments
+- ✅ Sets Nimf as the default input method
+
+### Manual Installation
+
+For advanced users who prefer manual installation, download the appropriate package from [Releases](https://github.com/hamonikr/nimf/releases) and install using your distribution's package manager.
+
+**Examples:**
+```bash
+# Ubuntu/Debian
+sudo dpkg -i nimf_*.deb && sudo apt-get install -f
+
+# Fedora/RHEL  
+sudo dnf install nimf-*.rpm
+
+# Arch Linux
+sudo pacman -U nimf-*.pkg.tar.zst
+
+# openSUSE
+sudo zypper install nimf-*.rpm
 ```
-Method 2: Disable ibus-daemon
+
+**Note**: Manual installation requires additional configuration steps. The automatic installation script above is recommended for most users.
+
+## ⚙️ Configuration
+
+### GNOME Desktop Environment
+
+On GNOME desktops (especially Fedora), you may need to install the **AppIndicator extension** to see the Nimf system tray icon:
+
+```bash
+# Fedora/RHEL
+sudo dnf install gnome-shell-extension-appindicator
+
+# Ubuntu/Debian
+sudo apt install gnome-shell-extension-appindicator
+
+# Arch Linux
+sudo pacman -S gnome-shell-extension-appindicator
 ```
-sudo mv /usr/bin/ibus-daemon /usr/bin/ibus-daemon.bak
-```
 
-Install nimf
-```
-wget -qO- https://pkg.hamonikr.org/add-hamonikr.apt | sudo -E bash -
+After installation:
+1. Log out and log back in (or restart GNOME Shell with `Alt+F2` → `r`)
+2. Enable the extension in **GNOME Extensions** app or via command line:
+   ```bash
+   gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com
+   ```
+3. The Nimf icon should now appear in the system tray
 
-sudo apt install nimf nimf-libhangul
+**Reference**: [How to use Nimf in GNOME](https://nimfsoft.art/support/how-to-use-nimf-in-gnome/)
 
-im-config -n nimf
-```
+## 🔧 Build from Source
 
-If you want to use other languages (Japanese, Chinese, etc.)
-```
-sudo apt install libnimf1 nimf nimf-anthy nimf-dev nimf-libhangul nimf-m17n nimf-rime
-```
+### Quick Start
 
-## Arch Linux, Manjaro
- 
- 1) Download and Install
-```
-# Install latest libhangul-git
-git clone https://aur.archlinux.org/libhangul-git.git
-
-cd libhangul-git
-
-makepkg -si 
-
-# Install nimf
-git clone https://github.com/hamonikr/nimf.git
-
+```bash
+git clone --recurse-submodules https://github.com/hamonikr/nimf
 cd nimf
-
-makepkg -si 
+./autogen.sh
+./configure --prefix=/usr/local
+make -j "$(nproc)"
+sudo make install
 ```
 
- 2) im setting
-```
-vi ~/.xprofile
+### Docker-based Package Building (Recommended)
 
-export GTK_IM_MODULE=nimf
-export QT4_IM_MODULE="nimf"
-export QT_IM_MODULE=nimf
-export XMODIFIERS="@im=nimf"
-```
+For cross-platform package building:
 
-## Build Instructions
+```bash
+# Build for specific distributions
+./scripts/build-docker.sh ubuntu.2404
+./scripts/build-docker.sh debian.bookworm  
+./scripts/build-docker.sh fedora.latest
+./scripts/build-docker.sh arch
 
-For detailed build instructions, see the following sections in the [BUILD.md](BUILD.md) file:
-
-- [Building Debian Package](BUILD.md#debian-package)
-- [Building RPM Package](BUILD.md#rpm-package)
-- [Building Arch Linux Package](BUILD.md#arch-linux-package)
-- [Building from source](BUILD.md#Build-from-Source)
-- [Debugging](BUILD.md#Debugging)
-
-### Others
-
-* Manjaro : https://github.com/hamonikr/nimf/wiki/Manjaro-build
-* CentOS 8 : https://blog.naver.com/dfnk5516/222074913406
-* Raspberry pi 4 arm64 : https://github.com/hamonikr/nimf/wiki/Install-nimf-on-raspberry-pi-4---arm64
-* Armbian : https://github.com/hamonikr/nimf/wiki/Armbian-build
-* Manjaro ARM : https://github.com/hamonikr/nimf/wiki/Manjaro-build
-* Arch AUR : https://aur.archlinux.org/packages/nimf-git/
-* Others : https://github.com/hamonikr/nimf/wiki/How-to-Build-and-Install-with-Others-Distro
-
-<hr>
-
-# 가볍고 빠른 입력기 프레임워크 nimf
-
-[Go to English](#nimf)
-
-이 프로젝트는 한글입력기 nimf 가 더이상 [지속되기 힘든 상황](https://launchpad.net/~hodong/+archive/ubuntu/nimf) 이 되었기 때문에
-
-프로젝트의 지속적인 사용을 위해서는 관리가 필요하다고 생각되어 [nimf Project](https://gitlab.com/nimf-i18n/nimf) 를 포크한 프로젝트 입니다.
-
-다년간 한글 사용자를 위한 환경 개선에 많은 기여를 하신 Hodong Kim 님께 감사를 드립니다. 
-
-하모니카 개발팀은 개방형OS 배포에 필수적인 한글입력기에 대한 관리가 필요하다고 생각하고 있으며
-
-앞으로 하모니카 팀에서 직접 nimf 프로젝트를 계속 관리하기로 결정하였습니다.
-
-향후 하모니카 팀에서 이 프로젝트에 필요한 기능을 계속 추가하여 좋은 소프트웨어를 사용할 수 있도록 노력하겠습니다.
-
-# nimf 설치
-
-## Ubuntu, Debian, LinuxMint...
-```
-# 우분투 21.10 이상을 기반으로 하는 배포판에서는 ibus-daemon이 자동으로 시작되어 입력기가 nimf 와 충돌됩니다.
-# 부팅 시 ibus가 동작하지 않도록 아래의 방법으로 ibus를 제거하거나 ibus-daemon을 비활성화할 수 있습니다.
-# 방법1 : sudo apt purge ibus
-# 방법2 : sudo mv /usr/bin/ibus-daemon /usr/bin/ibus-daemon.bak
-
-wget -qO- https://pkg.hamonikr.org/add-hamonikr.apt | sudo -E bash -
-
-sudo apt install nimf nimf-libhangul
-
-im-config -n nimf
-
-# 만약 일본어, 중국어 등 다른 언어를 사용하고 싶은 경우에는 다음과 같이 추가 패키지를 설치해줍니다.
-sudo apt install libnimf1 nimf nimf-anthy nimf-dev nimf-libhangul nimf-m17n nimf-rime
-```
-## Arch Linux, Manjaro
-1) 패키지 다운로드 및 설치
-```
-# 최신 libhangul-git 패키지 설치
-git clone https://aur.archlinux.org/libhangul-git.git
-
-cd libhangul-git
-
-makepkg -si 
-
-# nimf 설치
-git clone https://github.com/hamonikr/nimf.git
-
-cd nimf
-
-makepkg -si 
+# Generated packages will be in dist/ folder
+find dist/ -name "*.deb" -o -name "*.rpm" -o -name "*.pkg.tar.*"
 ```
 
-2) 입력기 설정
-```
-vi ~/.xprofile
+**📚 Detailed Documentation:**
+- **Docker builds**: [DOCKER-BUILD.md](DOCKER-BUILD.md)
+- **Source builds**: [BUILD.md](BUILD.md)
+- **Platform guides**: [Wiki](https://github.com/hamonikr/nimf/wiki)
 
-export GTK_IM_MODULE=nimf
-export QT4_IM_MODULE="nimf"
-export QT_IM_MODULE=nimf
-export XMODIFIERS="@im=nimf"
-```
-# LICENSE
-* GNU Lesser General Public License v3.0 ([한글 해석](https://olis.or.kr/license/Detailselect.do?lId=1073))
-  
-  Nimf is free software: you can redistribute it and/or modify it
-  under the terms of the GNU Lesser General Public License as published
-  by the Free Software Foundation, either version 3 of the License, or
-  (at your option) any later version.
+## 🤝 Contributing
 
-  Nimf is distributed in the hope that it will be useful, but
-  WITHOUT ANY WARRANTY; without even the implied warranty of
-  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-  See the GNU Lesser General Public License for more details.
+### Quick Links
+- **🐛 Report Issues**: [GitHub Issues](https://github.com/hamonikr/nimf/issues)
+- **💬 Community**: [HamoniKR Community](https://hamonikr.org)  
+- **🔗 Additional Resources**: [Project Wiki](https://github.com/hamonikr/nimf/wiki)
 
-  You should have received a copy of the GNU Lesser General Public License
-  along with this program;  If not, see <http://www.gnu.org/licenses/>.
+### How to Contribute
 
-## ISSUE
-사용 중 이슈는 깃허브 이슈를 이용하시거나 [하모니카 커뮤니티](https://hamonikr.org)를 방문해서 알려주시면 함께 고민하도록 하겠습니다.
+1. **Fork** the repository
+2. **Create** a feature branch (`git checkout -b feature/amazing-feature`)
+3. **Commit** your changes (`git commit -m 'Add amazing feature'`)
+4. **Push** to the branch (`git push origin feature/amazing-feature`)
+5. **Open** a Pull Request
 
-For any issues you encounter while using this software, please use GitHub Issues or visit the [Hamonikr Community](https://hamonikr.org) to let us know so we can work together to address them.
+### License
 
-## Contribution
-깃허브 저장소를 포크하신 후 수정하실 내용을 수정하고 PR을 요청하시면 하모니카 팀에서 리뷰 후 반영됩니다.
+This project is licensed under the **GNU Lesser General Public License v3.0**.
 
-To contribute, please fork the GitHub repository, make your changes, and submit a PR. The Hamonikr team will review and integrate your contributions.
+See the [LICENSE](LICENSE) file for details.
 
+---
+
+**Maintained by [HamoniKR Team](https://hamonikr.org)** 💙  
+*Ensuring sustainable multilingual input for the Linux ecosystem*
 

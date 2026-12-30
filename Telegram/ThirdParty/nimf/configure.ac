@@ -1,14 +1,8 @@
 dnl Process this file with autoconf to produce a configure script.
 
-# 추가된 경로 설정
-libdir='/usr/lib/x86_64-linux-gnu'
-
-AC_SUBST(libdir)
-
-AC_INIT(nimf, 1.3.5)
+AC_INIT(nimf, 1.4.19)
 
 AC_CONFIG_HEADERS([config.h])
-
 AC_CONFIG_MACRO_DIR([m4])
 AC_CONFIG_AUX_DIR([build-aux])
 
@@ -51,13 +45,6 @@ LT_INIT([disable-static])
 dnl ***************************************************************************
 dnl libnimf
 dnl ***************************************************************************
-# Before making a release, the LT_VERSION string should be modified.
-# The string is of the form C:R:A.
-# - If interfaces have been changed or added, but binary compatibility has
-#   been preserved, change to C+1:0:A+1
-# - If binary compatibility has been broken (eg removed or changed interfaces)
-#   change to C+1:0:0
-# - If the interface is the same as the previous version, change to C:R+1:A
 
 LIBNIMF_LT_VERSION=1:0:0
 AC_SUBST(LIBNIMF_LT_VERSION)
@@ -70,7 +57,14 @@ dnl ***************************************************************************
 dnl nimf-libhangul  nimf-system-keyboard
 dnl ***************************************************************************
 
-PKG_CHECK_MODULES(NIMF_LIBHANGUL_DEPS, [libhangul >= 0.0.12 $LIBNIMF_REQUIRES])
+AC_ARG_ENABLE([nimf-libhangul],
+  AS_HELP_STRING([--disable-nimf-libhangul], [Disable nimf-libhangul]))
+
+AS_IF([test "x$enable_nimf_libhangul" != "xno"],
+      [PKG_CHECK_MODULES(NIMF_LIBHANGUL_DEPS, [libhangul >= 0.0.12 $LIBNIMF_REQUIRES])])
+
+AM_CONDITIONAL([ENABLE_NIMF_LIBHANGUL], [test "x$enable_nimf_libhangul" != "xno"])
+
 PKG_CHECK_MODULES(NIMF_SYSTEM_KEYBOARD_DEPS,
                                        [xkbcommon >= 0.5.0  $LIBNIMF_REQUIRES])
 
@@ -120,65 +114,71 @@ AS_IF([test "x$enable_nimf_anthy" != "xno" -a "x$HAVE_ANTHY_DIC" != "xyes"],
 
 AM_CONDITIONAL([ENABLE_NIMF_ANTHY], [test "x$enable_nimf_anthy" != "xno"])
 
+
+
 dnl ***************************************************************************
 dnl im-nimf-qt5
 dnl ***************************************************************************
 
 # Check for Qt5
 PKG_CHECK_MODULES(IM_NIMF_QT5_DEPS, [Qt5Core Qt5Gui Qt5Widgets], [has_qt5=yes], [has_qt5=no])
+AM_CONDITIONAL([HAVE_QT5], [test "x$has_qt5" = "xyes"])
 AS_IF([test "x$has_qt5" = "xyes"], [
-  QT5_VERSION=`pkg-config --modversion Qt5Core`
-  QT5_INCLUDE_DIR=`pkg-config --variable=includedir Qt5Core`
-  QT5_CORE_PRIVATE_INCLUDE_PATH=$QT5_INCLUDE_DIR/QtCore/$QT5_VERSION
-  QT5_GUI_PRIVATE_INCLUDE_PATH=$QT5_INCLUDE_DIR/QtGui/$QT5_VERSION
+QT5_VERSION=`pkg-config --modversion Qt5Core`
+QT5_INCLUDE_DIR=`pkg-config --variable=includedir Qt5Core`
+QT5_CORE_PRIVATE_INCLUDE_PATH=$QT5_INCLUDE_DIR/QtCore/$QT5_VERSION
+QT5_GUI_PRIVATE_INCLUDE_PATH=$QT5_INCLUDE_DIR/QtGui/$QT5_VERSION
 
-  AC_CHECK_FILES(
-     [$QT5_GUI_PRIVATE_INCLUDE_PATH/QtGui/qpa/qplatforminputcontext.h
-      $QT5_GUI_PRIVATE_INCLUDE_PATH/QtGui/qpa/qplatforminputcontextplugin_p.h], [],
-      AC_MSG_ERROR([Qt 5 base private development files are not found.]))
+AC_CHECK_FILES(
+   [$QT5_GUI_PRIVATE_INCLUDE_PATH/QtGui/qpa/qplatforminputcontext.h
+    $QT5_GUI_PRIVATE_INCLUDE_PATH/QtGui/qpa/qplatforminputcontextplugin_p.h], [],
+    AC_MSG_ERROR([Qt 5 base private development files are not found.]))
 
-  AC_SUBST(QT5_CORE_PRIVATE_INCLUDE_PATH)
-  AC_SUBST(QT5_GUI_PRIVATE_INCLUDE_PATH)
+AC_SUBST(QT5_CORE_PRIVATE_INCLUDE_PATH)
+AC_SUBST(QT5_GUI_PRIVATE_INCLUDE_PATH)
 
-  AC_PATH_PROGS([QT5_MOC], [moc-qt5 moc], [no],
-                [`pkg-config --variable=host_bins Qt5Core`])
-  if test "x$QT5_MOC" = "xno"; then
-    AC_MSG_ERROR([moc for qt5 not found])
-  fi
+AC_PATH_PROGS([QT5_MOC], [moc-qt5 moc], [no],
+              [`pkg-config --variable=host_bins Qt5Core`])
+if test "x$QT5_MOC" = "xno"; then
+  AC_MSG_ERROR([moc for qt5 not found])
+fi
 
-  QT5_LIB_DIR=`pkg-config --variable=libdir Qt5Core`
+QT5_LIB_DIR=`pkg-config --variable=libdir Qt5Core`
 
-  case `pkg-config --variable=includedir Qt5Core` in
-    */qt5)
-      QT5_IM_MODULE_DIR=$QT5_LIB_DIR/qt5/plugins/platforminputcontexts
-      ;;
-    */qt)
-      QT5_IM_MODULE_DIR=$QT5_LIB_DIR/qt/plugins/platforminputcontexts
-      ;;
-    *)
-      AC_MSG_ERROR(Can not determine Qt5 plugins/platforminputcontexts directory)
-      ;;
-  esac
+case `pkg-config --variable=includedir Qt5Core` in
+  */qt5)
+    QT5_IM_MODULE_DIR=$QT5_LIB_DIR/qt5/plugins/platforminputcontexts
+    ;;
+  */qt)
+    QT5_IM_MODULE_DIR=$QT5_LIB_DIR/qt/plugins/platforminputcontexts
+    ;;
+  *)
+    AC_MSG_ERROR(Can not determine Qt5 plugins/platforminputcontexts directory)
+    ;;
+esac
 
-  AC_SUBST(QT5_IM_MODULE_DIR)
+AC_SUBST(QT5_IM_MODULE_DIR)
 ])
 
 dnl ***************************************************************************
 dnl im-nimf-qt6
 dnl ***************************************************************************
 
-PKG_CHECK_MODULES(IM_NIMF_QT6_DEPS, [Qt6Core Qt6Gui Qt6Widgets], [has_qt6=yes], [has_qt6=no])
+AC_ARG_ENABLE([qt6],
+  AS_HELP_STRING([--disable-qt6], [Disable Qt6 support]))
+
+AS_IF([test "x$enable_qt6" != "xno"],
+      [PKG_CHECK_MODULES(IM_NIMF_QT6_DEPS, [Qt6Core Qt6Gui Qt6Widgets], [has_qt6=yes], [has_qt6=no])],
+      [has_qt6=no])
+
+AM_CONDITIONAL([HAVE_QT6], [test "x$has_qt6" = "xyes"])
 AS_IF([test "x$has_qt6" = "xyes"], [
   QT6_VERSION=`pkg-config --modversion Qt6Core`
   QT6_INCLUDE_DIR=`pkg-config --variable=includedir Qt6Core`
   QT6_CORE_PRIVATE_INCLUDE_PATH=$QT6_INCLUDE_DIR/QtCore/$QT6_VERSION
   QT6_GUI_PRIVATE_INCLUDE_PATH=$QT6_INCLUDE_DIR/QtGui/$QT6_VERSION
-
-  # Add Qt6 checks
-  AC_CHECK_HEADERS([QtCore/QtCore,
-                    QtGui/QtGui,
-                    QtWidgets/QtWidgets,
-                    QtGui/6.4.2/QtGui/qpa/qplatforminputcontext.h])
+  QT6_CFLAGS=`$PKG_CONFIG --cflags Qt6Core Qt6Gui Qt6Widgets`
+  QT6_LIBS=`$PKG_CONFIG --libs Qt6Core Qt6Gui Qt6Widgets`  
 
   AC_CHECK_FILES(
      [$QT6_GUI_PRIVATE_INCLUDE_PATH/QtGui/qpa/qplatforminputcontext.h
@@ -187,20 +187,52 @@ AS_IF([test "x$has_qt6" = "xyes"], [
 
   AC_SUBST(QT6_CORE_PRIVATE_INCLUDE_PATH)
   AC_SUBST(QT6_GUI_PRIVATE_INCLUDE_PATH)
-
+  AC_SUBST(QT6_CFLAGS)
+  AC_SUBST(QT6_LIBS)
+  
   AC_PATH_PROGS([QT6_MOC], [moc-qt6 moc], [no],
                 [`pkg-config --variable=host_bins Qt6Core`])
   if test "x$QT6_MOC" = "xno"; then
-    QT6_MOC=`find /usr/lib/ -name moc -type f | grep qt6`
+    AC_MSG_CHECKING([for moc-qt6 using find])
+    QT6_MOC=`find /usr/ -name moc -type f 2>/dev/null | grep qt6`
     if test "x$QT6_MOC" = "x"; then
       AC_MSG_ERROR([moc for qt6 not found])
+    else
+      AC_MSG_RESULT([$QT6_MOC])
     fi
   fi
+
+  # Detect distribution
+  AC_MSG_CHECKING([distribution])
+  if test -f /etc/os-release; then
+    . /etc/os-release
+    DISTRIB_ID=$ID
+    DISTRIB_RELEASE=$VERSION_ID
+  else
+    DISTRIB_ID=$(lsb_release -is | tr '[:upper:]' '[:lower:]')
+    DISTRIB_RELEASE=$(lsb_release -rs | tr '[:upper:]' '[:lower:]')
+  fi
+  AC_MSG_RESULT([$DISTRIB_ID $DISTRIB_RELEASE])
 
   QT6_LIB_DIR=`pkg-config --variable=libdir Qt6Core`
 
   case `pkg-config --variable=includedir Qt6Core` in
     */qt6)
+      # NOTE:
+      #   Debian/Ubuntu multiarch installs Qt plugins under architecture-specific
+      #   lib directories (e.g. /usr/lib/aarch64-linux-gnu on arm64).
+      #   Hardcoding x86_64 paths breaks ARM64 packaging (see issue #115).
+      #   Therefore we always derive the correct directory from QT6_LIB_DIR.
+      if test "x$DISTRIB_ID$DISTRIB_RELEASE" = "xubuntu22.04"; then
+        AC_MSG_NOTICE("Found Ubuntu 22.04")
+      elif test "x$DISTRIB_ID$DISTRIB_RELEASE" = "xubuntu24.04"; then
+        AC_MSG_NOTICE("Found Ubuntu 24.04")
+      elif test "x$DISTRIB_ID$DISTRIB_RELEASE" = "xhamonikr7.0"; then
+        AC_MSG_NOTICE("Found HamoniKR 7.0")
+      elif test "x$DISTRIB_ID$DISTRIB_RELEASE" = "xhamonikr8.0"; then
+        AC_MSG_NOTICE("Found HamoniKR 8.0")
+      fi
+
       QT6_IM_MODULE_DIR=$QT6_LIB_DIR/qt6/plugins/platforminputcontexts
       ;;
     */qt)
@@ -214,7 +246,6 @@ AS_IF([test "x$has_qt6" = "xyes"], [
   AC_SUBST(QT6_IM_MODULE_DIR)
 ])
 
-AM_CONDITIONAL([HAVE_QT5], [test "x$has_qt5" = "xyes"])
 AM_CONDITIONAL([HAVE_QT6], [test "x$has_qt6" = "xyes"])
 
 
@@ -223,7 +254,40 @@ dnl  Check for im-nimf-gtk
 dnl ***************************************************************************
 
 PKG_CHECK_MODULES(IM_NIMF_GTK3_DEPS, [gtk+-3.0 gdk-x11-3.0])
-PKG_CHECK_MODULES(IM_NIMF_GTK2_DEPS, [gtk+-2.0])
+
+dnl Check for GTK2 support (optional, as it's no longer available in some distros)
+AC_ARG_ENABLE([gtk2],
+  AS_HELP_STRING([--enable-gtk2], [Enable GTK2 support (default: auto)]),
+  [enable_gtk2=$enableval],
+  [enable_gtk2=auto])
+
+if test "x$enable_gtk2" != "xno"; then
+  PKG_CHECK_MODULES(IM_NIMF_GTK2_DEPS, [gtk+-2.0], [have_gtk2=yes], [have_gtk2=no])
+  if test "x$enable_gtk2" = "xyes" -a "x$have_gtk2" = "xno"; then
+    AC_MSG_ERROR([GTK2 support requested but not found])
+  fi
+else
+  have_gtk2=no
+fi
+
+AM_CONDITIONAL([HAVE_GTK2], [test "x$have_gtk2" = "xyes"])
+
+dnl Check for GTK4 support
+AC_ARG_ENABLE([gtk4],
+  AS_HELP_STRING([--enable-gtk4], [Enable GTK4 support (default: auto)]),
+  [enable_gtk4=$enableval],
+  [enable_gtk4=auto])
+
+if test "x$enable_gtk4" != "xno"; then
+  PKG_CHECK_MODULES(IM_NIMF_GTK4_DEPS, [gtk4], [have_gtk4=yes], [have_gtk4=no])
+  if test "x$enable_gtk4" = "xyes" -a "x$have_gtk4" = "xno"; then
+    AC_MSG_ERROR([GTK4 support requested but not found])
+  fi
+else
+  have_gtk4=no
+fi
+
+AM_CONDITIONAL([HAVE_GTK4], [test "x$have_gtk4" = "xyes"])
 
 case `uname -m` in
   x86_64)
@@ -238,20 +302,47 @@ GTK3_LIBDIR=`pkg-config --variable=libdir gtk+-3.0`
 GTK3_BINARY_VERSION=`pkg-config --variable=gtk_binary_version gtk+-3.0`
 AC_SUBST(GTK3_LIBDIR)
 AC_SUBST(GTK3_BINARY_VERSION)
+
+if test "x$have_gtk4" = "xyes"; then
+  GTK4_LIBDIR=`pkg-config --variable=libdir gtk4`
+  GTK4_BINARY_VERSION=`pkg-config --variable=gtk_binary_version gtk4`
+  AC_SUBST(GTK4_LIBDIR)
+  AC_SUBST(GTK4_BINARY_VERSION)
+fi
 AC_PATH_PROGS([GTK_QUERY_IMMODULES3],
-              [gtk-query-immodules-3.0 gtk-query-immodules-3.0-64], [no],
-              [/usr/bin:/snap/gnome-42-2204/176/usr/lib/x86_64-linux-gnu/libgtk-3-0:/usr/lib/x86_64-linux-gnu/libgtk-3-0t64:/usr/lib/x86_64-linux-gnu/libgtk-3-0])
+              [gtk-query-immodules-3.0 gtk-query-immodules-3.0-$BITS], [no],
+              [/usr/bin:/snap/gnome-42-2204/176/usr/lib/x86_64-linux-gnu/libgtk-3-0:\
+/usr/lib/x86_64-linux-gnu/libgtk-3-0t64:/usr/lib/x86_64-linux-gnu/libgtk-3-0:\
+/usr/lib/aarch64-linux-gnu/libgtk-3-0t64:/usr/lib/aarch64-linux-gnu/libgtk-3-0])
 if test "x$GTK_QUERY_IMMODULES3" = "xno"; then
-  AC_MSG_ERROR([gtk-query-immodules-3.0 or gtk-query-immodules-3.0-64 not found])
+  AC_MSG_ERROR([gtk-query-immodules-3.0 or gtk-query-immodules-3.0-$BITS not found])
 fi
 
-AC_PATH_PROGS([GTK_QUERY_IMMODULES2],
-              [gtk-query-immodules-2.0 gtk-query-immodules-2.0-64], [no],
-              [/usr/bin:/snap/gnome-42-2204/176/usr/lib/x86_64-linux-gnu/libgtk2.0-0:/usr/lib/x86_64-linux-gnu/libgtk2.0-0t64:/usr/lib/x86_64-linux-gnu/libgtk2.0-0])
-if test "x$GTK_QUERY_IMMODULES2" = "xno"; then
-  AC_MSG_ERROR([gtk-query-immodules-2.0 or gtk-query-immodules-2.0-64 not found])
+dnl GTK2 support is now optional
+if test "x$have_gtk2" = "xyes"; then
+  GTK2_LIBDIR=`pkg-config --variable=libdir gtk+-2.0`
+  GTK2_BINARY_VERSION=`pkg-config --variable=gtk_binary_version gtk+-2.0`
+  AC_SUBST(GTK2_LIBDIR)
+  AC_SUBST(GTK2_BINARY_VERSION)
+  AC_PATH_PROGS([GTK_QUERY_IMMODULES2],
+                [gtk-query-immodules-2.0 gtk-query-immodules-2.0-$BITS], [no],
+                [/usr/bin:/snap/gnome-42-2204/176/usr/lib/x86_64-linux-gnu/libgtk2.0-0:\
+/usr/lib/x86_64-linux-gnu/libgtk2.0-0t64:/usr/lib/x86_64-linux-gnu/libgtk2.0-0:\
+/usr/lib/aarch64-linux-gnu/libgtk2.0-0t64:/usr/lib/aarch64-linux-gnu/libgtk2.0-0])
+  if test "x$GTK_QUERY_IMMODULES2" = "xno"; then
+    AC_MSG_ERROR([gtk-query-immodules-2.0 or gtk-query-immodules-2.0-$BITS not found])
+  fi
 fi
 
+if test "x$have_gtk4" = "xyes"; then
+  AC_PATH_PROGS([GTK_QUERY_IMMODULES4],
+                [gtk4-query-immodules gtk4-query-immodules-$BITS], [no],
+                [/usr/bin:/usr/lib/x86_64-linux-gnu/libgtk-4-1:\
+/usr/lib/aarch64-linux-gnu/libgtk-4-1])
+  if test "x$GTK_QUERY_IMMODULES4" = "xno"; then
+    AC_MSG_WARN([gtk4-query-immodules not found, GTK4 IM module cache will not be updated])
+  fi
+fi
 
 dnl ***************************************************************************
 dnl  icon cache
@@ -270,6 +361,15 @@ if test "x$RSVG_CONVERT" = "xno"; then
 fi
 
 dnl ***************************************************************************
+dnl X11 support
+dnl ***************************************************************************
+
+AC_ARG_ENABLE([x11],
+  AS_HELP_STRING([--disable-x11], [Disable X11 support (for Wayland-only systems)]))
+
+AM_CONDITIONAL([ENABLE_X11], [test "x$enable_x11" != "xno"])
+
+dnl ***************************************************************************
 dnl nimf-wayland
 dnl ***************************************************************************
 
@@ -281,7 +381,8 @@ dnl ***************************************************************************
 dnl nimf-xim
 dnl ***************************************************************************
 
-PKG_CHECK_MODULES(NIMF_XIM_DEPS, [$LIBNIMF_REQUIRES] x11)
+AS_IF([test "x$enable_x11" != "xno"],
+      [PKG_CHECK_MODULES(NIMF_XIM_DEPS, [$LIBNIMF_REQUIRES] x11)])
 
 dnl ***************************************************************************
 dnl nimf-nim
@@ -299,9 +400,31 @@ dnl ***************************************************************************
 dnl nimf-indicator
 dnl ***************************************************************************
 
-PKG_CHECK_MODULES(NIMF_INDICATOR_DEPS,
-                  [glib-2.0 x11 gtk+-3.0 ayatana-appindicator3-0.1 libxklavier gdk-3.0
-                   gdk-x11-3.0 gmodule-2.0])
+AS_IF([test "x$enable_x11" != "xno"], [
+  # Detect OS using /etc/os-release
+  OS_ID=""
+  if test -f /etc/os-release; then
+    . /etc/os-release
+    OS_ID=$ID
+  fi
+
+  AC_MSG_NOTICE([Detected OS: $OS_ID])
+
+  case $OS_ID in
+    fedora)
+      AC_MSG_NOTICE([Fedora detected, using ayatana-appindicator3-0.1])
+      PKG_CHECK_MODULES(NIMF_INDICATOR_DEPS,
+                        [glib-2.0 x11 gtk+-3.0 ayatana-appindicator3-0.1 libxklavier gdk-3.0
+                         gdk-x11-3.0 gmodule-2.0])
+      ;;
+    *)
+      AC_MSG_NOTICE([Non-Fedora OS detected, using ayatana-appindicator3-0.1])
+      PKG_CHECK_MODULES(NIMF_INDICATOR_DEPS,
+                        [glib-2.0 x11 gtk+-3.0 ayatana-appindicator3-0.1 libxklavier gdk-3.0
+                         gdk-x11-3.0 gmodule-2.0])
+      ;;
+  esac
+])
 
 dnl ***************************************************************************
 dnl nimf-preedit-window  nimf-candidate
@@ -311,12 +434,26 @@ PKG_CHECK_MODULES(NIMF_PREEDIT_WINDOW_DEPS, [glib-2.0 gtk+-3.0])
 PKG_CHECK_MODULES(NIMF_CANDIDATE_DEPS,      [glib-2.0 gtk+-3.0])
 
 dnl ***************************************************************************
-dnl nimf-settings
+dnl nimf-settings (GTK3/GTK4 selectable)
 dnl ***************************************************************************
 
-PKG_CHECK_MODULES(NIMF_SETTINGS_DEPS,
-                  [gtk+-3.0 glib-2.0 >= 2.54 gio-2.0 gmodule-2.0 libxklavier
-                   gdk-3.0 gdk-x11-3.0])
+AC_ARG_WITH([gtk],
+  AS_HELP_STRING([--with-gtk=3|4], [Select GTK major version for nimf-settings (default: 3)]),
+  [], [with_gtk=3])
+
+AS_CASE([$with_gtk],
+  [4], [
+    AC_MSG_NOTICE([Configuring nimf-settings for GTK4])
+    PKG_CHECK_MODULES(NIMF_SETTINGS_DEPS, [gtk4 >= 4.6 glib-2.0 >= 2.66 gio-2.0 gmodule-2.0 libxklavier])
+    AC_DEFINE([HAVE_GTK4], [1], [Building nimf-settings with GTK4])
+  ],
+  [3], [
+    AC_MSG_NOTICE([Configuring nimf-settings for GTK3])
+    PKG_CHECK_MODULES(NIMF_SETTINGS_DEPS,
+                      [gtk+-3.0 glib-2.0 >= 2.54 gio-2.0 gmodule-2.0 libxklavier
+                       gdk-3.0 gdk-x11-3.0])
+  ],
+  [*], [AC_MSG_ERROR([--with-gtk must be 3 or 4])])
 
 dnl ***************************************************************************
 dnl im-config data
@@ -370,6 +507,7 @@ AC_OUTPUT([
   modules/clients/qt6/Makefile  
   modules/engines/Makefile
   modules/engines/nimf-anthy/Makefile
+
   modules/engines/nimf-libhangul/Makefile
   modules/engines/nimf-m17n/Makefile
   modules/engines/nimf-m17n/icons/Makefile

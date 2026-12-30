@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/effects/animations.h"
 #include "ui/painter.h"
 #include "ui/widgets/labels.h"
+
 #include "styles/style_dialogs.h"
 #include "styles/style_widgets.h"
 
@@ -137,7 +138,8 @@ SearchEmpty::SearchEmpty(
 
 void SearchEmpty::setMinimalHeight(int minimalHeight) {
 	const auto minimal = st::recentPeersEmptyHeightMin;
-	resize(width(), std::max(minimalHeight, minimal));
+	_minimalHeight = std::max(minimalHeight, minimal);
+	resize(width(), fullHeight());
 }
 
 void SearchEmpty::setup(Icon icon, rpl::producer<TextWithEntities> text) {
@@ -148,21 +150,46 @@ void SearchEmpty::setup(Icon icon, rpl::producer<TextWithEntities> text) {
 	const auto size = st::recentPeersEmptySize;
 	const auto animated = Ui::CreateChild<Magnifier>(
 		this,
+<<<<<<< HEAD
 		(icon == Icon::NoResults),
 		size);
 	animated->show();
 	animated->play();
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+		{
+			.name = animation,
+			.sizeOverride = { size, size },
+		},
+		st::recentPeersEmptyMargin);
+	const auto animated = widget.data();
+=======
+		{
+			.name = animation,
+			.sizeOverride = { size, size },
+		},
+		st::recentPeersEmptyMargin);
+	const auto animated = widget.data();
+	_label = label;
+	_animated = animated;
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
-	sizeValue() | rpl::on_next([=](QSize size) {
-		const auto padding = st::recentPeersEmptyMargin;
-		const auto paddings = padding.left() + padding.right();
-		label->resizeToWidth(size.width() - paddings);
+	rpl::combine(
+		sizeValue(),
+		label->sizeValue()
+	) | rpl::on_next([=](QSize size, QSize labelSize) {
 		const auto x = (size.width() - animated->width()) / 2;
 		const auto y = (size.height() - animated->height()) / 3;
 		const auto top = y + animated->height() + st::recentPeersEmptySkip;
-		const auto sub = std::max(top + label->height() - size.height(), 0);
+		const auto bottom = top + labelSize.height();
+		const auto sub = std::max(bottom - size.height(), 0);
 		animated->move(x, y - sub);
-		label->move((size.width() - label->width()) / 2, top - sub);
+		label->move((size.width() - labelSize.width()) / 2, top - sub);
+	}, lifetime());
+
+	label->heightValue() | rpl::skip(1) | rpl::filter([=] {
+		return !_measuring;
+	}) | rpl::on_next([=] {
+		resize(width(), fullHeight());
 	}, lifetime());
 
 	label->setClickHandlerFilter([=](
@@ -175,6 +202,21 @@ void SearchEmpty::setup(Icon icon, rpl::producer<TextWithEntities> text) {
 	_animate = [=] {
 		animated->play();
 	};
+}
+
+int SearchEmpty::resizeGetHeight(int newWidth) {
+	const auto padding = st::recentPeersEmptyMargin;
+	_measuring = true;
+	_label->resizeToWidth(newWidth - padding.left() - padding.right());
+	_measuring = false;
+	return fullHeight();
+}
+
+int SearchEmpty::fullHeight() const {
+	const auto content = _animated->height()
+		+ st::recentPeersEmptySkip
+		+ _label->height();
+	return std::max(_minimalHeight, content);
 }
 
 void SearchEmpty::animate() {

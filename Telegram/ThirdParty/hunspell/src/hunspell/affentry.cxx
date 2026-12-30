@@ -75,6 +75,7 @@
 
 #include "affentry.hxx"
 #include "csutil.hxx"
+#include "hunspelltrace.hxx"
 
 AffEntry::~AffEntry() {
   if (opts & aeLONGCOND)
@@ -83,6 +84,14 @@ AffEntry::~AffEntry() {
     delete[] morphcode;
   if (contclass && !(opts & aeALIASF))
     delete[] contclass;
+}
+
+std::string AffEntry::get_condition() const {
+  if (numconds == 0)
+    return ".";
+  if (opts & aeLONGCOND)
+    return std::string(c.l.conds1, MAXCONDLEN_1) + std::string(c.l.conds2);
+  return std::string(c.conds, strnlen(c.conds, MAXCONDLEN));
 }
 
 PfxEntry::PfxEntry(AffixMgr* pmgr)
@@ -204,21 +213,82 @@ inline int PfxEntry::test_condition(const std::string& s) {
   }
 }
 
+// decide whether this prefix may be applied to a dictionary entry on its own
+bool PfxEntry::applies_to(const struct hentry* he,
+                          const FLAG needflag,
+                          const TraceCtx* t) const {
+  bool ok = TESTAFF(he->astr, aflag, he->alen);
+  if (t)
+    trace_test(*t, "pfx-aflag", pmyMgr, aflag, "dic", he->astr, he->alen,
+               ok ? "pass" : "fail");
+  if (!ok)
+    return false;
+
+  // forbid single prefixes with needaffix flag
+  FLAG needaffix = pmyMgr->get_needaffix();
+  ok = !TESTAFF(contclass, needaffix, contclasslen);
+  if (t && needaffix)
+    trace_test(*t, "needaffix", pmyMgr, needaffix, "pfx-cont", contclass,
+               contclasslen,
+               ok ? "pass" : "fail, this prefix needs a further affix");
+  if (!ok)
+    return false;
+
+  // a circumfix prefix needs a matching circumfix suffix, so it cannot stand
+  // on its own
+  FLAG circumfix = pmyMgr->get_circumfix();
+  ok = !TESTAFF(contclass, circumfix, contclasslen);
+  if (t && circumfix)
+    trace_test(*t, "circumfix", pmyMgr, circumfix, "pfx-cont", contclass,
+               contclasslen,
+               ok ? "pass, prefix may stand alone"
+                  : "fail, a circumfix prefix needs its suffix");
+  if (!ok)
+    return false;
+
+  // needflag
+  if (needflag) {
+    bool in_dic = TESTAFF(he->astr, needflag, he->alen);
+    bool in_cont = contclass && TESTAFF(contclass, needflag, contclasslen);
+    if (t) {
+      if (in_cont && !in_dic)
+        trace_test(*t, "needflag", pmyMgr, needflag, "pfx-cont", contclass,
+                   contclasslen, "pass");
+      else
+        trace_test(*t, "needflag", pmyMgr, needflag, "dic", he->astr, he->alen,
+                   in_dic ? "pass"
+                          : "fail, the stem lacks the flag the caller asked for");
+    }
+    if (!in_dic && !in_cont)
+      return false;
+  }
+
+  return true;
+}
+
 // check if this prefix entry matches
 struct hentry* PfxEntry::checkword(const std::string& word,
-                                   int start,
-                                   int len,
+                                   size_t start,
+                                   size_t len,
                                    char in_compound,
                                    const FLAG needflag,
                                    AffixScratch& scratch) {
   struct hentry* he;  // hash entry of root word or NULL
+
+  TraceCtx* t = trace_on(scratch.trace);
+  if (t)
+    trace_affix(*t, "pfx", pmyMgr, *this);
+  TraceScope trace_depth(t);
 
   // on entry prefix is 0 length or already matches the beginning of the word.
   // So if the remaining root word has positive length
   // and if there are enough chars in root word and added back strip chars
   // to meet the number of characters conditions, then test it
 
-  int tmpl = len - appnd.size(); // length of tmpword
+  if (len < appnd.size())
+    return nullptr;
+
+  size_t tmpl = len - appnd.size(); // length of tmpword
 
   if (tmpl > 0 || (tmpl == 0 && pmyMgr->get_fullstrip())) {
     // generate new root word by removing prefix and adding
@@ -236,22 +306,39 @@ struct hentry* PfxEntry::checkword(const std::string& word,
     // if all conditions are met then check if resulting
     // root word in the dictionary
 
-    if (test_condition(tmpword)) {
+    if (t)
+      trace(*t, "stem \"%s\"", tmpword.c_str());
+
+    bool passes = test_condition(tmpword);
+    if (t)
+      trace(*t, "test condition cond=\"%s\" on \"%s\" -> %s",
+            get_condition().c_str(),
+            tmpword.c_str(), passes ? "pass" : "fail");
+
+    if (passes) {
       tmpl += strip.size();
       if ((he = pmyMgr->lookup(tmpword.c_str(), tmpword.size())) != nullptr) {
+        if (t)
+          trace(*t, "lookup \"%s\" -> entry \"%s\" flags=%s", tmpword.c_str(),
+                he->word, trace_flags(pmyMgr, he->astr, he->alen).c_str());
         do {
-          if (TESTAFF(he->astr, aflag, he->alen) &&
-              // forbid single prefixes with needaffix flag
-              !TESTAFF(contclass, pmyMgr->get_needaffix(), contclasslen) &&
-              // a circumfix prefix needs a matching circumfix suffix, so it
-              // cannot stand on its own
-              !TESTAFF(contclass, pmyMgr->get_circumfix(), contclasslen) &&
-              // needflag
-              ((!needflag) || TESTAFF(he->astr, needflag, he->alen) ||
-               (contclass && TESTAFF(contclass, needflag, contclasslen))))
+          if (applies_to(he, needflag, t)) {
+            if (t)
+              trace(*t, "accept");
             return he;
+          }
           he = he->next_homonym;  // check homonyms
+          if (t) {
+            if (he)
+              trace(*t, "lookup \"%s\" -> entry \"%s\" flags=%s",
+                    tmpword.c_str(), he->word,
+                    trace_flags(pmyMgr, he->astr, he->alen).c_str());
+            else
+              trace(*t, "lookup \"%s\" -> no more homonyms", tmpword.c_str());
+          }
         } while (he);
+      } else if (t) {
+        trace(*t, "lookup \"%s\" -> miss", tmpword.c_str());
       }
 
       // prefix matched but no root word was found
@@ -266,14 +353,17 @@ struct hentry* PfxEntry::checkword(const std::string& word,
           return he;
       }
     }
+  } else if (t) {
+    trace(*t, "test length have=%d -> fail, nothing would be left of the word",
+          static_cast<int>(tmpl));
   }
   return nullptr;
 }
 
 // check if this prefix entry matches
 struct hentry* PfxEntry::check_twosfx(const std::string& word,
-                                      int start,
-                                      int len,
+                                      size_t start,
+                                      size_t len,
                                       char in_compound,
                                       const FLAG needflag,
                                       AffixScratch& scratch) {
@@ -282,7 +372,10 @@ struct hentry* PfxEntry::check_twosfx(const std::string& word,
   // and if there are enough chars in root word and added back strip chars
   // to meet the number of characters conditions, then test it
 
-  int tmpl = len - appnd.size(); // length of tmpword
+  if (len < appnd.size())
+    return nullptr;
+
+  size_t tmpl = len - appnd.size(); // length of tmpword
 
   if ((tmpl > 0 || (tmpl == 0 && pmyMgr->get_fullstrip())) &&
       (tmpl + strip.size() >= numconds)) {
@@ -322,8 +415,8 @@ struct hentry* PfxEntry::check_twosfx(const std::string& word,
 
 // check if this prefix entry matches
 std::string PfxEntry::check_twosfx_morph(const std::string& word,
-                                         int start,
-                                         int len,
+                                         size_t start,
+                                         size_t len,
                                          char in_compound,
                                          const FLAG needflag,
                                          AffixScratch& scratch) {
@@ -332,7 +425,10 @@ std::string PfxEntry::check_twosfx_morph(const std::string& word,
   // So if the remaining root word has positive length
   // and if there are enough chars in root word and added back strip chars
   // to meet the number of characters conditions, then test it
-  int tmpl = len - appnd.size(); // length of tmpword
+  if (len < appnd.size())
+    return result;
+
+  size_t tmpl = len - appnd.size(); // length of tmpword
 
   if ((tmpl > 0 || (tmpl == 0 && pmyMgr->get_fullstrip())) &&
       (tmpl + strip.size() >= numconds)) {
@@ -370,8 +466,8 @@ std::string PfxEntry::check_twosfx_morph(const std::string& word,
 
 // check if this prefix entry matches
 std::string PfxEntry::check_morph(const std::string& word,
-                                  int start,
-                                  int len,
+                                  size_t start,
+                                  size_t len,
                                   char in_compound,
                                   const FLAG needflag,
                                   AffixScratch& scratch) {
@@ -382,7 +478,10 @@ std::string PfxEntry::check_morph(const std::string& word,
   // and if there are enough chars in root word and added back strip chars
   // to meet the number of characters conditions, then test it
 
-  int tmpl = len - appnd.size(); // length of tmpword
+  if (len < appnd.size())
+    return result;
+
+  size_t tmpl = len - appnd.size(); // length of tmpword
 
   if ((tmpl > 0 || (tmpl == 0 && pmyMgr->get_fullstrip())) &&
       (tmpl + strip.size() >= numconds)) {
@@ -406,25 +505,13 @@ std::string PfxEntry::check_morph(const std::string& word,
       struct hentry* he;  // hash entry of root word or NULL
       if ((he = pmyMgr->lookup(tmpword.c_str(), tmpword.size())) != nullptr) {
         do {
-          if (TESTAFF(he->astr, aflag, he->alen) &&
-              // forbid single prefixes with needaffix flag
-              !TESTAFF(contclass, pmyMgr->get_needaffix(), contclasslen) &&
-              // a circumfix prefix needs a matching circumfix suffix, so it
-              // cannot stand on its own
-              !TESTAFF(contclass, pmyMgr->get_circumfix(), contclasslen) &&
-              // needflag
-              ((!needflag) || TESTAFF(he->astr, needflag, he->alen) ||
-               (contclass && TESTAFF(contclass, needflag, contclasslen)))) {
+          if (applies_to(he, needflag, nullptr)) {
             if (morphcode) {
               result.push_back(MSEP_FLD);
               result.append(morphcode);
             } else
               result.append(getKey());
-            if (!HENTRY_FIND(he, MORPH_STEM)) {
-              result.push_back(MSEP_FLD);
-              result.append(MORPH_STEM);
-              result.append(HENTRY_WORD(he));
-            }
+            append_morph_stem(result, he, pmyMgr->get_complexprefixes());
             // store the pointer of the hash entry
             if (HENTRY_DATA(he)) {
               result.push_back(MSEP_FLD);
@@ -468,6 +555,33 @@ SfxEntry::SfxEntry(AffixMgr* pmgr)
     , l_morph(nullptr)
     , r_morph(nullptr)
     , eq_morph(nullptr) {}
+
+std::string SfxEntry::get_condition() const {
+  std::string result = AffEntry::get_condition();
+  if (numconds == 0)
+    return result;
+
+  // a suffix condition is held back to front, so turn it around again
+  AffixMgr::reverse_condition(result);
+  reverseword(result);
+
+  // that leaves the negation of a group at the end of the group, so move it
+  // back in front of the characters it negates
+  size_t open = std::string::npos;
+  for (size_t k = 0; k < result.size(); ++k) {
+    if (result[k] == '[') {
+      open = k;
+    } else if (result[k] == ']' && open != std::string::npos) {
+      if (k > open + 1 && result[k - 1] == '^') {
+        result.erase(k - 1, 1);
+        result.insert(open + 1, 1, '^');
+      }
+      open = std::string::npos;
+    }
+  }
+
+  return result;
+}
 
 // add suffix to this word assuming conditions hold
 std::string SfxEntry::add(const char* word, size_t len) {
@@ -615,10 +729,93 @@ inline int SfxEntry::test_condition(const char* st, const char* beg) {
   }
 }
 
+// decide whether this suffix may be applied to a dictionary entry
+bool SfxEntry::applies_to(const struct hentry* he,
+                          int optflags,
+                          PfxEntry* ep,
+                          const FLAG cclass,
+                          const FLAG needflag,
+                          const FLAG badflag,
+                          const TraceCtx* t) const {
+  // the suffix flag is either on the entry itself, or on a prefix that enables
+  // this suffix
+  bool in_dic = TESTAFF(he->astr, aflag, he->alen);
+  bool in_prefix = ep && ep->getCont() &&
+                   TESTAFF(ep->getCont(), aflag, ep->getContLen());
+  if (t) {
+    if (in_prefix && !in_dic)
+      trace_test(*t, "sfx-aflag", pmyMgr, aflag, "pfx-cont", ep->getCont(),
+                 ep->getContLen(), "pass, the prefix enables this suffix");
+    else
+      trace_test(*t, "sfx-aflag", pmyMgr, aflag, "dic", he->astr, he->alen,
+                 in_dic ? "pass" : "fail");
+  }
+  if (!in_dic && !in_prefix)
+    return false;
+
+  // the prefix and the suffix have to be allowed to meet
+  if ((optflags & aeXPRODUCT) != 0) {
+    FLAG pflag = ep ? ep->getFlag() : FLAG_NULL;
+    in_dic = ep && TESTAFF(he->astr, pflag, he->alen);
+    bool in_cont = contclass && ep && TESTAFF(contclass, pflag, contclasslen);
+    if (t) {
+      if (in_cont && !in_dic)
+        trace_test(*t, "xprod", pmyMgr, pflag, "sfx-cont", contclass,
+                   contclasslen, "pass, this suffix enables the prefix");
+      else
+        trace_test(*t, "xprod", pmyMgr, pflag, "dic", he->astr, he->alen,
+                   in_dic ? "pass"
+                          : "fail, the stem does not take the prefix as well");
+    }
+    if (!in_dic && !in_cont)
+      return false;
+  }
+
+  // handle cont. class
+  if (cclass) {
+    bool ok = contclass && TESTAFF(contclass, cclass, contclasslen);
+    if (t)
+      trace_test(*t, "cclass", pmyMgr, cclass, "sfx-cont", contclass,
+                 contclasslen,
+                 ok ? "pass" : "fail, this suffix does not continue the last one");
+    if (!ok)
+      return false;
+  }
+
+  // check only in compound homonyms (bad flags)
+  if (badflag) {
+    bool ok = !TESTAFF(he->astr, badflag, he->alen);
+    if (t)
+      trace_test(*t, "badflag", pmyMgr, badflag, "dic", he->astr, he->alen,
+                 ok ? "pass" : "fail, the stem has a flag this context forbids");
+    if (!ok)
+      return false;
+  }
+
+  // handle required flag
+  if (needflag) {
+    in_dic = TESTAFF(he->astr, needflag, he->alen);
+    bool in_cont = contclass && TESTAFF(contclass, needflag, contclasslen);
+    if (t) {
+      if (in_cont && !in_dic)
+        trace_test(*t, "needflag", pmyMgr, needflag, "sfx-cont", contclass,
+                   contclasslen, "pass");
+      else
+        trace_test(*t, "needflag", pmyMgr, needflag, "dic", he->astr, he->alen,
+                   in_dic ? "pass"
+                          : "fail, the stem lacks the flag the caller asked for");
+    }
+    if (!in_dic && !in_cont)
+      return false;
+  }
+
+  return true;
+}
+
 // see if this suffix is present in the word
 struct hentry* SfxEntry::checkword(const std::string& word,
-                                   int start,
-                                   int len,
+                                   size_t start,
+                                   size_t len,
                                    int optflags,
                                    PfxEntry* ppfx,
                                    const FLAG cclass,
@@ -628,18 +825,30 @@ struct hentry* SfxEntry::checkword(const std::string& word,
   struct hentry* he;  // hash entry pointer
   PfxEntry* ep = ppfx;
 
+  TraceCtx* t = trace_on(scratch.trace);
+  if (t)
+    trace_affix(*t, "sfx", pmyMgr, *this);
+  TraceScope trace_depth(t);
+
   // if this suffix is being cross checked with a prefix
   // but it does not support cross products skip it
 
-  if (((optflags & aeXPRODUCT) != 0) && ((opts & aeXPRODUCT) == 0))
+  if (((optflags & aeXPRODUCT) != 0) && ((opts & aeXPRODUCT) == 0)) {
+    if (t)
+      trace(*t, "test xprod -> fail, this suffix class does not cross with a"
+                " prefix");
     return nullptr;
+  }
 
   // upon entry suffix is 0 length or already matches the end of the word.
   // So if the remaining root word has positive length
   // and if there are enough chars in root word and added back strip chars
   // to meet the number of characters conditions, then test it
 
-  int tmpl = len - appnd.size(); // length of tmpword
+  if (len < appnd.size())
+    return nullptr;
+
+  size_t tmpl = len - appnd.size(); // length of tmpword
   // the second condition is not enough for UTF-8 strings
   // it checked in test_condition()
 
@@ -666,43 +875,54 @@ struct hentry* SfxEntry::checkword(const std::string& word,
     // if all conditions are met then check if resulting
     // root word in the dictionary
 
-    if (test_condition(end, beg)) {
+    if (t)
+      trace(*t, "stem \"%s\"", tmpword.c_str());
+
+    bool passes = test_condition(end, beg);
+    if (t)
+      trace(*t, "test condition cond=\"%s\" on \"%s\" -> %s",
+            get_condition().c_str(),
+            tmpword.c_str(), passes ? "pass" : "fail");
+
+    if (passes) {
 #ifdef SZOSZABLYA_POSSIBLE_ROOTS
       fprintf(stdout, "%s %s %c\n", word.c_str() + start, beg, aflag);
 #endif
       if ((he = pmyMgr->lookup(tmpword.c_str(), tmpword.size())) != nullptr) {
+        if (t)
+          trace(*t, "lookup \"%s\" -> entry \"%s\" flags=%s", tmpword.c_str(),
+                he->word, trace_flags(pmyMgr, he->astr, he->alen).c_str());
         do {
-          // check conditional suffix (enabled by prefix)
-          if ((TESTAFF(he->astr, aflag, he->alen) ||
-               (ep && ep->getCont() &&
-                TESTAFF(ep->getCont(), aflag, ep->getContLen()))) &&
-              (((optflags & aeXPRODUCT) == 0) ||
-               (ep && TESTAFF(he->astr, ep->getFlag(), he->alen)) ||
-               // enabled by prefix
-               ((contclass) &&
-                (ep && TESTAFF(contclass, ep->getFlag(), contclasslen)))) &&
-              // handle cont. class
-              ((!cclass) ||
-               ((contclass) && TESTAFF(contclass, cclass, contclasslen))) &&
-              // check only in compound homonyms (bad flags)
-              (!badflag || !TESTAFF(he->astr, badflag, he->alen)) &&
-              // handle required flag
-              ((!needflag) ||
-               (TESTAFF(he->astr, needflag, he->alen) ||
-                ((contclass) && TESTAFF(contclass, needflag, contclasslen)))))
+          if (applies_to(he, optflags, ep, cclass, needflag, badflag, t)) {
+            if (t)
+              trace(*t, "accept");
             return he;
+          }
           he = he->next_homonym;  // check homonyms
+          if (t) {
+            if (he)
+              trace(*t, "lookup \"%s\" -> entry \"%s\" flags=%s",
+                    tmpword.c_str(), he->word,
+                    trace_flags(pmyMgr, he->astr, he->alen).c_str());
+            else
+              trace(*t, "lookup \"%s\" -> no more homonyms", tmpword.c_str());
+          }
         } while (he);
+      } else if (t) {
+        trace(*t, "lookup \"%s\" -> miss", tmpword.c_str());
       }
     }
+  } else if (t) {
+    trace(*t, "test length have=%d need=%d -> fail, too little is left of the"
+              " word to test", static_cast<int>(tmpl), (int)numconds);
   }
   return nullptr;
 }
 
 // see if two-level suffix is present in the word
 struct hentry* SfxEntry::check_twosfx(const std::string& word,
-                                      int start,
-                                      int len,
+                                      size_t start,
+                                      size_t len,
                                       int optflags,
                                       PfxEntry* ppfx,
                                       const FLAG needflag,
@@ -720,7 +940,10 @@ struct hentry* SfxEntry::check_twosfx(const std::string& word,
   // and if there are enough chars in root word and added back strip chars
   // to meet the number of characters conditions, then test it
 
-  int tmpl = len - appnd.size(); // length of tmpword
+  if (len < appnd.size())
+    return nullptr;
+
+  size_t tmpl = len - appnd.size(); // length of tmpword
 
   if ((tmpl > 0 || (tmpl == 0 && pmyMgr->get_fullstrip())) &&
       (tmpl + strip.size() >= numconds)) {
@@ -729,7 +952,7 @@ struct hentry* SfxEntry::check_twosfx(const std::string& word,
     // or null terminating the shorter string
 
     std::string& tmpword = scratch.sfx_check_twosfx;
-    tmpword.assign(word, start);
+    tmpword.assign(word, start, std::string::npos);
     tmpword.resize(tmpl);
     tmpword.append(strip);
     tmpl += strip.size();
@@ -765,8 +988,8 @@ struct hentry* SfxEntry::check_twosfx(const std::string& word,
 
 // see if two-level suffix is present in the word
 std::string SfxEntry::check_twosfx_morph(const std::string& word,
-                                         int start,
-                                         int len,
+                                         size_t start,
+                                         size_t len,
                                          int optflags,
                                          PfxEntry* ppfx,
                                          const FLAG needflag,
@@ -786,7 +1009,10 @@ std::string SfxEntry::check_twosfx_morph(const std::string& word,
   // and if there are enough chars in root word and added back strip chars
   // to meet the number of characters conditions, then test it
 
-  int tmpl = len - appnd.size(); // length of tmpword
+  if (len < appnd.size())
+    return result;
+
+  size_t tmpl = len - appnd.size(); // length of tmpword
 
   if ((tmpl > 0 || (tmpl == 0 && pmyMgr->get_fullstrip())) &&
       (tmpl + strip.size() >= numconds)) {
@@ -795,7 +1021,7 @@ std::string SfxEntry::check_twosfx_morph(const std::string& word,
     // or null terminating the shorter string
 
     std::string& tmpword = scratch.sfx_check_twosfx;
-    tmpword.assign(word, start);
+    tmpword.assign(word, start, std::string::npos);
     tmpword.resize(tmpl);
     tmpword.append(strip);
     tmpl += strip.size();
@@ -814,7 +1040,7 @@ std::string SfxEntry::check_twosfx_morph(const std::string& word,
       if (ppfx) {
         // handle conditional suffix
         if ((contclass) && TESTAFF(contclass, ep->getFlag(), contclasslen)) {
-          std::string st = pmyMgr->suffix_check_morph(tmpword, 0, tmpl, 0, nullptr, scratch, aflag, needflag);
+          std::string st = pmyMgr->second_suffix_check_morph(tmpword, 0, nullptr, scratch, aflag, needflag);
           if (!st.empty()) {
             if (ppfx->getMorph()) {
               result.append(ppfx->getMorph());
@@ -824,15 +1050,14 @@ std::string SfxEntry::check_twosfx_morph(const std::string& word,
             mychomp(result);
           }
         } else {
-          std::string st = pmyMgr->suffix_check_morph(tmpword, 0, tmpl, optflags, ppfx, scratch, aflag,
-                                                      needflag);
+          std::string st = pmyMgr->second_suffix_check_morph(tmpword, optflags, ppfx, scratch, aflag, needflag);
           if (!st.empty()) {
             result.append(st);
             mychomp(result);
           }
         }
       } else {
-        std::string st = pmyMgr->suffix_check_morph(tmpword, 0, tmpl, 0, nullptr, scratch, aflag, needflag);
+        std::string st = pmyMgr->second_suffix_check_morph(tmpword, 0, nullptr, scratch, aflag, needflag);
         if (!st.empty()) {
           result.append(st);
           mychomp(result);

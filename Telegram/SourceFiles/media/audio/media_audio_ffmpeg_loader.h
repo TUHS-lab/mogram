@@ -91,7 +91,8 @@ public:
 	AbstractAudioFFMpegLoader(
 		const Core::FileLocation &file,
 		const QByteArray &data,
-		bytes::vector &&buffer);
+		bytes::vector &&buffer,
+		int frequency = Media::Player::kDefaultFrequency);
 
 	void dropFramesTill(int64 samples) override;
 	int64 startReadingQueuedFrames(float64 newSpeed) override;
@@ -163,7 +164,7 @@ private:
 	int _swrSrcRate = 0;
 	AVSampleFormat _swrSrcSampleFormat = AV_SAMPLE_FMT_NONE;
 
-	const int _swrDstRate = Media::Player::kDefaultFrequency;
+	const int _swrDstRate = 0;
 	AVSampleFormat _swrDstSampleFormat = AV_SAMPLE_FMT_S16;
 
 	AVChannelLayout _swrSrcChannelLayout = AV_CHANNEL_LAYOUT_STEREO;
@@ -182,7 +183,8 @@ public:
 	FFMpegLoader(
 		const Core::FileLocation &file,
 		const QByteArray &data,
-		bytes::vector &&buffer);
+		bytes::vector &&buffer,
+		int frequency = Media::Player::kDefaultFrequency);
 
 	bool open(crl::time positionMs, float64 speed = 1.) override;
 

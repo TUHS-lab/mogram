@@ -11,6 +11,10 @@
 #include "modules/video_coding/codecs/h264/win/h264_mf_factory.h"
 #endif
 
+#if TGCALLS_ENABLE_AV1
+#include "av1/Av1VideoCodecFactories.h"
+#endif
+
 namespace tgcalls {
 
 std::unique_ptr<webrtc::VideoEncoderFactory> DesktopInterface::makeVideoEncoderFactory(bool preferHardwareEncoding, bool isScreencast) {
@@ -29,23 +33,34 @@ std::unique_ptr<webrtc::VideoDecoderFactory> DesktopInterface::makeVideoDecoderF
 #endif
 }
 
-rtc::scoped_refptr<webrtc::VideoTrackSourceInterface> DesktopInterface::makeVideoSource(rtc::Thread *signalingThread, rtc::Thread *workerThread) {
-	const auto videoTrackSource = rtc::scoped_refptr<VideoCapturerTrackSource>(
-		new rtc::RefCountedObject<VideoCapturerTrackSource>());
+#if TGCALLS_ENABLE_AV1
+std::unique_ptr<webrtc::VideoEncoderFactory> DesktopInterface::makeVideoEncoderFactoryWithAv1(bool preferHardwareEncoding, bool allowAv1Encoding) {
+	return WrapEncoderFactoryWithAv1(makeVideoEncoderFactory(preferHardwareEncoding, false), allowAv1Encoding);
+}
+
+std::unique_ptr<webrtc::VideoDecoderFactory> DesktopInterface::makeVideoDecoderFactoryWithAv1() {
+	// Composed as on Darwin: a decoder factory listing AV1 bare (dav1d), with the SDP defaults added on top.
+	return WrapDecoderFactoryWithSdpDefaults(WrapDecoderFactoryWithDav1d(makeVideoDecoderFactory()));
+}
+#endif
+
+webrtc::scoped_refptr<webrtc::VideoTrackSourceInterface> DesktopInterface::makeVideoSource(webrtc::Thread *signalingThread, webrtc::Thread *workerThread) {
+	const auto videoTrackSource = webrtc::scoped_refptr<VideoCapturerTrackSource>(
+		new webrtc::RefCountedObject<VideoCapturerTrackSource>());
 	return videoTrackSource
 		? webrtc::VideoTrackSourceProxy::Create(signalingThread, workerThread, videoTrackSource)
 		: nullptr;
 }
 
 bool DesktopInterface::supportsEncoding(const std::string &codecName) {
-	return (codecName == cricket::kH264CodecName)
-		|| (codecName == cricket::kVp8CodecName);
+	return (codecName == webrtc::kH264CodecName)
+		|| (codecName == webrtc::kVp8CodecName);
 }
 
-void DesktopInterface::adaptVideoSource(rtc::scoped_refptr<webrtc::VideoTrackSourceInterface> videoSource, int width, int height, int fps) {
+void DesktopInterface::adaptVideoSource(webrtc::scoped_refptr<webrtc::VideoTrackSourceInterface> videoSource, int width, int height, int fps) {
 }
 
-std::unique_ptr<VideoCapturerInterface> DesktopInterface::makeVideoCapturer(rtc::scoped_refptr<webrtc::VideoTrackSourceInterface> source, std::string deviceId, std::function<void(VideoState)> stateUpdated, std::function<void(PlatformCaptureInfo)> captureInfoUpdated, std::shared_ptr<PlatformContext> platformContext, std::pair<int, int> &outResolution) {
+std::unique_ptr<VideoCapturerInterface> DesktopInterface::makeVideoCapturer(webrtc::scoped_refptr<webrtc::VideoTrackSourceInterface> source, std::string deviceId, std::function<void(VideoState)> stateUpdated, std::function<void(PlatformCaptureInfo)> captureInfoUpdated, std::shared_ptr<PlatformContext> platformContext, std::pair<int, int> &outResolution) {
 	return std::make_unique<VideoCapturerInterfaceImpl>(source, deviceId, stateUpdated, platformContext, outResolution);
 }
 

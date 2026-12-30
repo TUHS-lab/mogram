@@ -3,7 +3,8 @@
  * im-nimf-qt6.cpp
  * This file is part of Nimf.
  *
- * Copyright (C) 2024 Kevin Kim <chaeya@gmail.com>
+ * Copyright (C) 2015-2019 Hodong Kim <hodong@nimfsoft.art>
+ * Copyright (C) 2020-2024 Kevin Kim <chaeya@gmail.com>
  *
  * Nimf is free software: you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as published
@@ -27,6 +28,14 @@
 #include <QtWidgets/QWidget>
 #include "nimf-im.h"
 #include <gio/gio.h>
+
+// Qt6 compatibility includes
+#include <QtCore/qglobal.h>
+
+// Ensure compatibility with Qt6.9+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+#include <QtCore/qobjectdefs.h>
+#endif
 
 #ifdef USE_DLFCN
 
@@ -740,9 +749,13 @@ NimfInputContext::setFocusObject (QObject *object)
 class NimfInputContextPlugin : public QPlatformInputContextPlugin
 {
   Q_OBJECT
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+  Q_PLUGIN_METADATA(IID QPlatformInputContextFactoryInterface_iid FILE "./nimf.json")
+#else
   Q_PLUGIN_METADATA(IID
     QPlatformInputContextFactoryInterface_iid
     FILE "./nimf.json")
+#endif
 
 public:
   NimfInputContextPlugin ()

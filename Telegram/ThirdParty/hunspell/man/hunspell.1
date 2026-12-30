@@ -3,7 +3,7 @@
 .SH NAME
 hunspell \- spell checker, stemmer and morphological analyzer
 .SH SYNOPSIS
-hunspell [\-1aDGHhLlmnOrstvwX] [\-\-check\-url] [\-\-check\-apostrophe] [\-d dict[,dict2,...]] [\-\-help] [\-i enc] [\-p dict] [\-vv] [\-\-version] [text/OpenDocument/TeX/LaTeX/HTML/SGML/XML/nroff/troff file(s)]
+hunspell [\-1aDGHhLlmnOrstUuvwX] [\-\-check\-url] [\-\-check\-apostrophe] [\-d dict[,dict2,...]] [\-\-help] [\-i enc] [\-P password] [\-p dict] [\-\-no\-default\-personal] [\-\-trace] [\-u2] [\-u3] [\-vv] [\-\-version] [\-\-] [text/OpenDocument/TeX/LaTeX/HTML/SGML/XML/nroff/troff file(s)]
 .SH DESCRIPTION
 .I Hunspell
 is fashioned after the
@@ -200,6 +200,10 @@ to the spell-checking code.
 It is recommended that programmatic interfaces prefix every data line
 with an uparrow to protect themselves against future changes in
 .IR hunspell .
+A file given to
+.B \-a
+by name, or redirected into it, is read as this protocol too: a line of
+it that starts with one of these characters is a command, not text.
 .IP ""
 To summarize these:
 .IP ""
@@ -309,18 +313,29 @@ If unzip program is not installed, install it before using this option.
 Set password for encrypted dictionaries.
 
 .IP \fB\-p\ dict\fR
-Set path of personal dictionary.
-The default dictionary depends on the locale settings. The
-following environment variables are searched: LC_ALL,
-LC_MESSAGES, and LANG. If none are set then the default personal
-dictionary is $HOME/.hunspell_default.
+Set path of an additional personal dictionary. It is loaded together
+with the default personal dictionary, and words added during the
+session are saved to it instead of the default one. A relative path is
+looked for in the current folder and in the home folder.
 
-When
+The default personal dictionary is
+.BR $HOME/.hunspell_dicname ,
+where dicname is the dictionary set with
 .I \-d
 or the
 .I DICTIONARY
-environment variable is set, the personal dictionary will be
-.BR $HOME/.hunspell_dicname
+environment variable. Otherwise it depends on the locale settings. The
+following environment variables are searched: LC_ALL,
+LC_MESSAGES, and LANG. If none are set then the default personal
+dictionary is $HOME/.hunspell_en_US.
+
+.IP \fB\-\-no\-default\-personal\fR
+Don't use the default personal dictionary. A dictionary named with
+.I \-p
+or WORDLIST is still used, and words added during the session are saved
+to it. Without one, added words are kept for the session only. This gives
+the same result for every user, for example when checking files in a
+shared repository.
 
 .IP \fB\-r\fR
 Warn of rare words, which are also potential spelling mistakes.
@@ -331,6 +346,37 @@ stemming). It depends on the dictionary data.
 
 .IP \fB\-t\fR
 The input file is in TeX or LaTeX format.
+
+.IP \fB\-\-trace\fR
+Report how each word of the input text was decided, for the use of
+dictionary developers. One record is printed per decision, indented to show
+which decision it belongs to. It can be given alongside the other modes,
+and on its own it checks the input and prints only the records.
+
+.IP \fB\-u\fR
+For each misspelled word that has a suggestion, print the line number, the
+word itself and the first suggestion. A word with no suggestion is not
+reported.
+
+.IP \fB\-U\fR
+Print the input text to the standard output with each misspelled word
+replaced by its first suggestion. The replacements are listed on the
+standard error output in the same form as
+.BR \-u .
+The input file itself is left unchanged.
+
+.IP \fB\-u2\fR
+Print the replacements that
+.B \-U
+would make as a sed script, one substitution per line, each followed by the
+original line as a comment. The script is written in the encoding of the
+input text, so that it can be applied to the file.
+
+.IP \fB\-u3\fR
+Print one line for each misspelled word, giving the name of the file, the
+line number, the word, and the first suggestion when there is one. This is
+the form that compilers use to report errors, so editors and build tools
+can usually read it and go straight to the word.
 
 .IP \fB\-v,\ \-\-version\fR
 Print version number.
@@ -343,6 +389,10 @@ Print misspelled words (= lines) from one word/line input.
 
 .IP \fB\-X\fR
 The input file is in XML format.
+
+.IP \fB\-\-\fR
+End the options. Every argument after it is a file name, even one that
+starts with a hyphen. The options also end at the first file name.
 
 .SH EXAMPLES
 .TP
@@ -376,7 +426,22 @@ Similar to
 .I \-d. 
 .TP
 .B DICPATH
-Dictionary path.
+Dictionary path: a list of folders, separated by colons (semicolons on
+Windows), searched before the standard folders.
+.TP
+.B XDG_DATA_HOME
+Folder of the user's own data. Dictionaries installed in its
+.I hunspell
+subfolder are found without a path. If it is not set,
+.I $HOME/.local/share
+is used.
+.TP
+.B XDG_DATA_DIRS
+Colon-separated list of folders of shared data. Dictionaries in the
+.I hunspell
+subfolder of each are found without a path. If it is not set,
+.I /usr/local/share:/usr/share
+is used.
 .TP
 .B WORDLIST
 Equivalent to 
@@ -384,18 +449,26 @@ Equivalent to
 .SH FILES
 The default dictionary depends on the locale settings. The
 following environment variables are searched: LC_ALL,
-LC_MESSAGES, and LANG. If none are set then the following
-fallbacks are used:
-
-.BI /usr/share/myspell/default.aff
-Path of default affix file. See hunspell(5).
+LC_MESSAGES, and LANG. If none are set, or the locale is C or POSIX,
+the dictionary
+.I en_US
+is used.
 .PP
-.BI /usr/share/myspell/default.dic
-Path of default dictionary file.
-See hunspell(5).
-.PP
-.BI $HOME/.hunspell_default.
+.BI $HOME/.hunspell_dicname
 Default path to personal dictionary.
+.PP
+A dictionary named without a path is searched for in the current
+folder, then in DICPATH, then in the
+.I hunspell
+subfolders of XDG_DATA_HOME and XDG_DATA_DIRS (not on Windows), then in
+the standard system folders such as
+.IR /usr/share/hunspell .
+On Windows
+.I %USERPROFILE%\(rsAppData\(rsRoaming\(rshunspell
+is also searched.
+The
+.I \-D
+option prints the full search path.
 .SH SEE ALSO
 .B hunspell (3), hunspell(5)
 .SH AUTHOR

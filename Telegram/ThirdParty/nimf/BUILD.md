@@ -5,7 +5,8 @@ To build a Debian package for Nimf, follow these steps:
 
 ### Install Dependencies:
 
-```sudo apt-get update
+```
+sudo apt-get update
 sudo apt-get install build-essential devscripts debhelper autoconf automake libglib2.0-dev intltool gtk-doc-tools libgtk-3-dev libgtk2.0-dev libqt5core5a libqt5gui5 libqt5widgets5 qtbase5-dev libayatana-appindicator3-dev librsvg2-bin libhangul-dev anthy libxkbcommon-dev libxklavier-dev libm17n-dev m17n-db librime-dev
 
 ```
@@ -32,32 +33,37 @@ To build an RPM package for Nimf, follow these steps:
 ### Install Dependencies:
 
 ```
-sudo dnf install gcc-c++ libtool glib2-devel pkgconfig intltool gtk3-devel gtk2-devel qt5-qtbase-devel qt5-qtbase-private-devel qt6-qtbase-devel qt6-qtbase-private-devel libappindicator-gtk3-devel librsvg2-tools google-noto-cjk-fonts libhangul-devel anthy-devel anthy libxkbcommon-devel wayland-devel libxklavier-devel gtk-doc librime-devel m17n-lib-devel m17n-db-devel
-```
+# fedora
+sudo dnf install anthy-devel gcc-c++ glib2-devel gtk-doc gtk2-devel gtk3-devel intltool \
+    libappindicator-gtk3-devel libhangul-devel librime-devel librsvg2-tools libtool \
+    libxkbcommon-devel libxklavier-devel m17n-db-devel m17n-lib-devel \
+    qt5-qtbase-devel qt5-qtbase-private-devel qt6-qtbase-devel qt6-qtbase-private-devel \
+    wayland-devel naver-nanum-fonts-all wayland-protocols-devel expat expat-devel \
+    libayatana-appindicator-gtk3-devel.x86_64 im-chooser rpm-build rpmdevtools
 
-### Clone the Repository:
-
-```
-git clone https://github.com/hamonikr/nimf.git
-cd nimf
-```
-
-### Prepare the Source Tarball:
-
-```
-git archive --format=tar.gz --prefix=nimf/ HEAD > nimf-1.3.5.tar.gz
-```
-
-### Build the Package:
+# opensuse-leap
+sudo zypper install -y rpm-build rpmdevtools anthy anthy-devel libexpat-devel \
+    gcc-c++ glib2-devel gtk-doc gtk2-devel gtk3-devel intltool libhangul-devel 
+    libtool libxkbcommon-devel libxklavier-devel wayland-devel wayland-protocols-devel \
+    google-noto-sans-cjk-fonts libappindicator3-devel libayatana-appindicator3-devel librsvg-devel \
+    libqt5-qtbase-devel libqt5-qtbase-private-headers-devel \
+    qt6-base-devel qt6-base-private-devel rsvg-convert librime-devel m17n-lib-devel rpm-build rpmdevtools
 
 ```
-rpmbuild -ta nimf-1.3.5.tar.gz
-```
 
-### Install the Package:
-
+### Create RPM and Install:
 ```
-sudo rpm -i ~/rpmbuild/RPMS/x86_64/nimf-1.3.5-1.x86_64.rpm
+rpmdev-setuptree
+
+cd ~/
+
+wget https://github.com/hamonikr/nimf/releases/download/v1.3.8/nimf-1.3.8-1.fc40.src.rpm
+
+rpm -ivh nimf-1.3.8-1.fc40.src.rpm
+
+rpmbuild -ba rpmbuild/SPECS/nimf.spec
+
+sudo rpm -ivh rpmbuild/RPMS/x86_64/nimf-*.rpm
 ```
 
 ## Arch Linux Package
@@ -72,29 +78,98 @@ sudo pacman -S --needed base-devel git glib2 gtk3 gtk2 qt5-base qt6-base libappi
 ### Clone the Repository:
 
 ```
+# Install latest libhangul-git
+git clone https://aur.archlinux.org/libhangul-git.git
+
+cd libhangul-git
+
+makepkg -si 
+
+# Install nimf
 git clone https://github.com/hamonikr/nimf.git
+
 cd nimf
-```
 
-### Build and Install the Package:
-
+makepkg -si 
 ```
-makepkg -si
-```
-
 By following these steps, you can build and install Nimf on Debian, RPM-based, and Arch Linux systems.
 
+## opensuse
+```
+sudo zypper install -y rpm-build rpmdevtools anthy anthy-devel libexpat-devel \
+    gcc-c++ glib2-devel gtk-doc gtk2-devel gtk3-devel intltool libhangul-devel 
+    libtool libxkbcommon-devel libxklavier-devel wayland-devel wayland-protocols-devel \
+    google-noto-sans-cjk-fonts libappindicator3-devel libayatana-appindicator3-devel librsvg-devel \
+    libqt5-qtbase-devel libqt5-qtbase-private-headers-devel \
+    qt6-base-devel qt6-base-private-devel rsvg-convert librime-devel m17n-lib-devel
+
+rpmdev-setuptree
+
+git clone --recurse-submodules https://github.com/hamonikr/nimf
+
+cd nimf
+
+./build_packages.sh rpm
+
+sudo rpm -ivh  ./build/RPMS/x86_64/nimf-*.rpm
+
+# if require GPG-KEY
+sudo rpm --import RPM-GPG-KEY-nimf
+
+echo -e "\nexport GTK_IM_MODULE=nimf\nexport QT4_IM_MODULE=xim\nexport QT_IM_MODULE=nimf\nexport XMODIFIERS=@im=nimf" >> ~/.bashrc \
+ && echo -e "\nexport GTK_IM_MODULE=nimf\nexport QT4_IM_MODULE=xim\nexport QT_IM_MODULE=nimf\nexport XMODIFIERS=@im=nimf" >> ~/.zshrc
+
+```
+### if need sign for rpm package
+```
+echo "%_signature gpg" >>  ~/.rpmmacros
+echo "%_gpg_name HamoniKR Team <pkg@hamonikr.org>" >>  ~/.rpmmacros
+rpm --addsign ./build/RPMS/x86_64/nimf-1.3.8-1.x86_64.rpm
+rpm -Kv ./build/RPMS/x86_64/nimf-1.3.8-1.x86_64.rpm
+```
 
 ## Build from Source
 Open the terminal and run the following commands step by step.
+
+### Install Dependencies:
 ```
-git clone https://github.com/hamonikr/nimf.git
+# debian, ubuntu, linuxmint
+sudo apt-get install build-essential devscripts debhelper autoconf automake libglib2.0-dev \
+    intltool gtk-doc-tools libgtk-3-dev libgtk2.0-dev libqt5core5a libqt5gui5 libqt5widgets5 \
+    qtbase5-dev libayatana-appindicator3-dev librsvg2-bin libhangul-dev anthy libxkbcommon-dev \
+    libxklavier-dev libm17n-dev m17n-db librime-dev
+
+# fedora
+sudo dnf install anthy-devel gcc-c++ glib2-devel gtk-doc gtk2-devel gtk3-devel intltool \
+    libappindicator-gtk3-devel libhangul-devel librime-devel librsvg2-tools libtool \
+    libxkbcommon-devel libxklavier-devel m17n-db-devel m17n-lib-devel \
+    qt5-qtbase-devel qt5-qtbase-private-devel qt6-qtbase-devel qt6-qtbase-private-devel \
+    wayland-devel naver-nanum-fonts-all wayland-protocols-devel expat expat-devel \
+    libayatana-appindicator-gtk3-devel.x86_64 im-chooser rpm-build rpmdevtools
+
+# opensuse-leap
+sudo zypper install rpm-build rpmdevtools anthy anthy-devel libexpat-devel \
+    gcc-c++ glib2-devel gtk-doc gtk2-devel gtk3-devel intltool libhangul-devel \
+    libtool libxkbcommon-devel libxklavier-devel wayland-devel wayland-protocols-devel \
+    google-noto-sans-cjk-fonts libappindicator3-devel libayatana-appindicator3-devel librsvg-devel \
+    libqt5-qtbase-devel libqt5-qtbase-private-headers-devel \
+    qt6-base-devel qt6-base-private-devel rsvg-convert librime-devel m17n-lib-devel rpm-build rpmdevtools
+
+```
+
+### Compile and Install:
+```
+git clone --recurse-submodules https://github.com/hamonikr/nimf
+
 cd nimf
 
-autoreconf --force --install --verbose
-./configure
+./autogen.sh
+./configure --prefix=/usr/local
 make -j $(nproc)
 sudo make install
+
+echo -e "\nexport GTK_IM_MODULE=nimf\nexport QT4_IM_MODULE=xim\nexport QT_IM_MODULE=nimf\nexport XMODIFIERS=@im=nimf" >> ~/.bashrc \
+ && echo -e "\nexport GTK_IM_MODULE=nimf\nexport QT4_IM_MODULE=xim\nexport QT_IM_MODULE=nimf\nexport XMODIFIERS=@im=nimf" >> ~/.zshrc
 ```
 
 There are configuration options. Use it for your situation.
@@ -117,6 +192,8 @@ If you are using im-chooser
 ```
 ./autogen.sh --with-imsettings-data
 ```
+
+### Uninstall:
 To uninstall nimf, run the following command.
 ```
 sudo make uninstall
@@ -124,19 +201,25 @@ sudo make uninstall
 
 ## Debugging
 ```
-  nimf --debug
+nimf --debug
 
-  # for nimf-indicator
-  nimf-settings --gapplication-service & 
-  
-  tail -f /var/log/syslog
+# for nimf-indicator
+nimf-settings --gapplication-service & 
 
-  export GTK_IM_MODULE="nimf"
-  export QT4_IM_MODULE="xim"
-  export QT_IM_MODULE="nimf"
-  export XMODIFIERS="@im=nimf"
-  export G_MESSAGES_DEBUG=nimf
+tail -f /var/log/syslog
 
-  # run application
-  gedit or kate # for Qt
+export GTK_IM_MODULE="nimf"
+export QT4_IM_MODULE="xim"
+export QT_IM_MODULE="nimf"
+export CLUTTER_IM_MODULE="xim"
+export XMODIFIERS="@im=nimf"
+export G_MESSAGES_DEBUG=nimf
+
+# run application
+gedit or kate # for Qt
+```
+
+## How to remove completely?
+```
+sudo apt purge '*nimf*'
 ```

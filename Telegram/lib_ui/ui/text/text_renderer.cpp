@@ -192,6 +192,7 @@ struct Renderer::HighlightBatch {
 	float64 ratio = 1.;
 	QVarLengthArray<FixedRange, 16> extents;
 	bool lineOrdered = true;
+	std::vector<LetterRect> *letters = nullptr;
 };
 
 FixedRange Intersected(FixedRange a, FixedRange b) {
@@ -234,6 +235,7 @@ void Renderer::draw(QPainter &p, const PaintContext &context) {
 	}
 
 	_p = &p;
+	_repaintEmoji = context.repaintEmoji ? &context.repaintEmoji : nullptr;
 	_p->setFont(_t->_st->font);
 	_palette = context.palette ? context.palette : &st::defaultTextPalette;
 	_colors = context.colors;
@@ -605,6 +607,30 @@ std::vector<QRect> Renderer::highlightRects(
 	}
 	list.resize(united - list.begin() + 1);
 
+	enumerateBatch(batch, request);
+	return std::vector<QRect>(_highlightRects.begin(), _highlightRects.end());
+}
+
+std::vector<LetterRect> Renderer::letterRects(
+		TextSelection range,
+		const HighlightRectsRequest &request) {
+	Expects(request.geometry.layout != nullptr);
+	Expects(!request.geometry.outElided);
+	Expects(std::isfinite(request.ratio) && request.ratio > 0.);
+
+	auto result = std::vector<LetterRect>();
+	if (_t->isEmpty() || range.from >= range.to) {
+		return result;
+	}
+	auto batch = HighlightBatch{ .ratio = request.ratio, .letters = &result };
+	batch.ranges.push_back(range);
+	enumerateBatch(batch, request);
+	return result;
+}
+
+void Renderer::enumerateBatch(
+		HighlightBatch &batch,
+		const HighlightRectsRequest &request) {
 	_batch = &batch;
 	const auto guard = gsl::finally([&] {
 		_batch = nullptr;
@@ -619,7 +645,6 @@ std::vector<QRect> Renderer::highlightRects(
 	_breakEverywhere = _geometry.breakEverywhere;
 	_align = request.align;
 	enumerate();
-	return std::vector<QRect>(_highlightRects.begin(), _highlightRects.end());
 }
 
 crl::time Renderer::now() const {
@@ -701,6 +726,8 @@ void Renderer::initNextLine() {
 }
 
 void Renderer::initParagraphBidi() {
+	// A painter that failed to begin has no paint engine.
+	const auto engine = _p ? _p->paintEngine() : nullptr;
 	_paragraph.resolve(
 		_t,
 		_paragraphStart,
@@ -708,8 +735,8 @@ void Renderer::initParagraphBidi() {
 		(_paragraphDirection == Qt::RightToLeft),
 		int(_paragraphStartBlock - begin(_t->_blocks)),
 		-1,
-		(_p
-			? _p->paintEngine()->paintDevice()->devicePixelRatioF()
+		(engine
+			? engine->paintDevice()->devicePixelRatioF()
 			: _batch
 			? _batch->ratio
 			: 1.));
@@ -758,6 +785,7 @@ bool Renderer::drawLinePostprocessed(
 	cache.fill(Qt::transparent);
 
 	auto savedP = _p;
+	const auto savedRepaintEmoji = base::take(_repaintEmoji);
 	auto cachePainter = QPainter(&cache);
 	cachePainter.setFont(savedP->font());
 	cachePainter.setPen(savedP->pen());
@@ -769,6 +797,7 @@ bool Renderer::drawLinePostprocessed(
 	cachePainter.end();
 
 	_p = savedP;
+	_repaintEmoji = savedRepaintEmoji;
 
 	postprocess(cache);
 
@@ -820,6 +849,9 @@ bool Renderer::drawLine(uint16 lineEnd, Blocks::const_iterator blocksEnd) {
 	}
 	if (_elisionMiddle) {
 		trimmedLineEnd = _t->blockEnd(end(_t->_blocks));
+		if (style::ElisionObserved()) {
+			style::NotifyElided(_t->toString(), _lineWidth.ceil().toInt());
+		}
 	}
 
 	const auto startBlockIt = begin(_t->_blocks) + _lineStartBlock;
@@ -971,14 +1003,8 @@ bool Renderer::drawLine(uint16 lineEnd, Blocks::const_iterator blocksEnd) {
 		return !_elidedLine;
 	}
 
-	shaper.shapeRange(firstItem, lastItem);
-	const auto &items = shaper.items();
+	shaper.shapeRange(firstItem, lastItem, _lookupSymbol || _elisionMiddle);
 	const auto visualOrder = shaper.visualOrder();
-
-	// Only a click and a middle elision ask about letters at all.
-	const auto attributes = (_lookupSymbol || _elisionMiddle)
-		? shaper.attributes()
-		: gsl::span<const CharAttribute>();
 
 	auto textY = _y + _lineAscent;
 	auto emojiY = (_t->_st->font->height - st::emojiSize) / 2;
@@ -1053,7 +1079,7 @@ bool Renderer::drawLine(uint16 lineEnd, Blocks::const_iterator blocksEnd) {
 		const auto index = visualOrder[paintRightToMiddleElision
 			? (nItems - 1 - i)
 			: i];
-		const auto &item = items[index];
+		const auto item = shaper.item(index);
 		const auto blockIt = begin(_t->_blocks) + item.blockIndex;
 		const auto block = blockIt->get();
 		const auto isLastItem = (index == nItems - 1);
@@ -1251,10 +1277,23 @@ bool Renderer::drawLine(uint16 lineEnd, Blocks::const_iterator blocksEnd) {
 								: QPoint(
 									ex + _customEmojiSkip,
 									ey + _customEmojiSkip);
+<<<<<<< HEAD
 							// Mogram: сверх бюджета эмодзи не анимируется, а стоит на кадре.
 							_customEmojiContext->paused = _pausedEmoji
 								|| !TakeCustomEmojiBudget();
 							custom->paint(*_p, *_customEmojiContext);
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+							custom->paint(*_p, *_customEmojiContext);
+=======
+							if (_repaintEmoji) {
+								custom->paintWithRepaint(
+									*_p,
+									*_customEmojiContext,
+									*_repaintEmoji);
+							} else {
+								custom->paint(*_p, *_customEmojiContext);
+							}
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 						}
 						if (showFallbackText) {
 							_p->save();
@@ -1294,7 +1333,7 @@ bool Renderer::drawLine(uint16 lineEnd, Blocks::const_iterator blocksEnd) {
 			continue;
 		}
 
-		const auto &shaped = shaper.shape(index);
+		const auto shaped = shaper.shape(index);
 
 		const auto itemStart = std::max(lineStart, item.position);
 		const auto itemEnd = (lineStart + lineLength
@@ -1722,25 +1761,33 @@ bool Renderer::collectLineHighlights(
 	if (!nItems) {
 		return !_elidedLine;
 	}
-	shaper.shapeRange(firstItem, lastItem);
-	const auto &items = shaper.items();
+	shaper.shapeRange(firstItem, lastItem, batch.letters != nullptr);
 	const auto visualOrder = shaper.visualOrder();
 
 	batch.lineOrdered = true;
 	for (auto i = 0; i != nItems; ++i) {
 		const auto index = visualOrder[i];
-		const auto &item = items[index];
+		const auto item = shaper.item(index);
 		if (item.object) {
 			const auto blockIt = begin(_t->_blocks) + item.blockIndex;
 			const auto type = blockIt->get()->type();
 			if (type == TextBlockType::Emoji
 				|| type == TextBlockType::CustomEmoji) {
-				appendObjectHighlight(item, blockIt, x);
+				if (batch.letters) {
+					const auto position = _localFrom + item.position;
+					appendLetter(
+						position,
+						position + item.length,
+						x,
+						x + item.width);
+				} else {
+					appendObjectHighlight(item, blockIt, x);
+				}
 			}
 			x += item.width;
 			continue;
 		}
-		const auto &shaped = shaper.shape(index);
+		const auto shaped = shaper.shape(index);
 		const auto itemStart = std::max(lineStart, item.position);
 		const auto itemEnd = std::min(
 			lineStart + lineLength,
@@ -1748,7 +1795,17 @@ bool Renderer::collectLineHighlights(
 		const auto drawFrom = itemStart - item.position;
 		const auto drawTill = itemEnd - item.position;
 		const auto itemWidth = shaped.width(drawFrom, drawTill);
-		appendTextHighlights(item, shaped, drawFrom, drawTill, x, itemWidth);
+		if (batch.letters) {
+			appendTextLetters(item, shaped, drawFrom, drawTill, x, itemWidth);
+		} else {
+			appendTextHighlights(
+				item,
+				shaped,
+				drawFrom,
+				drawTill,
+				x,
+				itemWidth);
+		}
 		x += itemWidth;
 	}
 	if (!batch.lineOrdered) {
@@ -1823,6 +1880,44 @@ void Renderer::appendObjectHighlight(
 			findSelectObjectRange(item, blockIt, x, *i),
 			_batch->lineOrdered);
 	}
+}
+
+void Renderer::appendTextLetters(
+		const Item &item,
+		const ShapedItem &shaped,
+		int drawFrom,
+		int drawTill,
+		Fixed x,
+		Fixed itemWidth) {
+	const auto start = _localFrom + item.position;
+	const auto stop = int(_batch->ranges.front().to);
+	auto passed = Fixed();
+	for (auto from = drawFrom; from < drawTill && start + from < stop;) {
+		const auto next = shaped.cutEnd(from, drawTill);
+		const auto width = shaped.width(from, next);
+		const auto left = item.rtl()
+			? (x + itemWidth - passed - width)
+			: (x + passed);
+		appendLetter(start + from, start + next, left, left + width);
+		passed += width;
+		from = next;
+	}
+}
+
+void Renderer::appendLetter(int from, int till, Fixed left, Fixed right) {
+	const auto range = _batch->ranges.front();
+	if (from >= range.to || till <= range.from) {
+		return;
+	}
+	const auto x = left.toInt();
+	_batch->letters->push_back({
+		.range = { uint16(from), uint16(till) },
+		.rect = QRect(
+			x,
+			(_y + _yDelta).toInt(),
+			right.toInt() - x,
+			_fontHeight),
+	});
 }
 
 void Renderer::fillSelectRange(FixedRange range) {
@@ -1913,7 +2008,8 @@ void Renderer::fillRectsFromRanges(
 void Renderer::paintSpoilerRects() {
 	Expects(_p != nullptr);
 
-	if (!_spoiler) {
+	if (!_spoiler
+		|| (_spoilerRects.empty() && _spoilerSelectedRects.empty())) {
 		return;
 	}
 	const auto opacity = _p->opacity();
@@ -2037,11 +2133,11 @@ void Renderer::prepareElidedLine(
 		: 0;
 	auto elisionWidth = _t->_st->font->elidew;
 	if (nItems) {
-		shaper.shapeRange(firstItem, lastItem);
+		const auto withAttributes = true;
+		shaper.shapeRange(firstItem, lastItem, withAttributes);
 	}
-	const auto &items = shaper.items();
 	for (auto i = 0; i != nItems; ++i) {
-		const auto &item = items[i];
+		const auto item = shaper.item(i);
 		const auto blockIndex = item.blockIndex;
 		const auto block = _t->_blocks[blockIndex].get();
 		const auto nextBlock = (blockIndex + 1 < _blocksSize)
@@ -2062,7 +2158,7 @@ void Renderer::prepareElidedLine(
 			}
 			_wLeft -= item.width;
 		} else if (_type == TextBlockType::Text) {
-			const auto &shaped = shaper.shape(i);
+			const auto shaped = shaper.shape(i);
 			const auto itemStart = std::max(lineStart, item.position);
 			const auto itemEnd = (lineStart + lineLength
 				< item.position + item.length)
@@ -2125,6 +2221,13 @@ void Renderer::prepareElisionAt(
 		QString &lineText,
 		int &lineLength,
 		uint16 position) {
+	position = uint16(std::clamp(
+		int(position),
+		_lineStart,
+		_localFrom + int(lineText.size())));
+	if (style::ElisionObserved()) {
+		style::NotifyElided(_t->toString(), _lineWidth.ceil().toInt());
+	}
 	lineText = lineText.mid(0, position - _localFrom) + kQEllipsis;
 	lineLength = position + kQEllipsis.size() - _lineStart;
 	_selection.to = std::min(_selection.to, position);

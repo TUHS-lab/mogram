@@ -7,9 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "info/statistics/info_statistics_tag.h"
 #include "info/info_flexible_scroll.h"
 #include "info/info_wrap_widget.h"
-#include "info/statistics/info_statistics_tag.h"
 #include "ui/controls/swipe_handler.h"
 #include "ui/controls/swipe_handler_data.h"
 
@@ -116,7 +116,7 @@ public:
 	virtual void enableBackButton() {
 	}
 
-	void applyAdditionalScroll(int additionalScroll);
+	virtual void applyAdditionalScroll(int additionalScroll);
 	void applyMaxVisibleHeight(int maxVisibleHeight);
 	int scrollTillBottom(int forHeight) const;
 	[[nodiscard]] rpl::producer<int> scrollTillBottomChanges() const;
@@ -204,7 +204,10 @@ protected:
 	}
 	[[nodiscard]] not_null<Ui::ScrollArea*> scroll() const;
 	[[nodiscard]] int maxVisibleHeight() const {
-		return _maxVisibleHeight;
+		return _maxVisibleHeight.current();
+	}
+	[[nodiscard]] rpl::producer<int> maxVisibleHeightValue() const {
+		return _maxVisibleHeight.value();
 	}
 
 	void resizeEvent(QResizeEvent *e) override;
@@ -224,7 +227,7 @@ protected:
 	void scrollTo(const Ui::ScrollToRequest &request);
 	[[nodiscard]] rpl::producer<int> scrollTopValue() const;
 	[[nodiscard]] int innerTopReserve() const {
-		return _innerTopReserve;
+		return _innerTopReserve.current();
 	}
 	[[nodiscard]] int topOverlap() const {
 		return _overlapTopSkip
@@ -235,6 +238,9 @@ protected:
 	void setPaintPadding(const style::margins &padding);
 
 	void setViewport(rpl::producer<not_null<QEvent*>> &&events) const;
+	void fillPeerTopBarMenu(
+		const Ui::Menu::MenuCallback &addAction,
+		Fn<void()> restartBot);
 
 private:
 	Ui::RpWidget *doSetInnerWidget(object_ptr<Ui::RpWidget> inner);
@@ -264,13 +270,19 @@ private:
 	base::unique_qptr<Ui::RpWidget> _searchWrap = nullptr;
 	QPointer<Ui::InputField> _searchField;
 	int _innerDesiredHeight = 0;
+<<<<<<< HEAD
 	int _innerTopReserve = 0;
 	// Mogram: прокрутка идёт на всю высоту под шапкой профиля: содержимое
 	// заезжает под скруглённые края шапки, а не обрезается по её низу.
 	bool _overlapTopSkip = false;
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+	int _innerTopReserve = 0;
+=======
+	rpl::variable<int> _innerTopReserve = 0;
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	int _additionalScroll = 0;
 	int _addedHeight = 0;
-	int _maxVisibleHeight = 0;
+	rpl::variable<int> _maxVisibleHeight = 0;
 	std::optional<int> _scrollTopRestore;
 	bool _applyingScrollTopRestore = false;
 	bool _isStackBottom = false;
@@ -407,6 +419,12 @@ public:
 	[[nodiscard]] bool searchStartsFocused() const {
 		return _searchStartsFocused;
 	}
+	void setInPlaceRefresh(bool refresh) {
+		_inPlaceRefresh = refresh;
+	}
+	[[nodiscard]] bool inPlaceRefresh() const {
+		return _inPlaceRefresh;
+	}
 
 private:
 	PeerData * const _peer = nullptr;
@@ -434,6 +452,7 @@ private:
 	QString _searchFieldQuery;
 	bool _searchEnabledByContent = false;
 	bool _searchStartsFocused = false;
+	bool _inPlaceRefresh = false;
 
 	rpl::lifetime _lifetime;
 

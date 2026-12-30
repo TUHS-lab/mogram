@@ -8,20 +8,28 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/info_layer_widget.h"
 #include "ui/painter.h"
 
+#include "core/application.h"
 #include "info/info_content_widget.h"
-#include "info/info_top_bar.h"
 #include "info/info_memento.h"
+<<<<<<< HEAD
 #include "ui/rp_widget.h"
 #include "ui/qt_object_factory.h"
 #include "ui/focus_persister.h"
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+#include "ui/rp_widget.h"
+#include "ui/focus_persister.h"
+=======
+#include "main/main_session.h"
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "ui/widgets/buttons.h"
 #include "ui/cached_round_corners.h"
+#include "ui/focus_persister.h"
+#include "ui/rp_widget.h"
+#include "window/main_window.h"
 #include "window/section_widget.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
-#include "window/main_window.h"
-#include "main/main_session.h"
-#include "core/application.h"
+
 #include "styles/style_info.h"
 #include "ui/style/style_core_scale.h"
 #include "styles/style_layers.h"
@@ -205,10 +213,7 @@ void LayerWidget::parentResized() {
 	//} else if (_controller->canShowThirdSectionWithoutResize()) {
 	//	takeToThirdSection();
 	} else {
-		auto newWidth = std::min(
-			parentWidth - 2 * st::infoMinimalLayerMargin,
-			st::infoDesiredWidth);
-		resizeToWidth(newWidth);
+		resizeToWidth(MaxVisibleSize(parentSize).width());
 	}
 }
 
@@ -271,6 +276,18 @@ int LayerWidget::MinimalSupportedWidth() {
 	return st::infoMinimalWidth + minimalMargins;
 }
 
+QSize LayerWidget::MaxVisibleSize(QSize parent) {
+	const auto top = std::clamp(
+		parent.height() / 24,
+		st::infoLayerTopMinimal,
+		st::infoLayerTopMaximal);
+	return QSize(
+		std::min(
+			parent.width() - 2 * st::infoMinimalLayerMargin,
+			st::infoDesiredWidth),
+		parent.height() - top);
+}
+
 int LayerWidget::resizeGetHeight(int newWidth) {
 	if (!parentWidget() || !_contentWrap || !newWidth) {
 		return 0;
@@ -301,18 +318,35 @@ QRect LayerWidget::countGeometry(int newWidth) {
 	const auto &parentSize = parentWidget()->size();
 	const auto windowWidth = parentSize.width();
 	const auto windowHeight = parentSize.height();
+	const auto maxVisibleHeight = MaxVisibleSize(parentSize).height();
 	const auto newLeft = (windowWidth - newWidth) / 2;
+<<<<<<< HEAD
 	// Mogram: отступ слоя от верха и низа окна меньше, чем в оригинале.
 	const auto newTop = std::clamp(
 		windowHeight / 60,
 		style::ConvertScale(8),
 		style::ConvertScale(14));
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+	const auto newTop = std::clamp(
+		windowHeight / 24,
+		st::infoLayerTopMinimal,
+		st::infoLayerTopMaximal);
+=======
+	const auto newTop = windowHeight - maxVisibleHeight;
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	const auto newBottom = newTop;
 
+<<<<<<< HEAD
 	// Mogram: внизу узкая полоса, контент почти доходит до низа окна, а его
 	// собственная подложка скруглена, поэтому нижние углы всё равно чистые.
 	const auto bottomRadius = style::ConvertScale(4);
 	const auto maxVisibleHeight = windowHeight - newTop;
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+	const auto bottomRadius = st::boxRadius;
+	const auto maxVisibleHeight = windowHeight - newTop;
+=======
+	const auto bottomRadius = st::boxRadius;
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	// Top rounding is included in _contentWrapHeight.
 	auto desiredHeight = _contentWrapHeight + bottomRadius;
 	accumulate_min(desiredHeight, maxVisibleHeight - newBottom);

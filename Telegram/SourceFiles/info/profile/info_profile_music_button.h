@@ -7,13 +7,20 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+<<<<<<< HEAD
 #include "ui/widgets/buttons.h"
 #include <rpl/event_stream.h>
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+#include "ui/widgets/buttons.h"
+=======
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "ui/text/format_song_name.h"
 #include "ui/text/text.h"
+#include "ui/abstract_button.h"
 
 namespace Info::Profile {
 
+<<<<<<< HEAD
 class MusicButton;
 
 // Mogram: плашка музыки внутри заданного виджета (если показана).
@@ -34,18 +41,36 @@ void SetMusicFade(float64 value);
 // скруглённые края (свёрнутая шапка, шапка с цветным градиентом).
 void SetMusicDetached(bool value);
 [[nodiscard]] bool MusicDetached();
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+=======
+struct PillColors {
+	QColor fill;
+	QColor primary;
+	QColor secondary;
+};
+
+[[nodiscard]] PillColors ComputePillColors(std::optional<QColor> edge);
+void PaintPillBackground(
+	QPainter &p,
+	const QRect &rect,
+	const PillColors &colors);
+[[nodiscard]] int PillTextBaseline();
+[[nodiscard]] int PillArrowTop();
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 struct MusicButtonData {
 	Ui::Text::FormatSongName name;
 };
 
-class MusicButton final : public Ui::RippleButton {
+class MusicButton final : public Ui::AbstractButton {
 public:
-	MusicButton(QWidget *parent, MusicButtonData data, Fn<void()> handler);
+	explicit MusicButton(QWidget *parent);
 	~MusicButton();
 
 	void updateData(MusicButtonData data);
 	void setOverrideBg(std::optional<QColor> color);
+	void setOpacity(float64 opacity);
+	[[nodiscard]] bool actionable() const;
 
 	// Рисует плашку в произвольном painter (для липкой копии под шапкой).
 	void paintContent(QPainter &p);
@@ -60,14 +85,32 @@ private:
 	void hideEvent(QHideEvent *e) override;
 	int resizeGetHeight(int newWidth) override;
 
+	[[nodiscard]] int chromeWidth() const;
+	void refreshShares(int newWidth);
+	void validateCache();
+	void paintRun(
+		QPainter &p,
+		const Ui::Text::String &text,
+		int left,
+		int share,
+		const QColor &color) const;
+
 	Ui::Text::String _performer;
 	Ui::Text::String _title;
 	std::optional<QColor> _overrideBg;
+<<<<<<< HEAD
 	int _lastVisibleTop = -1000;
 	int _visibleTop = 0;
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+=======
+	PillColors _colors;
+	QImage _cache;
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 	const QString _noteSymbol;
+	float64 _opacity = 0.;
 	const int _noteWidth;
+<<<<<<< HEAD
 	bool _counted = false;
 	bool _covered = false;
 
@@ -89,6 +132,14 @@ private:
 
 	QPointer<MusicButton> _button;
 	bool _pressed = false;
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+=======
+	const int _baseline;
+	const int _arrowTop;
+	int _textSkip = 0;
+	int _performerShare = 0;
+	int _titleShare = 0;
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 };
 

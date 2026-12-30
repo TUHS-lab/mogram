@@ -41,11 +41,13 @@
 #define __USE_MISC
 #endif
 
+#include <algorithm>
 #include <stdlib.h>
 #include <stdio.h>
 #include <sstream>
 #include <string>
 #include <string.h>
+#include <vector>
 #include <config.h>
 #include "../hunspell/atypes.hxx"
 #include "../hunspell/hunspell.hxx"
@@ -65,20 +67,10 @@
 // for debugging only
 //#define LOG
 
-#ifdef WIN32
+#ifdef _WIN32
 #include <windows.h>
 
 #define LIBDIR "C:\\Hunspell\\"
-#define USEROOODIR {                                    \
-  "Application Data\\OpenOffice.org 2\\user\\wordbook", \
-  "AppData\\Roaming\\LibreOffice\\4\\user\\wordbook"    \
-}
-#define OOODIR                                                 \
-  "C:\\Program files\\OpenOffice.org 2.4\\share\\dict\\ooo\\;" \
-  "C:\\Program files\\OpenOffice.org 2.3\\share\\dict\\ooo\\;" \
-  "C:\\Program files\\OpenOffice.org 2.2\\share\\dict\\ooo\\;" \
-  "C:\\Program files\\OpenOffice.org 2.1\\share\\dict\\ooo\\;" \
-  "C:\\Program files\\OpenOffice.org 2.0\\share\\dict\\ooo\\"
 #define HOME getenv("USERPROFILE")
 #define LODIR                                               \
   "C:\\Program Files\\LibreOffice\\share\\extensions;"      \
@@ -120,32 +112,12 @@
 #include "../parsers/odfparser.hxx"
 
 #define LIBDIR                \
-  DATADIR "/hunspell:"        \
-  DATADIR "/myspell:"         \
-  DATADIR "/myspell/dicts:"   \
+  HUNSPELL_DATADIR "/hunspell:"        \
+  HUNSPELL_DATADIR "/myspell:"         \
+  HUNSPELL_DATADIR "/myspell/dicts:"   \
   "/usr/share/hunspell:"      \
   "/usr/share/myspell:"       \
-  "/usr/share/myspell/dicts:" \
-  "/Library/Spelling"
-#define USEROOODIR {                       \
-  ".openoffice.org/3/user/wordbook",       \
-  ".openoffice.org2/user/wordbook",        \
-  ".openoffice.org2.0/user/wordbook",      \
-  ".config/libreoffice/4/user/wordbook",   \
-  "Library/Spelling" }
-#define OOODIR                                       \
-  "/opt/openoffice.org/basis3.0/share/dict/ooo:"     \
-  "/usr/lib/openoffice.org/basis3.0/share/dict/ooo:" \
-  "/opt/openoffice.org2.4/share/dict/ooo:"           \
-  "/usr/lib/openoffice.org2.4/share/dict/ooo:"       \
-  "/opt/openoffice.org2.3/share/dict/ooo:"           \
-  "/usr/lib/openoffice.org2.3/share/dict/ooo:"       \
-  "/opt/openoffice.org2.2/share/dict/ooo:"           \
-  "/usr/lib/openoffice.org2.2/share/dict/ooo:"       \
-  "/opt/openoffice.org2.1/share/dict/ooo:"           \
-  "/usr/lib/openoffice.org2.1/share/dict/ooo:"       \
-  "/opt/openoffice.org2.0/share/dict/ooo:"           \
-  "/usr/lib/openoffice.org2.0/share/dict/ooo"
+  "/usr/share/myspell/dicts"
 #define HOME getenv("HOME")
 #define LODIR                                       \
   "/opt/libreoffice/share/extensions:"              \
@@ -203,7 +175,7 @@ std::string wordchars;
 char* dicpath = nullptr;
 const w_char* wordchars_utf16 = nullptr;
 std::vector<w_char> new_wordchars_utf16;
-int wordchars_utf16_len;
+size_t wordchars_utf16_len;
 char* dicname = nullptr;
 char* privdicname = nullptr;
 const char* currentfilename = nullptr;
@@ -223,10 +195,13 @@ enum {
   AUTO,        // automatic spelling to standard output
   AUTO2,       // automatic spelling to standard output with sed log
   AUTO3,
-  SUFFIX  // print suffixes that can be attached to a given word
+  SUFFIX, // print suffixes that can be attached to a given word
+  TRACE   // check each word and print nothing of its own
 };        // automatic spelling to standard output with gcc error format
 int filter_mode = NORMAL;
 int printgood = 0;  // print only good words and lines
+int printtrace = 0; // report the decisions taken while checking input words
+int nodefaultprivdic = 0; // leave out the default personal dictionary
 int showpath = 0;   // show detected path of the dictionary
 int checkurl = 0;   // check URLs and mail addresses
 int checkapos = 0;  // force typographic apostrophe
@@ -329,7 +304,8 @@ TextParser* get_parser(int format, const char* extension, Hunspell* pMS) {
     if ((strcmp(denc, "UTF-8") != 0) && !vec_wordchars.empty()) {
       const char* wchars = vec_wordchars.c_str();
       size_t c1 = vec_wordchars.size();
-      size_t c2 = MAXLNLEN;
+      // keep one byte of text_conv for the terminator
+      size_t c2 = sizeof(text_conv) - 1;
       char* dest = text_conv;
       iconv_t conv = iconv_open("UTF-8", fix_encoding_name(denc));
       if (conv == (iconv_t)-1) {
@@ -339,6 +315,7 @@ TextParser* get_parser(int format, const char* extension, Hunspell* pMS) {
       } else {
         iconv(conv, (ICONV_CONST char**)&wchars, &c1, &dest, &c2);
         iconv_close(conv);
+        *dest = '\0';
         u8_u16(new_wordchars_utf16, text_conv);
         std::sort(new_wordchars_utf16.begin(), new_wordchars_utf16.end());
         wordchars_utf16 = new_wordchars_utf16.data();
@@ -369,7 +346,8 @@ TextParser* get_parser(int format, const char* extension, Hunspell* pMS) {
         if (res != (size_t)-1) {
           std::vector<w_char> w;
           u8_u16(w, std::string(u8, dest));
-          unsigned short idx = w.empty() ? 0 : (w[0].h << 8) + w[0].l;
+          // h and l are single bytes, so the combined code fits in 16 bits.
+          unsigned short idx = w.empty() ? 0 : static_cast<unsigned short>((w[0].h << 8) + w[0].l);
           if (unicodeisalpha(idx)) {
             *pletters = (char)i;
             pletters++;
@@ -389,7 +367,8 @@ TextParser* get_parser(int format, const char* extension, Hunspell* pMS) {
       }
       char* dest = letters + strlen(letters);  // append wordchars
       size_t c1 = len + 1;
-      size_t c2 = len + 1;
+      // the room left in letters, keeping one byte for the terminator
+      size_t c2 = sizeof(letters) - (dest - letters) - 1;
       conv = iconv_open(fix_encoding_name(io_enc), fix_encoding_name(denc));
       if (conv == (iconv_t)-1) {
         fprintf(stderr, gettext("error - iconv_open: %s -> %s\n"), denc,
@@ -507,7 +486,7 @@ TextParser* get_parser(int format, const char* extension, Hunspell* pMS) {
 }
 
 #ifdef LOG
-void log(char* message) {
+void log(const char* message) {
   FILE* f = fopen(LOGFILE, "a");
   if (f) {
     fprintf(f, "%s\n", message);
@@ -518,13 +497,16 @@ void log(char* message) {
 }
 #endif
 
+// The userdata is the encoding of the dictionary the record came from.
+void print_trace(void* userdata, int depth, const char* line) {
+  const char* enc = static_cast<const char*>(userdata);
+  fprintf(stdout, "%*s%s\n", depth * 2, "", chenc(line, enc, ui_enc).c_str());
+}
+
 int putdic(const std::string& in_word, Hunspell* pMS, const char* context = nullptr) {
   std::string word = chenc(in_word, ui_enc, dic_enc[0], context);
 
-  std::string buf;
-  pMS->input_conv(word.c_str(), buf);
-  word = std::move(buf);
-
+  // Runtime dictionary APIs apply ICONV to the word and model separately.
   if (word.empty())
     return 0;
 
@@ -596,10 +578,39 @@ const char* basename(const char* s, char c) {
   return p;
 }
 
+// Append w to the personal dictionary, the -p one or else the default one of dicname, and clear
+// w. Returns -1 when there is no home folder, 0 when the file cannot be written, 1 on success.
+// Without -p and with --no-default-personal the words are kept for this session only.
+int save_dicwords(std::vector<std::string>& w) {
+  if (!privdicname && nodefaultprivdic) {
+    w.clear();
+    return 1;
+  }
+  if (!HOME) {
+    fprintf(stderr, "%s", gettext("error - missing HOME variable\n"));
+    return -1;
+  }
+  std::string sbuf(HOME);
+#ifndef _WIN32
+  sbuf.append("/");
+#endif
+  size_t offset = sbuf.size();
+  if (!privdicname) {
+    sbuf.append(DICBASENAME);
+    sbuf.append(basename(dicname, DIRSEPCH));
+  } else {
+    sbuf.append(privdicname);
+  }
+  if (!save_privdic(sbuf.substr(offset), sbuf, w))
+    return 0;
+  w.clear();
+  return 1;
+}
+
 char* mystrdup(const char* s) {
   char* d = nullptr;
   if (s) {
-    int sl = strlen(s) + 1;
+    size_t sl = strlen(s) + 1;
     d = (char*)malloc(sl);
     if (d)
       memcpy(d, s, sl);
@@ -661,8 +672,25 @@ static bool secure_filename(const char* filename) {
   return true;
 }
 
+static std::string sed_escape(const std::string& text, const char* special) {
+  std::string out;
+  for (char c : text) {
+    if (c != '\0' && strchr(special, c))
+      out += '\\';
+    out += c;
+  }
+  return out;
+}
+
+// a name that starts with '-' gets a "./" in front, so that it reads as a file name, not an option
+static std::string file_operand(const char* filename) {
+  if (filename[0] == '-')
+    return std::string("./") + filename;
+  return filename;
+}
+
 char* mymkdtemp(char *templ) {
-#ifdef WIN32
+#ifdef _WIN32
   (void)templ;
   char *odftmpdir = tmpnam(NULL);
   if (!odftmpdir) {
@@ -677,8 +705,20 @@ char* mymkdtemp(char *templ) {
 #endif
 }
 
+// read a whole line, however long, without its newline
+static bool read_line(FILE* f, std::string& line) {
+  line.clear();
+  int c;
+  while ((c = getc(f)) != EOF) {
+    if (c == '\n')
+      return true;
+    line.push_back((char)c);
+  }
+  return !line.empty();
+}
+
 void pipe_interface(Hunspell** pMS, int format, FILE* fileid, char* filename) {
-  char buf[MAXLNLEN];
+  std::string line;
   std::vector<std::string> dicwords;
   int pos;
   int bad;
@@ -714,7 +754,7 @@ void pipe_interface(Hunspell** pMS, int format, FILE* fileid, char* filename) {
     // break 1-line XML of zipped ODT documents at </style:style> and </text:p>
     // to avoid tokenization problems (fgets could stop within an XML tag)
     std::ostringstream sbuf;
-    sbuf << "unzip -p \"" << filename << "\" content.xml | sed "
+    sbuf << "unzip -p \"" << file_operand(filename) << "\" content.xml | sed "
             "\"s/\\(<\\/text:p>\\|<\\/style:style>\\)\\(.\\)/\\1\\n\\2/g;s/<\\/\\?text:span[^>]*>//g\" "
             ">" << odftmpdir << "/content.xml";
     if (system(sbuf.str().c_str()) != 0) {
@@ -747,8 +787,8 @@ void pipe_interface(Hunspell** pMS, int format, FILE* fileid, char* filename) {
   }
 
 nextline:
-  while (fgets(buf, MAXLNLEN, fileid)) {
-    buf[strcspn(buf, "\n")] = 0;
+  while (read_line(fileid, line)) {
+    const char* buf = line.c_str();
     lineno++;
 #ifdef LOG
     log(buf);
@@ -794,26 +834,8 @@ nextline:
           break;
         }
         case '#': {
-          std::string sbuf;
-          if (HOME) {
-            sbuf.append(HOME);
-          } else {
-            fprintf(stderr, "%s", gettext("error - missing HOME variable\n"));
+          if (save_dicwords(dicwords) < 0)
             continue;
-          }
-#ifndef WIN32
-          sbuf.append("/");
-#endif
-          size_t offset = sbuf.size();
-          if (!privdicname) {
-            sbuf.append(DICBASENAME);
-            sbuf.append(basename(dicname, DIRSEPCH));
-          } else {
-            sbuf.append(privdicname);
-          }
-          if (save_privdic(sbuf.substr(offset), sbuf, dicwords)) {
-            dicwords.clear();
-          }
           break;
         }
         case '^': {
@@ -836,8 +858,8 @@ nextline:
 
     if (pos >= 0) {
       parser->put_line(buf + pos);
-      int prev_byte_offset = 0;
-      int prev_char_offset = 0;
+      size_t prev_byte_offset = 0;
+      size_t prev_char_offset = 0;
       std::string token;
       while (parser->next_token(token)) {
         token = parser->get_word(token);
@@ -896,15 +918,20 @@ nextline:
                 (void)parser->next_token(token);
                 if (filter_mode == AUTO3) {
                   fprintf(f, "%s:%d: Locate: %s | Try: %s\n", currentfilename,
-                          lineno, orig_token.c_str(), best_io.c_str());
+                          lineno, chenc(orig_token, io_enc, ui_enc).c_str(),
+                          chenc(wlst[0], dic_enc[d], ui_enc).c_str());
                 } else if (filter_mode == AUTO2) {
-                  fprintf(f, "%ds/%s/%s/g; # %s\n", lineno, orig_token.c_str(),
-                          best_io.c_str(), buf);
+                  fprintf(f, "%ds/%s/%s/g; # %s\n", lineno,
+                          sed_escape(orig_token, "\\/.*[]^$").c_str(),
+                          sed_escape(best_io, "\\/&").c_str(), buf);
                 } else {
                   fprintf(f, gettext("Line %d: %s -> "), lineno,
                           chenc(orig_token, io_enc, ui_enc).c_str());
                   fprintf(f, "%s\n", chenc(wlst[0], dic_enc[d], ui_enc).c_str());
                 }
+              } else if (filter_mode == AUTO3) {
+                fprintf(f, "%s:%d: Locate: %s\n", currentfilename, lineno,
+                        chenc(token, io_enc, ui_enc).c_str());
               }
             }
             continue;
@@ -913,26 +940,24 @@ nextline:
           case STEM: {
             std::vector<std::string> result =
               pMS[d]->stem(chenc(token, io_enc, dic_enc[d]));
-            for (const auto& i : result) {
-              fprintf(stdout, "%s %s\n", token.c_str(), chenc(i, dic_enc[d], ui_enc).c_str());
-            }
             if (result.empty() && !token.empty() && token[token.size() - 1] == '.') {
               token.resize(token.size() - 1);
-              result = pMS[d]->stem(token);
-              for (const auto& i : result) {
-                fprintf(stdout, "%s %s\n", token.c_str(), chenc(i, dic_enc[d], ui_enc).c_str());
-              }
+              result = pMS[d]->stem(chenc(token, io_enc, dic_enc[d]));
+            }
+            std::string token_ui = chenc(token, io_enc, ui_enc);
+            for (const auto& i : result) {
+              fprintf(stdout, "%s %s\n", token_ui.c_str(), chenc(i, dic_enc[d], ui_enc).c_str());
             }
             if (result.empty())
-              fprintf(stdout, "%s\n", chenc(token, dic_enc[d], ui_enc).c_str());
+              fprintf(stdout, "%s\n", token_ui.c_str());
             fprintf(stdout, "\n");
             continue;
           }
 
           case SUFFIX: {
-            std::vector<std::string> wlst = pMS[d]->suffix_suggest(token);
+            std::vector<std::string> wlst = pMS[d]->suffix_suggest(chenc(token, io_enc, dic_enc[d]));
             for (const auto& j : wlst) {
-              fprintf(stdout, "Suffix Suggestions are %s \n", chenc(j, dic_enc[d], io_enc).c_str());
+              fprintf(stdout, "Suffix Suggestions are %s \n", chenc(j, dic_enc[d], ui_enc).c_str());
             }
             fflush(stdout);
             continue;
@@ -940,19 +965,23 @@ nextline:
           case ANALYZE: {
             std::vector<std::string> result =
               pMS[d]->analyze(chenc(token, io_enc, dic_enc[d]));
-            for (const auto& i : result) {
-              fprintf(stdout, "%s %s\n", token.c_str(), chenc(i, dic_enc[d], ui_enc).c_str());
-            }
             if (result.empty() && !token.empty() && token[token.size() - 1] == '.') {
               token.resize(token.size() - 1);
-              result = pMS[d]->analyze(token);
-              for (const auto& i : result) {
-                fprintf(stdout, "%s %s\n", token.c_str(), chenc(i, dic_enc[d], ui_enc).c_str());
-              }
+              result = pMS[d]->analyze(chenc(token, io_enc, dic_enc[d]));
+            }
+            std::string token_ui = chenc(token, io_enc, ui_enc);
+            for (const auto& i : result) {
+              fprintf(stdout, "%s %s\n", token_ui.c_str(), chenc(i, dic_enc[d], ui_enc).c_str());
             }
             if (result.empty())
-              fprintf(stdout, "%s\n", chenc(token, dic_enc[d], ui_enc).c_str());
+              fprintf(stdout, "%s\n", token_ui.c_str());
             fprintf(stdout, "\n");
+            continue;
+          }
+
+          case TRACE: {
+            pMS[d]->spell(chenc(token, io_enc, dic_enc[d]));
+            fflush(stdout);
             continue;
           }
 
@@ -968,10 +997,10 @@ nextline:
               }
               fflush(stdout);
             } else {
-              int byte_offset = parser->get_tokenpos() + pos;
-              int char_offset = prev_char_offset;
+              size_t byte_offset = parser->get_tokenpos() + pos;
+              size_t char_offset = prev_char_offset;
               if (io_is_utf8) {
-                for (int i = prev_byte_offset; i < byte_offset; i++) {
+                for (size_t i = prev_byte_offset; i < byte_offset; i++) {
                   if ((buf[i] & 0xc0) != 0x80)
                     char_offset++;
                 }
@@ -986,9 +1015,9 @@ nextline:
                 j = chenc(j, dic_enc[d], io_enc);
               }
               if (wlst.empty()) {
-                fprintf(stdout, "# %s %d", token.c_str(), char_offset);
+                fprintf(stdout, "# %s %zu", token.c_str(), char_offset);
               } else {
-                fprintf(stdout, "& %s %u %d: ", token.c_str(), static_cast<unsigned int>(wlst.size()), char_offset);
+                fprintf(stdout, "& %s %u %zu: ", token.c_str(), static_cast<unsigned int>(wlst.size()), char_offset);
                 fprintf(stdout, "%s", wlst[0].c_str());
               }
               for (size_t j = 1; j < wlst.size(); ++j) {
@@ -1012,10 +1041,10 @@ nextline:
               }
               fflush(stdout);
             } else {
-              int byte_offset = parser->get_tokenpos() + pos;
-              int char_offset = prev_char_offset;
+              size_t byte_offset = parser->get_tokenpos() + pos;
+              size_t char_offset = prev_char_offset;
               if (io_is_utf8) {
-                for (int i = prev_byte_offset; i < byte_offset; i++) {
+                for (size_t i = prev_byte_offset; i < byte_offset; i++) {
                   if ((buf[i] & 0xc0) != 0x80)
                     char_offset++;
                 }
@@ -1031,10 +1060,10 @@ nextline:
               }
               std::string token_ui = chenc(token, io_enc, ui_enc);
               if (wlst.empty()) {
-                fprintf(stdout, "# %s %d", token_ui.c_str(),
+                fprintf(stdout, "# %s %zu", token_ui.c_str(),
                         char_offset);
               } else {
-                fprintf(stdout, "& %s %u %d: ", token_ui.c_str(),
+                fprintf(stdout, "& %s %u %zu: ", token_ui.c_str(),
                         static_cast<unsigned int>(wlst.size()), char_offset);
                 fprintf(stdout, "%s", wlst[0].c_str());
               }
@@ -1294,11 +1323,18 @@ int dialog(TextParser* parser,
   char firstletter = '\0';
 
   while ((c = getch())) {
+    if ((firstletter != '\0') && ((c < '0') || (c > '9'))) {
+      firstletter = '\0';
+      dialogscreen(parser, token, filename, forbidden, wlst);
+      if (c == 27 || c == 127 || c == 8 || c == KEY_BACKSPACE)
+        continue;
+    }
     switch (c) {
       case '0':
       case '1':
         if ((firstletter == '\0') && (wlst.size() > 10)) {
           firstletter = c;
+          printw("%c", c);
           break;
         }
       // fallthrough
@@ -1314,9 +1350,12 @@ int dialog(TextParser* parser,
         if (firstletter == '1') {
           c += 10;
         }
+        firstletter = '\0';
         c -= '0';
-        if (c >= static_cast<int>(wlst.size()))
+        if (c >= static_cast<int>(wlst.size())) {
+          dialogscreen(parser, token, filename, forbidden, wlst);
           break;
+        }
         if (checkapos) {
           std::string sbuf(wlst[c]);
           mystrrep(sbuf, "'", UTF8_APOS);
@@ -1412,27 +1451,11 @@ int dialog(TextParser* parser,
                       ? token
                       : lower_first_char(token, io_enc, pMS->get_langnum());
           dicwords.push_back(std::move(word));
-          std::string sbuf;
           // save
-          if (HOME) {
-            sbuf.append(HOME);
-          } else {
-            fprintf(stderr, gettext("error - missing HOME variable\n"));
+          int saved = save_dicwords(dicwords);
+          if (saved < 0)
             break;
-          }
-#ifndef WIN32
-          sbuf.append("/");
-#endif
-          size_t offset = sbuf.size();
-          if (!privdicname) {
-            sbuf.append(DICBASENAME);
-            sbuf.append(basename(dicname, DIRSEPCH));
-          } else {
-            sbuf.append(privdicname);
-          }
-          if (save_privdic(sbuf.substr(offset), sbuf, dicwords)) {
-            dicwords.clear();
-          } else {
+          if (saved == 0) {
             fprintf(stderr, gettext("Cannot update personal dictionary."));
             break;
           }
@@ -1524,26 +1547,10 @@ int dialog(TextParser* parser,
               dicwords.push_back(std::move(w3));
             }
             // save
-            std::string sbuf;
-            if (HOME) {
-              sbuf.append(HOME);
-            } else {
-              fprintf(stderr, gettext("error - missing HOME variable\n"));
+            int saved = save_dicwords(dicwords);
+            if (saved < 0)
               continue;
-            }
-#ifndef WIN32
-            sbuf.append("/");
-#endif
-            size_t offset = sbuf.size();
-            if (!privdicname) {
-              sbuf.append(DICBASENAME);
-              sbuf.append(basename(dicname, DIRSEPCH));
-            } else {
-              sbuf.append(privdicname);
-            }
-            if (save_privdic(sbuf.substr(offset), sbuf, dicwords)) {
-              dicwords.clear();
-            } else {
+            if (saved == 0) {
               fprintf(stderr, gettext("Cannot update personal dictionary."));
               break;
             }
@@ -1660,7 +1667,7 @@ void interactive_interface(Hunspell** pMS, char* filename, int format) {
     // break 1-line XML of zipped ODT documents at </style:style> and </text:p>
     // to avoid tokenization problems (fgets could stop within an XML tag)
     std::ostringstream sbuf;
-    sbuf << "unzip -p \"" << filename << "\" content.xml | sed "
+    sbuf << "unzip -p \"" << file_operand(filename) << "\" content.xml | sed "
             "\"s/\\(<\\/text:p>\\|<\\/style:style>\\)\\(.\\)/\\1\\n\\2/g\" "
             ">" << odftmpdir << "/content.xml";
     if (system(sbuf.str().c_str()) != 0) {
@@ -1740,7 +1747,8 @@ void interactive_interface(Hunspell** pMS, char* filename, int format) {
       fclose(text);
       if (bZippedOdf && odffilename && secure_filename(odffilename)) {
         std::ostringstream sbuf;
-        sbuf << "zip -j \"" << odffilename << "\" \"" << filename << "\"";
+        sbuf << "zip -j \"" << file_operand(odffilename) << "\" \"" << file_operand(filename)
+             << "\"";
         if (system(sbuf.str().c_str()) != 0)
           perror("write failed");
       }
@@ -1782,37 +1790,77 @@ char* exist2(char* dir, int len, const char* name, const char* ext) {
   return nullptr;
 }
 
-int listdicpath(char* dir, int len) {
+// the dict-* subfolders of a LibreOffice share/extensions folder, sorted by name
+std::vector<std::string> list_dict_extensions(const std::string& dir) {
+  std::vector<std::string> subdirs;
+#if !defined(_WIN32) || defined(__MINGW32__)
+  DIR* d = opendir(dir.c_str());
+  if (!d)
+    return subdirs;
+  struct dirent* de;
+  while ((de = readdir(d))) {
+    if (strncmp(de->d_name, "dict-", 5) != 0)
+      continue;
+    std::string entry = dir + DIRSEP + de->d_name;
+    struct stat st;
+    if (stat(entry.c_str(), &st) == 0 && S_ISDIR(st.st_mode))
+      subdirs.push_back(std::move(entry));
+  }
+  closedir(d);
+#else
+  WIN32_FIND_DATA de;
+  HANDLE handle = FindFirstFile((dir + DIRSEP + "dict-*").c_str(), &de);
+  if (handle == INVALID_HANDLE_VALUE)
+    return subdirs;
+  do {
+    if (de.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+      subdirs.push_back(dir + DIRSEP + de.cFileName);
+  } while (FindNextFile(handle, &de));
+  FindClose(handle);
+#endif
+  std::sort(subdirs.begin(), subdirs.end());
+  return subdirs;
+}
+
+#ifdef _WIN32
+// the share folder beside the folder of this executable, so C:\msys64\mingw64\share for
+// C:\msys64\mingw64\bin\hunspell.exe
+std::string exe_datadir() {
+  char exe[MAX_PATH];
+  DWORD len = GetModuleFileNameA(nullptr, exe, MAX_PATH);
+  if (len == 0 || len == MAX_PATH)
+    return std::string();
+  std::string dir(exe, len);
+  for (int i = 0; i < 2; ++i) {
+    size_t sep = dir.find_last_of("\\/");
+    if (sep == std::string::npos)
+      return std::string();
+    dir.resize(sep);
+  }
+  return dir + "\\share";
+}
+#endif
+
+int listdicpath(char* dir, size_t len) {
   std::string buf;
   const char* sep = (len == 0) ? "" : DIRSEP;
   buf.assign(dir, len);
   buf.append(sep);
-#if !defined(WIN32) || defined(__MINGW32__)
+#if !defined(_WIN32) || defined(__MINGW32__)
   DIR* d = opendir(buf.c_str());
   if (!d)
     return 0;
   struct dirent* de;
   while ((de = readdir(d))) {
-    const char* name = de->d_name;
-    if (name[0] == '.')  // skip ".", "..", and dotfiles
+    if (strncmp(de->d_name, "hyph_", 5) == 0)  // hyphenation tables, not spell dicts
       continue;
-    std::string entry = buf + name;
-    struct stat st;
-    if (stat(entry.c_str(), &st) != 0)
-      continue;
-    if (S_ISDIR(st.st_mode)) {
-      // recurse so LO's share/extensions/dict-XX/*.dic layout is found
-      listdicpath(&entry[0], entry.size());
-      continue;
-    }
-    if (strncmp(name, "hyph_", 5) == 0)  // hyphenation tables, not spell dicts
-      continue;
-    len = strlen(name);
-    bool is_hz = len > 7 && strcmp(name + len - 7, ".dic.hz") == 0;
-    bool is_dic = len > 4 && strcmp(name + len - 4, ".dic") == 0;
-    if (is_hz || is_dic) {
-      std::string s(name, len - (is_hz ? 7 : 4));
-      fprintf(stderr, "%s%s\n", buf.c_str(), s.c_str());
+    len = strlen(de->d_name);
+    if ((len > 4 && strcmp(de->d_name + len - 4, ".dic") == 0) ||
+        (len > 7 && strcmp(de->d_name + len - 7, ".dic.hz") == 0)) {
+      char* s = mystrdup(de->d_name);
+      s[len - ((s[len - 1] == 'z') ? 7 : 4)] = '\0';
+      fprintf(stderr, "%s%s\n", buf.c_str(), s);
+      free(s);
     }
   }
   closedir(d);
@@ -1827,12 +1875,8 @@ int listdicpath(char* dir, int len) {
       continue;
     if (name[0] == '.')  // skip ".", "..", and dotfiles
       continue;
-    if (de.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-      // recurse so LO's share\extensions\dict-XX\*.dic layout is found
-      std::string sub = buf + name;
-      listdicpath(&sub[0], sub.size());
+    if (de.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
       continue;
-    }
     if (strncmp(name, "hyph_", 5) == 0)  // hyphenation tables, not spell dicts
       continue;
     len = strlen(name);
@@ -1952,6 +1996,9 @@ int main(int argc, char** argv) {
               "  -O\t\tOpenDocument (ODF or Flat ODF) input file format\n"));
       fprintf(stderr, "%s", gettext("  -p dict\tset dict custom dictionary\n"));
       fprintf(stderr, "%s",
+              gettext("  --no-default-personal\n\t\tdon't use the default personal "
+                      "dictionary\n"));
+      fprintf(stderr, "%s",
               gettext("  -r\t\twarn of the potential mistakes (rare words)\n"));
       fprintf(
           stderr, "%s",
@@ -1959,6 +2006,20 @@ int main(int argc, char** argv) {
       fprintf(stderr, "%s", gettext("  -s \t\tstem the words of the input text\n"));
       fprintf(stderr, "%s", gettext("  -S \t\tsuffix words of the input text\n"));
       fprintf(stderr, "%s", gettext("  -t\t\tTeX/LaTeX input file format\n"));
+      fprintf(stderr, "%s",
+              gettext("  --trace\treport how each input word was decided\n"));
+      fprintf(stderr, "%s",
+              gettext("  -u\t\tprint the line number, misspelled word and first "
+                      "suggestion\n"));
+      fprintf(stderr, "%s",
+              gettext("  -U\t\tprint the input text with each misspelled word "
+                      "replaced by its\n\t\tfirst suggestion\n"));
+      fprintf(stderr, "%s",
+              gettext("  -u2\t\tprint the replacements that -U would make, as a "
+                      "sed script\n"));
+      fprintf(stderr, "%s",
+              gettext("  -u3\t\tprint the file name and line number with each "
+                      "misspelled word\n"));
       fprintf(stderr, "%s", gettext("  -v, --version\tprint version number\n"));
       fprintf(stderr, "%s",
               gettext("  -vv\t\tprint Ispell compatible version number\n"));
@@ -2014,6 +2075,10 @@ int main(int argc, char** argv) {
       */
       if (filter_mode != PIPE)
         filter_mode = ANALYZE;
+    } else if ((strcmp(argv[i], "--trace") == 0)) {
+      printtrace = 1;
+    } else if ((strcmp(argv[i], "--no-default-personal") == 0)) {
+      nodefaultprivdic = 1;
     } else if ((strcmp(argv[i], "-s") == 0)) {
       /*
        if -a was used, don't override, i.e. keep ispell compatability
@@ -2098,23 +2163,35 @@ int main(int argc, char** argv) {
       checkurl = 1;
     } else if ((strcmp(argv[i], "--check-apostrophe") == 0)) {
       checkapos = 1;
-    } else if ((arg_files == -1) &&
-               ((argv[i][0] != '-') && (argv[i][0] != '\0'))) {
+    } else if (strcmp(argv[i], "--") == 0) {
+      if (i + 1 < argc)
+        arg_files = i + 1;
+      break;
+    } else if ((argv[i][0] != '-') && (argv[i][0] != '\0')) {
+      // every argument from the first file on is a file
       arg_files = i;
-      if (!exist(argv[i])) {  // first check (before time-consuming dic. load)
-        fprintf(stderr, gettext("Can't open %s.\n"), argv[i]);
-#ifdef HAVE_CURSES_H
-        endwin();
-#endif
-        exit(1);
-      }
+      break;
     }
+  }
+
+  // check the first file before the slow dictionary load
+  if (arg_files != -1 && !exist(argv[arg_files])) {
+    fprintf(stderr, gettext("Can't open %s.\n"), argv[arg_files]);
+#ifdef HAVE_CURSES_H
+    endwin();
+#endif
+    exit(1);
   }
 
   multiple_files = (arg_files > 0) && (argc - arg_files > 1);
 
   if (printgood && (filter_mode == NORMAL))
     filter_mode = BADWORD;
+
+  // The trace decorates whatever the other options asked for, and on its own
+  // it just checks each word.
+  if (printtrace && (filter_mode == NORMAL))
+    filter_mode = TRACE;
 
   if (!dicname) {
     if (!(dicname = getenv("DICTIONARY"))) {
@@ -2156,20 +2233,69 @@ int main(int argc, char** argv) {
     std::string path_std_str = ".";
     path_std_str.append(PATHSEP); // <- check path in local directory
     path_std_str.append(PATHSEP); // <- check path in root directory
-    if (getenv("DICPATH")) {
-      path_std_str.append(getenv("DICPATH")).append(PATHSEP);
-    }
-    path_std_str.append(LIBDIR).append(PATHSEP);
-    if (HOME) {
-      const char * userooodir[] = USEROOODIR;
-      for (auto& i : userooodir) {
-        path_std_str += HOME;
-        path_std_str += DIRSEP;
-        path_std_str.append(i).append(PATHSEP);
+    std::vector<std::string> dirs;
+    // each entry of a PATHSEP separated list, in order, once
+    auto add_dirs = [&dirs](const std::string& list, const char* suffix,
+                           bool absolute_only = false) {
+      size_t start = 0;
+      while (start <= list.size()) {
+        size_t end = list.find(PATHSEP, start);
+        if (end == std::string::npos)
+          end = list.size();
+        if (end > start && (!absolute_only || list[start] == '/')) {
+          std::string dir = list.substr(start, end - start) + suffix;
+          if (std::find(dirs.begin(), dirs.end(), dir) == dirs.end())
+            dirs.push_back(std::move(dir));
+        }
+        start = end + 1;
       }
-      path_std_str.append(OOODIR);
-      path_std_str.append(PATHSEP).append(LODIR);
+    };
+    if (getenv("DICPATH")) {
+      add_dirs(getenv("DICPATH"), "");
     }
+#ifndef _WIN32
+    // XDG Base Directory Specification: relative entries are invalid, and an unset or empty
+    // variable means its default, ~/.local/share or /usr/local/share:/usr/share
+    const char* xdg_data_home = getenv("XDG_DATA_HOME");
+    if (xdg_data_home && *xdg_data_home == '/')
+      add_dirs(xdg_data_home, "/hunspell");
+    else if (HOME)
+      add_dirs(std::string(HOME) + "/.local/share", "/hunspell");
+    const char* xdg_data_dirs = getenv("XDG_DATA_DIRS");
+    add_dirs(xdg_data_dirs && *xdg_data_dirs ? xdg_data_dirs : "/usr/local/share:/usr/share",
+             "/hunspell", true);
+#endif
+    add_dirs(LIBDIR, "");
+#ifdef _WIN32
+    std::string datadir = exe_datadir();
+    if (!datadir.empty())
+      add_dirs(datadir + "\\hunspell;" + datadir + "\\myspell;" + datadir + "\\myspell\\dicts", "");
+#endif
+#ifdef __APPLE__
+    add_dirs("/Library/Spelling", "");
+#endif
+    if (HOME) {
+#ifdef _WIN32
+      add_dirs(std::string(HOME) + "\\AppData\\Roaming\\hunspell", "");
+#endif
+#ifdef __APPLE__
+      add_dirs(std::string(HOME) + "/Library/Spelling", "");
+#endif
+      // LibreOffice installs each dictionary extension in its own share/extensions/dict-XX
+      size_t first_lodir = dirs.size();
+      add_dirs(LODIR, "");
+      std::vector<std::string> lodirs(dirs.begin() + first_lodir, dirs.end());
+      dirs.resize(first_lodir);
+      for (const auto& lodir : lodirs) {
+        for (const auto& extension : list_dict_extensions(lodir))
+          add_dirs(extension, "");
+      }
+    }
+    for (auto& dir : dirs) {
+      path_std_str.append(dir).append(PATHSEP);
+    }
+    if (!dirs.empty())
+      path_std_str.pop_back();
     path = mystrdup(path_std_str.c_str());
   }
 
@@ -2231,22 +2357,30 @@ int main(int argc, char** argv) {
       exit(0);
   }
 
+  if (printtrace) {
+    for (int i = 0; i < dmax; ++i)
+      pMS[i]->set_trace_callback(print_trace,
+                                 const_cast<char*>(dic_enc[i]));
+  }
+
   /* open the private dictionaries */
   if (HOME) {
     buf.assign(HOME);
-#ifndef WIN32
+#ifndef _WIN32
     buf.append("/");
 #endif
     buf.append(DICBASENAME);
     buf.append(basename(dicname, DIRSEPCH));
-    load_privdic(buf.c_str(), pMS[0]);
+    if (!nodefaultprivdic)
+      load_privdic(buf.c_str(), pMS[0]);
     if (!privdicname) {
       buf.assign(DICBASENAME);
       buf.append(basename(dicname, DIRSEPCH));
-      load_privdic(buf.c_str(), pMS[0]);
+      if (!nodefaultprivdic)
+        load_privdic(buf.c_str(), pMS[0]);
     } else {
       buf.assign(HOME);
-#ifndef WIN32
+#ifndef _WIN32
       buf.append("/");
 #endif
       buf.append(privdicname);

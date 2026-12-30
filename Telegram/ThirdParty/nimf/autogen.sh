@@ -49,6 +49,83 @@ else
     intltoolize --force --copy --automake || exit $?
 fi
 
+# OS detection and handling
+detect_os() {
+    if [ -f /etc/os-release ]; then
+        . /etc/os-release
+        OS=$ID
+        OS_VERSION=$VERSION_ID
+    else
+        OS=`uname -s`
+        OS_VERSION=`uname -r`
+    fi
+}
+
+handle_fedora() {
+    if pkg-config --exists "libhangul >= 0.1.0"; then
+        echo "libhangul is already installed. Skipping installation."
+    else
+        echo "Detected Fedora. Installing libhangul..."
+        cd libhangul
+        ./autogen.sh
+        ./configure --prefix=/usr
+        make
+        sudo make install
+        cd "$srcdir"
+    fi
+    
+    # Check Qt6 version and apply workaround for 6.9+
+    QT6_VERSION=`pkg-config --modversion Qt6Core 2>/dev/null`
+    if [ $? -eq 0 ]; then
+        QT6_MAJOR=`echo $QT6_VERSION | cut -d. -f1`
+        QT6_MINOR=`echo $QT6_VERSION | cut -d. -f2`
+        echo "Detected Qt6 version: $QT6_VERSION"
+        
+        if [ "$QT6_MAJOR" -eq 6 ] && [ "$QT6_MINOR" -ge 9 ]; then
+            echo "Applying Qt6.9+ compatibility workaround..."
+            # Apply Qt6.9+ specific fixes if needed
+            export QT6_COMPAT_MODE=1
+        fi
+    fi
+}
+
+handle_ubuntu() {
+    echo "Creating missing Qt6 .pc files"
+    QT6_FULL_VERSION=`dpkg -l | grep qt6-base-dev | awk '{print $3}' | head -1`
+    QT6_VERSION=`echo $QT6_FULL_VERSION | grep -oP '^[0-9]+\.[0-9]+\.[0-9]+'`
+    echo "Found Qt6 $QT6_VERSION"
+
+    for module in Core Gui Widgets; do
+        echo "prefix=/usr" > Qt6$module.pc
+        echo "exec_prefix=\${prefix}" >> Qt6$module.pc
+        echo "libdir=\${exec_prefix}/lib" >> Qt6$module.pc
+        echo "includedir=\${prefix}/include/x86_64-linux-gnu/qt6" >> Qt6$module.pc
+        echo "" >> Qt6$module.pc
+        echo "Name: Qt6 $module" >> Qt6$module.pc
+        echo "Description: Qt6 $module module" >> Qt6$module.pc
+        echo "Version: $QT6_VERSION" >> Qt6$module.pc
+        echo "Libs: -L\${libdir} -lQt6$module" >> Qt6$module.pc
+        echo "Cflags: -I\${includedir} -I\${includedir}/Qt$module" >> Qt6$module.pc
+        sudo mv Qt6$module.pc /usr/lib/pkgconfig/
+    done
+}
+
+check_version_and_handle() {
+    if [ "$OS" = "ubuntu" ] && [ "$OS_VERSION" = "22.04" ]; then
+        handle_ubuntu
+    elif [ "$OS" = "hamonikr" ] && [ "$OS_VERSION" = "7.0" ]; then
+        handle_ubuntu
+    fi
+}
+
+detect_os
+
+if [ "$OS" = "fedora" ]; then
+    handle_fedora
+fi
+
+check_version_and_handle
+
 AUTORECONF=`which autoreconf`
 if test -z $AUTORECONF; then
     echo "autoreconf not found, please install autoconf package"
@@ -58,4 +135,4 @@ else
 fi
 
 cd "$olddir"
-test -n "$NOCONFIGURE" || "$srcdir/configure" "$@" --libdir=/usr/lib/x86_64-linux-gnu
+test -n "$NOCONFIGURE" || "$srcdir/configure" "$@" --prefix=/usr --libdir=/usr/lib/x86_64-linux-gnu

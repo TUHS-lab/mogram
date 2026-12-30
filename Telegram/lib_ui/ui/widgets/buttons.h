@@ -15,7 +15,7 @@
 #include <cstddef>
 #include <memory>
 
-class Painter;
+class QPainter;
 
 namespace st {
 extern const style::SettingsButton &defaultSettingsButton;
@@ -335,6 +335,7 @@ public:
 	void setToggleLocked(bool locked);
 	void setColorOverride(std::optional<QColor> textColorOverride);
 	void setPaddingOverride(style::margins padding);
+	void setAllowTextLines(int lines = 0);
 
 	[[nodiscard]] const style::SettingsButton &st() const;
 	[[nodiscard]] int fullTextWidth() const;
@@ -349,20 +350,33 @@ protected:
 
 	void paintEvent(QPaintEvent *e) override;
 
+<<<<<<< HEAD
 	QImage prepareRippleMask() const override;
 	void paintBg(Painter &p, const QRect &rect, bool over) const;
 	void paintText(Painter &p, bool over, int outerw) const;
 	void paintToggle(Painter &p, int outerw) const;
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+	void paintBg(Painter &p, const QRect &rect, bool over) const;
+	void paintText(Painter &p, bool over, int outerw) const;
+	void paintToggle(Painter &p, int outerw) const;
+=======
+	void paintBg(QPainter &p, const QRect &rect, bool over) const;
+	void paintText(QPainter &p, bool over, int outerw) const;
+	void paintToggle(QPainter &p, int outerw) const;
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 	[[nodiscard]] QRect maybeToggleRect() const;
 
 private:
 	void setText(TextWithEntities &&text);
 	[[nodiscard]] QRect toggleRect() const;
+	[[nodiscard]] int textAvailableWidth(int outerw) const;
 
 	const style::SettingsButton &_st;
 	style::margins _padding;
 	Ui::Text::String _text;
+	TextWithEntities _textSource;
+	int _allowTextLines = 1;
 	std::unique_ptr<Ui::ToggleView> _toggle;
 	std::optional<QColor> _textColorOverride;
 	Text::MarkedContext _context;

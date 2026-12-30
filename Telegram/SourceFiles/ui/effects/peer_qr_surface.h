@@ -74,7 +74,12 @@ public:
 		anim::type animated = anim::type::instant);
 	void setUsername(const QString &username);
 	void setCountdown(const QString &countdown);
+<<<<<<< HEAD
 	void setProfileCard(QImage card);
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+	void setCardGeometry(QRect card);
+=======
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	void setCardGeometry(QRect card, QRectF centerReach);
 	void setCardPlacement(QPointF topLeft, float64 scale);
 	void setAppearance(PeerQrAppearance appearance, anim::type animated);

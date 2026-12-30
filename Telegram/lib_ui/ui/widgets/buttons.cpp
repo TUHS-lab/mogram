@@ -74,7 +74,7 @@ LinkButton::LinkButton(
 }
 
 void LinkButton::paintEvent(QPaintEvent *e) {
-	Painter p(this);
+	auto p = QPainter(this);
 
 	const auto &font = (isOver() ? _st.overFont : _st.font);
 	const auto pen = _textFgOverride.has_value()
@@ -415,7 +415,7 @@ void RoundButton::resizeToText(const TextWithEntities &text) {
 	if (_transform == RoundButtonTextTransform::ToUpper) {
 		_text.setMarkedText(
 			_st.style,
-			{ text.text.toUpper(), text.entities },
+			{ Text::Upper(text.text), text.entities },
 			kMarkupTextOptions,
 			_context);
 	} else {
@@ -477,7 +477,7 @@ int RoundButton::contentWidth() const {
 }
 
 void RoundButton::paintEvent(QPaintEvent *e) {
-	Painter p(this);
+	auto p = QPainter(this);
 
 	auto innerWidth = contentWidth();
 	auto rounded = rect().marginsRemoved(_st.padding);
@@ -647,12 +647,18 @@ float64 IconButton::iconOverOpacity() const {
 }
 
 void IconButton::paintEvent(QPaintEvent *e) {
+<<<<<<< HEAD
 	// Mogram: после смены страницы кнопка могла остаться «под курсором»
 	// без события ухода: сбрасываем зависшее наведение.
 	if (isOver() && !rect().contains(mapFromGlobal(QCursor::pos()))) {
 		clearState();
 	}
 	Painter p(this);
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+	Painter p(this);
+=======
+	auto p = QPainter(this);
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 	paintRipple(p, _st.rippleAreaPosition, _rippleColorOverride ? &(*_rippleColorOverride)->c : nullptr);
 
@@ -938,6 +944,9 @@ SettingsButton *SettingsButton::toggleOn(
 		accessibilityStateChanged({ .checked = true });
 	}, lifetime());
 	_toggle->finishAnimating();
+	if (_allowTextLines != 1) {
+		resizeToWidth(widthNoMargins());
+	}
 	return this;
 }
 
@@ -983,6 +992,18 @@ void SettingsButton::setPaddingOverride(style::margins padding) {
 	resizeToWidth(widthNoMargins());
 }
 
+void SettingsButton::setAllowTextLines(int lines) {
+	const auto wrapChanged = ((_allowTextLines == 1) != (lines == 1));
+	_allowTextLines = lines;
+	if (wrapChanged) {
+		// An export of _text would lose colorized parts and custom objects.
+		auto source = _textSource;
+		setText(std::move(source));
+	}
+	resizeToWidth(widthNoMargins());
+	update();
+}
+
 const style::SettingsButton &SettingsButton::st() const {
 	return _st;
 }
@@ -992,7 +1013,7 @@ int SettingsButton::fullTextWidth() const {
 }
 
 void SettingsButton::paintEvent(QPaintEvent *e) {
-	Painter p(this);
+	auto p = QPainter(this);
 
 	const auto paintOver = (isOver() || isDown()) && !isDisabled();
 	paintBg(p, e->rect(), paintOver);
@@ -1007,6 +1028,7 @@ void SettingsButton::paintEvent(QPaintEvent *e) {
 	}
 }
 
+<<<<<<< HEAD
 // Mogram: подсветка строки и волна клика скруглены и отступают от краёв карточки,
 // поэтому их углы никогда не упираются в углы самой карточки.
 namespace {
@@ -1043,13 +1065,20 @@ void SettingsButton::paintBg(Painter &p, const QRect &rect, bool over) const {
 		const auto radius = SettingsHoverRadius(inner);
 		p.drawRoundedRect(inner, radius, radius);
 	}
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+void SettingsButton::paintBg(Painter &p, const QRect &rect, bool over) const {
+	p.fillRect(rect, over ? _st.textBgOver : _st.textBg);
+=======
+void SettingsButton::paintBg(
+		QPainter &p,
+		const QRect &rect,
+		bool over) const {
+	p.fillRect(rect, over ? _st.textBgOver : _st.textBg);
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 }
 
-void SettingsButton::paintText(Painter &p, bool over, int outerw) const {
-	auto available = outerw - _padding.left() - _padding.right();
-	if (_toggle) {
-		available -= (width() - toggleRect().x());
-	}
+void SettingsButton::paintText(QPainter &p, bool over, int outerw) const {
+	const auto available = textAvailableWidth(outerw);
 	if (available <= 0) {
 		return;
 	}
@@ -1063,10 +1092,18 @@ void SettingsButton::paintText(Painter &p, bool over, int outerw) const {
 		_padding.left(),
 		_padding.top(),
 		available,
-		outerw);
+		outerw,
+		_allowTextLines);
 }
 
-void SettingsButton::paintToggle(Painter &p, int outerw) const {
+int SettingsButton::textAvailableWidth(int outerw) const {
+	return outerw
+		- _padding.left()
+		- _padding.right()
+		- (_toggle ? (_st.toggleSkip + _toggle->getSize().width()) : 0);
+}
+
+void SettingsButton::paintToggle(QPainter &p, int outerw) const {
 	if (_toggle) {
 		auto rect = toggleRect();
 		_toggle->paint(p, rect.left(), rect.top(), outerw);
@@ -1087,7 +1124,17 @@ QRect SettingsButton::maybeToggleRect() const {
 }
 
 int SettingsButton::resizeGetHeight(int newWidth) {
-	return _padding.top() + _st.height + _padding.bottom();
+	const auto single = _padding.top() + _st.height + _padding.bottom();
+	const auto available = textAvailableWidth(newWidth);
+	if (_allowTextLines == 1 || available <= 0 || _text.isEmpty()) {
+		return single;
+	}
+	const auto height = _text.countDimensions(Text::SimpleGeometry(
+		available,
+		_allowTextLines,
+		0,
+		false)).height;
+	return std::max(single, single - _text.lineHeight() + height);
 }
 
 void SettingsButton::onStateChanged(
@@ -1107,8 +1154,16 @@ void SettingsButton::onStateChanged(
 }
 
 void SettingsButton::setText(TextWithEntities &&text) {
-	_text.setMarkedText(_st.style, text, kMarkupTextOptions, _context);
+	const auto minResizeWidth = (_allowTextLines == 1) ? kQFixedMax : 1;
+	if (_text.minResizeWidth() != minResizeWidth) {
+		_text = Text::String(minResizeWidth);
+	}
+	_textSource = std::move(text);
+	_text.setMarkedText(_st.style, _textSource, kMarkupTextOptions, _context);
 	accessibilityNameChanged();
+	if (_allowTextLines != 1) {
+		resizeToWidth(widthNoMargins());
+	}
 	update();
 }
 

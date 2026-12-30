@@ -507,8 +507,7 @@ void TcpConnection::connectToServer(
 		const QString &address,
 		int port,
 		const bytes::vector &protocolSecret,
-		int16 protocolDcId,
-		bool protocolForFiles) {
+		int16 protocolDcId) {
 	if (_status == Status::Finished) {
 		// Queued connectToServer() may arrive after disconnectFromServer().
 		return;
@@ -539,8 +538,17 @@ void TcpConnection::connectToServer(
 		: AbstractSocket::Create(
 			thread(),
 			secret,
+<<<<<<< HEAD
 			ToNetworkProxy(_proxy),
 			protocolForFiles);
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+			ToNetworkProxy(_proxy),
+			protocolForFiles);
+	_protocolDcId = protocolDcId;
+=======
+			ToNetworkProxy(_proxy));
+	_protocolDcId = protocolDcId;
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 	const auto postfix = _socket->debugPostfix();
 	_debugId = u"%1(dc:%2,%3%4:%5%6)"_q

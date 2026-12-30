@@ -17,11 +17,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/dropdown_menu.h"
 #include "ui/widgets/shadow.h"
 #include "ui/cached_round_corners.h"
+<<<<<<< HEAD
 #include "ui/painter.h"
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+#include "ui/painter.h"
+=======
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "ui/ui_utility.h"
 
 #include "styles/style_media_player.h"
 #include "styles/style_widgets.h"
+
+#include <QtGui/QPainter>
 
 namespace Media::Player {
 namespace {
@@ -59,7 +66,6 @@ public:
 		const style::MediaSpeedMenu &st,
 		rpl::producer<float64> value);
 
-	not_null<QAction*> action() const override;
 	bool isEnabled() const override;
 
 	[[nodiscard]] float64 current() const;
@@ -75,7 +81,6 @@ private:
 	void setSliderValue(float64 speed);
 
 	const base::unique_qptr<Ui::MediaSlider> _slider;
-	const not_null<QAction*> _dummyAction;
 	const style::MediaSpeedMenu &_st;
 	Ui::Text::String _text;
 	int _height = 0;
@@ -94,7 +99,6 @@ SpeedSliderItem::SpeedSliderItem(
 	rpl::producer<float64> value)
 : Ui::Menu::ItemBase(parent, st.dropdown.menu)
 , _slider(base::make_unique_q<Ui::MediaSlider>(this, st.slider))
-, _dummyAction(new QAction(parent))
 , _st(st)
 , _height(st.sliderPadding.top()
 	+ st.dropdown.menu.itemStyle.font->height
@@ -124,7 +128,7 @@ SpeedSliderItem::SpeedSliderItem(
 
 	paintRequest(
 	) | rpl::on_next([=](const QRect &clip) {
-		auto p = Painter(this);
+		auto p = QPainter(this);
 
 
 		const auto left = (_st.sliderPadding.left() - _text.maxWidth()) / 2;
@@ -256,7 +260,8 @@ void FillSpeedMenu(
 		auto action = base::make_unique_q<Ui::Menu::Action>(
 			menu,
 			st.dropdown.menu,
-			Ui::Menu::CreateAction(menu, text, [=] { callback(speed); }),
+			text,
+			[=] { callback(speed); },
 			&point.icon,
 			&point.icon);
 		const auto raw = action.get();
@@ -280,7 +285,7 @@ void FillSpeedMenu(
 			const auto chosen = EqualSpeeds(speed, now);
 			const auto overriden = chosen ? iconActive : icon;
 			raw->setIcon(overriden, overriden);
-			raw->action()->setEnabled(!chosen);
+			raw->setEnabled(!chosen);
 			check->setVisible(chosen);
 		}, raw->lifetime());
 		menu->addAction(std::move(action));
@@ -298,10 +303,6 @@ void SpeedSliderItem::setSliderValue(float64 speed) {
 	_slider->setValue(value);
 	_last = speed;
 	_changed.fire_copy(speed);
-}
-
-not_null<QAction*> SpeedSliderItem::action() const {
-	return _dummyAction;
 }
 
 bool SpeedSliderItem::isEnabled() const {
@@ -711,7 +712,8 @@ void OrderController::fillMenu(not_null<Ui::DropdownMenu*> menu) {
 			(active
 				? st::mediaPlayerOrderMenuActive
 				: st::mediaPlayerOrderMenu),
-			Ui::Menu::CreateAction(menu, fields.label, callback),
+			fields.label,
+			callback,
 			&(active ? fields.activeIcon : fields.icon),
 			&(active ? fields.activeIcon : fields.icon)));
 	};
@@ -888,8 +890,13 @@ void SpeedController::handleSpeedBoostEvent(not_null<QEvent*> e) {
 		if (!_speedBoostActive) {
 			return;
 		}
+<<<<<<< HEAD
 		// Mogram: 300px на единицу скорости, без новой style-константы.
 		const auto perUnit = float64(style::ConvertScale(300));
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+=======
+		const auto perUnit = float64(st::mediaPlayerSpeedBoostDragPerUnit);
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		if (perUnit <= 0.) {
 			return;
 		}
@@ -990,10 +997,8 @@ void SpeedController::fillMenu(not_null<Ui::DropdownMenu*> menu) {
 		auto action = base::make_unique_q<Ui::Menu::Action>(
 			raw,
 			st.qualityMenu,
-			Ui::Menu::CreateAction(
-				raw,
-				text,
-				[=] { _changeQuality(quality); }),
+			text,
+			[=] { _changeQuality(quality); },
 			nullptr,
 			nullptr);
 		const auto rawAction = action.get();
@@ -1017,12 +1022,12 @@ void SpeedController::fillMenu(not_null<Ui::DropdownMenu*> menu) {
 			const auto chosen = now.manual
 				? (now == quality)
 				: (!quality.height && !quality.original);
-			rawAction->action()->setEnabled(!chosen);
+			rawAction->setEnabled(!chosen);
 			if (!quality.height && !quality.original) {
 				const auto suffix = now.manual
 					? QString()
 					: u"\t%1p"_q.arg(now.height);
-				rawAction->action()->setText(automatic + suffix);
+				rawAction->setText(automatic + suffix);
 			}
 			check->setVisible(chosen);
 		}, rawAction->lifetime());

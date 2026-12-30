@@ -136,6 +136,8 @@ Set flag type. Default type is the extended ASCII (8-bit) character.
 The `long' value sets the double extended ASCII character flag type;
 the `num' value sets the decimal number flag type. Decimal flags are
 numbered from 1 to 65000 and are separated by commas in flag fields.
+Long flags have no separator, so the flag field AaBb holds the two
+flags Aa and Bb.
 .PP
 .RS
 .nf
@@ -145,8 +147,10 @@ FLAG long
 .PP
 
 .IP "COMPLEXPREFIXES"
-Set twofold prefix stripping (but single suffix stripping), e.g. for morphologically complex
-languages with a right-to-left writing system.
+Set twofold prefix matching, but only one suffix level instead of the default
+two. Set it when words take two stacked prefixes. This is common in
+agglutinative languages written right to left, but any language that stacks
+prefixes can use it.
 
 .IP "LANG langcode"
 Set language code for language-specific functions of Hunspell. Use it to activate special casing
@@ -481,12 +485,12 @@ also permit compounding of affixed words.
 .IP "COMPOUNDBEGIN flag"
 Words flagged with COMPOUNDBEGIN (or with a flagged affix) may
 be first elements in compound words.
-.IP "COMPOUNDLAST flag"
-Words flagged with COMPOUNDLAST (or with a flagged affix) may be last elements in compound words.
+.IP "COMPOUNDEND flag"
+Words flagged with COMPOUNDEND (or with a flagged affix) may be last elements in compound words.
 .IP "COMPOUNDMIDDLE flag"
 Words flagged with COMPOUNDMIDDLE (or with a flagged affix) may be middle elements in compound words.
 .IP "ONLYINCOMPOUND flag"
-Suffixes flagged with ONLYINCOMPOUND may only appear inside compounds
+A PFX or SFX affix flagged with ONLYINCOMPOUND may only appear inside compounds
 (Fuge-elements in German, fogemorphemes in Swedish).
 The ONLYINCOMPOUND flag also works on words (see tests/onlyincompound.*).
 Note: also useful to flag compounding parts which are not correct as a
@@ -502,8 +506,10 @@ middle of compound words, overriding the effect of COMPOUNDPERMITFLAG.
 .IP "COMPOUNDMORESUFFIXES"
 Allow twofold suffixes within compounds.
 .IP "COMPOUNDROOT flag"
-The COMPOUNDROOT flag marks compounds in the dictionary
-(currently only used in the Hungarian language-specific code).
+The COMPOUNDROOT flag marks compound words in the dictionary.
+A dictionary word with this flag counts as two words against the
+COMPOUNDWORDMAX limit. Hungarian uses this flag so that a compound
+built from an already compound stem reaches the word limit sooner.
 .IP "COMPOUNDWORDMAX number"
 Set maximum word count in a compound word. (Default is unlimited.)
 .IP "CHECKCOMPOUNDDUP"
@@ -651,7 +657,9 @@ WORDCHARS extends the tokenizer of the Hunspell command-line interface
 with additional word characters. For example, the dot, dash, n-dash,
 digits, and percent sign are word characters in Hungarian.
 .IP "CHECKSHARPS"
-SS letter pair in uppercased (German) words may be upper case sharp s (ß).
+SS letter pair in uppercased (German) words may be sharp s (ß), or
+capital sharp s (ẞ, U+1E9E), which German orthography has permitted in
+uppercased words since 2017.
 Hunspell can handle this special casing with the CHECKSHARPS
 declaration (see also KEEPCASE flag and tests/germancompounding example)
 in both spelling and suggestion.

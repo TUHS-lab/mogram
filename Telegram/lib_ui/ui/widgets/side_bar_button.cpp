@@ -179,6 +179,14 @@ void SideBarButton::setIconOverride(
 		const style::icon *iconOverrideActive) {
 	_iconOverride = iconOverride;
 	_iconOverrideActive = iconOverrideActive;
+	_iconCache = _iconCacheActive = QImage();
+	update();
+}
+
+void SideBarButton::setIconPainter(
+		Fn<bool(QPainter &, QRect, QColor)> painter) {
+	_iconPainter = std::move(painter);
+	_iconCache = _iconCacheActive = QImage();
 	update();
 }
 
@@ -242,7 +250,7 @@ int SideBarButton::resizeGetHeight(int newWidth) {
 }
 
 void SideBarButton::paintEvent(QPaintEvent *e) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	const auto clip = e->rect();
 
 	const auto &bg = _active ? _st.textBgActive : _st.textBg;
@@ -274,7 +282,6 @@ void SideBarButton::paintEvent(QPaintEvent *e) {
 	}
 
 	if (_showIcon) {
-		const auto &icon = computeIcon();
 		const auto x = iconLeft();
 		const auto y = iconTop();
 		if (_st.iconPosition.x() < 0) {
@@ -286,7 +293,7 @@ void SideBarButton::paintEvent(QPaintEvent *e) {
 			const auto dy = (cache.height() / ratio - icon.height()) / 2;
 			p.drawImage(x - dx, y - dy, cache);
 		} else {
-			icon.paint(p, x, y, width());
+			paintIcon(p, QPoint(x, y), width());
 		}
 	}
 	if (_showText) {
@@ -379,13 +386,29 @@ int SideBarButton::iconTop() const {
 		: _st.iconPosition.y();
 }
 
+void SideBarButton::paintIcon(
+		QPainter &p,
+		QPoint position,
+		int outerWidth) const {
+	const auto &icon = computeIcon();
+	const auto color = _active ? _st.textFgActive : _st.textFg;
+	const auto rect = style::rtlrect(
+		QRect(position, icon.size()),
+		outerWidth);
+	if (!_iconPainter || !_iconPainter(p, rect, color->c)) {
+		icon.paint(p, position, outerWidth);
+	}
+}
+
 void SideBarButton::validateIconCache() {
 	Expects(_st.iconPosition.x() < 0);
 
-	if (!(_active ? _iconCacheActive : _iconCache).isNull()) {
+	auto &image = _active ? _iconCacheActive : _iconCache;
+	if (!image.isNull() && !_iconPainter) {
 		return;
 	}
 	const auto &icon = computeIcon();
+<<<<<<< HEAD
 	// Значок папки увеличен: кэш больше значка, края делят поровну.
 	constexpr auto kIconScale = 1.1;
 	const auto scaled = QSize(
@@ -397,9 +420,24 @@ void SideBarButton::validateIconCache() {
 		scaled * style::DevicePixelRatio(),
 		QImage::Format_ARGB32_Premultiplied);
 	image.setDevicePixelRatio(style::DevicePixelRatio());
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+	auto image = QImage(
+		icon.size() * style::DevicePixelRatio(),
+		QImage::Format_ARGB32_Premultiplied);
+	image.setDevicePixelRatio(style::DevicePixelRatio());
+=======
+	if (image.isNull()) {
+		const auto ratio = style::DevicePixelRatio();
+		image = QImage(
+			icon.size() * ratio,
+			QImage::Format_ARGB32_Premultiplied);
+		image.setDevicePixelRatio(ratio);
+	}
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	image.fill(Qt::transparent);
 	{
 		auto p = QPainter(&image);
+<<<<<<< HEAD
 		{
 			auto hq = PainterHighQualityEnabler(p);
 			p.setRenderHint(QPainter::SmoothPixmapTransform);
@@ -409,6 +447,11 @@ void SideBarButton::validateIconCache() {
 			icon.paint(p, 0, 0, icon.width());
 			p.resetTransform();
 		}
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+		icon.paint(p, 0, 0, icon.width());
+=======
+		paintIcon(p, QPoint(), icon.width());
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		p.setCompositionMode(QPainter::CompositionMode_Source);
 		auto hq = PainterHighQualityEnabler(p);
 		if (_iconCacheBadgeWidth) {
@@ -443,7 +486,6 @@ void SideBarButton::validateIconCache() {
 				radius);
 		}
 	}
-	(_active ? _iconCacheActive : _iconCache) = std::move(image);
 }
 
 void SideBarButton::validateLockIconCache() {

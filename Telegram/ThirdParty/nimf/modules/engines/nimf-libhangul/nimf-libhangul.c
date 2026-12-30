@@ -19,6 +19,7 @@
  * along with this program;  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "config.h"
 #include <nimf.h>
 #include <hangul.h>
 #include <glib/gi18n.h>
@@ -64,23 +65,6 @@ struct _NimfLibhangulClass
   NimfEngineClass parent_class;
 };
 
-typedef struct {
-  const gchar *id;
-  const gchar *name;
-} Keyboard;
-
-static const Keyboard keyboards[] = {
-  {"2",   N_("Dubeolsik")},
-  {"2y",  N_("Dubeolsik Yetgeul")},
-  {"32",  N_("Sebeolsik Dubeol Layout")},
-  {"39",  N_("Sebeolsik 390")},
-  {"3f",  N_("Sebeolsik Final")},
-  {"3s",  N_("Sebeolsik Noshift")},
-  {"3y",  N_("Sebeolsik Yetgeul")},
-  {"ro",  N_("Romaja")},
-  {"ahn", N_("Ahnmatae")}
-};
-
 static HanjaTable *nimf_libhangul_hanja_table  = NULL;
 static HanjaTable *nimf_libhangul_symbol_table = NULL;
 static gint        nimf_libhangul_hanja_table_ref_count = 0;
@@ -107,7 +91,7 @@ nimf_libhangul_update_preedit (NimfEngine    *engine,
   {
     g_free (hangul->preedit_string);
     hangul->preedit_string = new_preedit;
-    hangul->preedit_attrs[0]->end_index = g_utf8_strlen (hangul->preedit_string, -1);
+    hangul->preedit_attrs[0]->end_index = strlen (hangul->preedit_string);
     nimf_engine_emit_preedit_changed (engine, target, hangul->preedit_string,
                                       hangul->preedit_attrs,
                                       g_utf8_strlen (hangul->preedit_string,
@@ -452,6 +436,9 @@ nimf_libhangul_filter_event (NimfEngine    *engine,
       if (hangul->hanja_list == NULL)
         hangul->hanja_list = hanja_table_match_exact (nimf_libhangul_symbol_table, key);
 
+      if (hangul->hanja_list == NULL)
+	      return FALSE;
+
       hangul->n_pages = (hanja_list_get_size (hangul->hanja_list) + 9) / 10;
       hangul->current_page = 1;
       nimf_libhangul_update_page (engine, target);
@@ -592,6 +579,20 @@ nimf_libhangul_filter_event (NimfEngine    *engine,
   else
     keyval = nimf_event_keycode_to_qwerty_keyval (event);
 
+  /* Handle Enter key - flush composition completely and pass through */
+  if (event->key.keyval == NIMF_KEY_Return || event->key.keyval == NIMF_KEY_KP_Enter)
+  {
+    const ucschar *flush = hangul_ic_flush (hangul->context);
+    if (flush[0] != 0)
+    {
+      gchar *flush_str = g_ucs4_to_utf8 (flush, -1, NULL, NULL, NULL);
+      nimf_libhangul_emit_commit (engine, target, flush_str);
+      g_free (flush_str);
+      nimf_libhangul_update_preedit (engine, target, g_strdup (""));
+    }
+    return FALSE; /* Pass through Enter key to application */
+  }
+
   if (!hangul->is_double_consonant_rule &&
       (g_strcmp0 (hangul->method, "2") == 0) &&
       nimf_libhangul_filter_leading_consonant (engine, target, keyval))
@@ -634,8 +635,12 @@ nimf_libhangul_filter_event (NimfEngine    *engine,
       case '.':
       case '?':
       case '/':
-        nimf_libhangul_emit_commit (engine, target, (char *) &keyval);
-        retval = TRUE;
+        {
+          gchar str[2] = {keyval, '\0'};
+          nimf_libhangul_emit_commit (engine, target, str);
+          retval = TRUE;
+        }
+        break;
       default:
         break;
     }
@@ -861,7 +866,7 @@ nimf_libhangul_get_method_infos ()
   g_debug (G_STRLOC ": %s", G_STRFUNC);
 
   NimfMethodInfo **infos;
-  gint             n_methods = G_N_ELEMENTS (keyboards);
+  gint             n_methods = hangul_keyboard_list_get_count ();
   gint             i;
 
   infos = g_malloc (sizeof (NimfMethodInfo *) * n_methods + 1);
@@ -869,8 +874,8 @@ nimf_libhangul_get_method_infos ()
   for (i = 0; i < n_methods; i++)
   {
     infos[i] = nimf_method_info_new ();
-    infos[i]->method_id = g_strdup (keyboards[i].id);
-    infos[i]->label     = g_strdup (gettext (keyboards[i].name));
+    infos[i]->method_id = g_strdup (hangul_keyboard_list_get_keyboard_id (i));
+    infos[i]->label     = g_strdup (hangul_keyboard_list_get_keyboard_name (i));
     infos[i]->group     = NULL;
   }
 

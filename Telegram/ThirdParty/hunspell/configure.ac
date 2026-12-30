@@ -3,14 +3,15 @@
 
 AC_PREREQ([2.69])
 # When bumping the package version below, also update -version-info in
-# src/hunspell/Makefile.am per the libtool rules. See RELEASING.md.
-AC_INIT([hunspell],[1.7.3],[https://github.com/hunspell/hunspell/issues],,[https://hunspell.github.io])
+# src/hunspell/Makefile.am per the libtool rules, and both VERSION values
+# in CMakeLists.txt. See RELEASING.md.
+AC_INIT([hunspell],[1.7.6],[https://github.com/hunspell/hunspell/issues],,[https://hunspell.github.io])
 AC_CONFIG_SRCDIR([config.h.in])
 AC_CONFIG_HEADERS([config.h])
 AC_CANONICAL_HOST
 AC_USE_SYSTEM_EXTENSIONS
 AC_CONFIG_MACRO_DIRS([m4])
-AM_INIT_AUTOMAKE
+AM_INIT_AUTOMAKE([foreign])
 
 # The major and minor parts form the .pc file library name. All three
 # parts are substituted into the public hunversion.h header.
@@ -25,8 +26,14 @@ AC_SUBST(PC_CFLAGS)
 
 # In-tree consumers need HUNSPELL_STATIC for static-only builds so the
 # public headers skip the dllimport/dllexport annotations on Windows.
-AS_IF([test "x$enable_shared" = xno], [HUNSPELL_STATIC_DEFINE=-DHUNSPELL_STATIC])
+# The installed hunvisapi.h records it too, for consumers without pkg-config.
+HUNSPELL_STATIC_ONLY=0
+AS_IF([test "x$enable_shared" = xno], [
+	HUNSPELL_STATIC_DEFINE=-DHUNSPELL_STATIC
+	HUNSPELL_STATIC_ONLY=1
+])
 AC_SUBST(HUNSPELL_STATIC_DEFINE)
+AC_SUBST(HUNSPELL_STATIC_ONLY)
 
 # Checks for programs.
 AC_PROG_CXX
@@ -52,6 +59,22 @@ dnl internationalization macros
 AM_GNU_GETTEXT_VERSION(0.20)
 AM_GNU_GETTEXT([external])
 
+AC_ARG_ENABLE([tools],
+	[AS_HELP_STRING([--disable-tools],[build only the library, without the tools, their translations and the tests])],
+	[],
+	[enable_tools=yes]
+)
+AM_CONDITIONAL([BUILD_TOOLS], [test "x$enable_tools" != xno])
+
+AC_ARG_ENABLE([werror],
+	[AS_HELP_STRING([--enable-werror],[compile with -Wall -Wextra -Wconversion and treat warnings as errors])],
+	[],
+	[enable_werror=no]
+)
+AS_IF([test "x$enable_werror" != xno], [
+	CXXFLAGS="$CXXFLAGS -Wall -Wextra -Wconversion -Werror"
+])
+
 AC_ARG_WITH(warnings,[  --with-warnings         compile with warning messages],[
 	AC_DEFINE(HUNSPELL_WARNING_ON,1,"Define if you need warning messages")
 	CPPFLAGS="$CPPFLAGS -DHUNSPELL_WARNING_ON"
@@ -65,25 +88,22 @@ AC_ARG_WITH(
 	[with_ui=no]
 )
 AS_IF([test "x$with_ui" != xno], [
-	AC_CHECK_LIB([ncursesw],[tparm],[
+	AC_CHECK_LIB([ncursesw],[initscr],[
 		CURSESLIB=-lncursesw
         AC_CHECK_LIB([tinfow],[tgetent], [
             CURSESLIB="$CURSESLIB -ltinfow"
         ])
-	],[AC_CHECK_LIB([curses],[tparm],[
+	],[AC_CHECK_LIB([curses],[initscr],[
 		CURSESLIB=-lcurses
         AC_CHECK_LIB([tinfo],[tgetent], [
             CURSESLIB="$CURSESLIB -ltinfo"
         ])
-	],[AC_CHECK_LIB([ncurses],[tparm],[
+	],[AC_CHECK_LIB([ncurses],[initscr],[
 		CURSESLIB=-lncurses
         AC_CHECK_LIB([tinfo],[tgetent], [
             CURSESLIB="$CURSESLIB -ltinfo"
         ])
-	],
-    [-ltinfo])],
-    [-ltinfo])],
-    [-ltinfow])
+	])])])
    if test "$CURSESLIB" != "" ; then
 	echo Compiling with curses user interface.
 	AC_CHECK_HEADERS([curses.h])
@@ -109,19 +129,22 @@ AS_IF([test "x$with_readline" != xno],
 		TERMLIB=-ltinfow
     ],[AC_CHECK_LIB([tinfo],[tgetent], [
 		TERMLIB=-ltinfo
-    ],[AC_CHECK_LIB([curses],[tparm],[
-		TERMLIB=-lncurses
+    ],[AC_CHECK_LIB([curses],[tgetent],[
+		TERMLIB=-lcurses
 	],[AC_CHECK_LIB([termcap],[tgetent],[
 		TERMLIB=-ltermcap
 	])])])])
 	LDSAVE=$LDFLAGS
 	LDFLAGS="$LDFLAGS $TERMLIB"
 	AC_CHECK_LIB([readline],[readline],[
-		AC_CHECK_HEADER([readline/readline.h],[
+		AC_CHECK_DECL([rl_set_key],[
 			READLINELIB="-lreadline $TERMLIB"
 			echo Using the readline library.
 			AC_DEFINE([HAVE_READLINE],[1],
 			["Define if you have fancy command input editing with Readline"])
+		],[],[
+#include <stdio.h>
+#include <readline/readline.h>
 		])
 	])
 ])

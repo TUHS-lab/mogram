@@ -355,7 +355,8 @@ void Loaders::loadData(AudioMsgId audio, crl::time positionMs) {
 			track->stream.source,
 			AL_SAMPLE_OFFSET,
 			std::max(
-				track->withSpeed.position - track->withSpeed.bufferedPosition,
+				track->withSpeed.sourcePosition
+					- track->withSpeed.bufferedPosition,
 				0LL));
 		if (!internal::audioCheckError()) {
 			setStoppedState(track, State::StoppedAtError);
@@ -375,6 +376,7 @@ void Loaders::loadData(AudioMsgId audio, crl::time positionMs) {
 
 int64 Loaders::freshSpeedDependentPosition(Mixer::Track *track) {
 	if (!track->isStreamCreated()) {
+<<<<<<< HEAD
 		return track->withSpeed.fineTunedPosition;
 	}
 	ALint sampleOffset = 0;
@@ -384,6 +386,18 @@ int64 Loaders::freshSpeedDependentPosition(Mixer::Track *track) {
 	if (alGetError() != AL_NO_ERROR
 		|| (state != AL_PLAYING && state != AL_PAUSED)) {
 		return track->withSpeed.fineTunedPosition;
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+=======
+		return track->withSpeed.sourcePosition;
+	}
+	ALint sampleOffset = 0;
+	ALint state = AL_INITIAL;
+	alGetSourcei(track->stream.source, AL_SAMPLE_OFFSET, &sampleOffset);
+	alGetSourcei(track->stream.source, AL_SOURCE_STATE, &state);
+	if (alGetError() != AL_NO_ERROR
+		|| (state != AL_PLAYING && state != AL_PAUSED)) {
+		return track->withSpeed.sourcePosition;
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	}
 	return track->withSpeed.bufferedPosition + sampleOffset;
 }
@@ -434,13 +448,23 @@ Loaders::SetupLoaderResult Loaders::setupLoader(
 				LOG(("Audio Error: video sound data not ready"));
 				return {};
 			}
+<<<<<<< HEAD
 			created = std::make_unique<ChildFFMpegLoader>(
 				std::move(track->externalData));
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+			*loader = std::make_unique<ChildFFMpegLoader>(
+				std::move(track->externalData));
+=======
+			*loader = std::make_unique<ChildFFMpegLoader>(
+				std::move(track->externalData),
+				Audio::DeviceFrequency());
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		} else {
 			created = std::make_unique<FFMpegLoader>(
 				track->file,
 				track->data,
-				bytes::vector());
+				bytes::vector(),
+				Audio::DeviceFrequency());
 		}
 		// Mogram: the pitch option applies to music only.
 		created->setMusic(audio.type() == AudioMsgId::Type::Song);
@@ -481,7 +505,7 @@ Loaders::SetupLoaderResult Loaders::setupLoader(
 		.loader = l,
 		.oldSpeed = track->speed,
 		.newSpeed = track->nextSpeed,
-		.position = track->withSpeed.fineTunedPosition,
+		.position = track->withSpeed.sourcePosition,
 		.frequency = track->state.frequency,
 	};
 }
@@ -499,6 +523,7 @@ Mixer::Track::WithSpeed Loaders::rebufferOnSpeedChange(
 	const auto newPosition = int64(base::SafeRound(setup.position * change));
 	auto result = Mixer::Track::WithSpeed{
 		.fineTunedPosition = newPosition,
+		.sourcePosition = newPosition,
 		.position = newPosition,
 		.length = Mixer::Track::SpeedDependentPosition(
 			setup.normalLength,
@@ -556,6 +581,7 @@ Mixer::Track::WithSpeed Loaders::rebufferOnSpeedChange(
 	if (newPosition > limit) {
 		result.fineTunedPosition = limit;
 		result.position = limit;
+		result.sourcePosition = limit;
 	}
 	if (limit > result.length) {
 		result.length = limit;

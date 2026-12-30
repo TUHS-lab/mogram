@@ -7,17 +7,24 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "inline_bots/inline_results_widget.h"
 
-#include "data/data_user.h"
 #include "data/data_session.h"
+#include "data/data_user.h"
 #include "inline_bots/inline_bot_result.h"
 #include "inline_bots/inline_results_inner.h"
 #include "main/main_session.h"
-#include "window/window_session_controller.h"
-#include "ui/widgets/shadow.h"
-#include "ui/widgets/scroll_area.h"
 #include "ui/image/image_prepare.h"
+<<<<<<< HEAD
 #include "ui/painter.h"
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+#include "ui/cached_round_corners.h"
+=======
+#include "ui/widgets/scroll_area.h"
+#include "ui/widgets/shadow.h"
+#include "ui/cached_round_corners.h"
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "ui/ui_utility.h"
+#include "window/window_session_controller.h"
+
 #include "styles/style_chat_helpers.h"
 
 namespace InlineBots {
@@ -161,10 +168,6 @@ void Widget::paintContent(QPainter &p) {
 	p.setPen(Qt::NoPen);
 	p.setBrush(st::emojiPanBg);
 	p.drawRoundedRect(innerRect(), radius, radius);
-}
-
-void Widget::moveByBottom() {
-	updateContentHeight();
 }
 
 void Widget::hideFast() {
@@ -465,7 +468,7 @@ void Widget::onInlineRequest() {
 
 bool Widget::refreshInlineRows(int *added) {
 	auto it = _inlineCache.find(_inlineQuery);
-	const CacheEntry *entry = nullptr;
+	auto entry = (const CacheEntry*)nullptr;
 	if (it != _inlineCache.cend()) {
 		if (!it->second->results.empty() || !it->second->switchPmText.isEmpty()) {
 			entry = it->second.get();

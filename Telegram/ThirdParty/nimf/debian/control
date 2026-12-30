@@ -9,12 +9,14 @@ Build-Depends: debhelper (>= 11),
                libgtk-3-dev,
                libgtk-3-bin,
                libgtk-4-dev,
-               libgtk-4-bin,               
+               libgtk-4-bin,
                libgtk2.0-dev,
                qtbase5-dev,
                qtbase5-private-dev,
                qt6-base-dev,
                qt6-base-private-dev,
+               qt6-tools-dev,
+               qt6-tools-dev-tools,
                libayatana-appindicator3-dev,
                librsvg2-bin,
                fonts-noto-cjk,
@@ -22,99 +24,76 @@ Build-Depends: debhelper (>= 11),
                libanthy-dev,
                anthy,
                librime-dev (>= 1.2.9),
+               libm17n-dev (>= 1.7.0),
+               m17n-db (>= 1.7.0),
                libxkbcommon-dev (>= 0.5.0),
                libwayland-dev,
                wayland-protocols,
                libxklavier-dev,
-               libm17n-dev (>= 1.7.0),
-               m17n-db (>= 1.7.0),
-               gtk-doc-tools (>= 1.26)
-Standards-Version: 3.9.8
+               gtk-doc-tools (>= 1.26),
+               lsb-release,
+               sudo,
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
 Homepage: https://github.com/hamonikr/nimf
+Vcs-Browser: https://github.com/hamonikr/nimf
+Vcs-Git: https://github.com/hamonikr/nimf.git
 
 Package: nimf
 Architecture: any
 Pre-Depends: ${misc:Pre-Depends}
-Depends: ${shlibs:Depends}, ${misc:Depends}, libnimf1 (= ${binary:Version})
+Depends: ${shlibs:Depends}, ${misc:Depends},
+         fonts-noto-cjk,
+         anthy,
+         libhangul-data
 Recommends: im-config
-Suggests: fonts-noto-cjk | nimf-anthy | nimf-libhangul | nimf-m17n | nimf-rime
-Description: Input Method Framework
- Nimf is a lightweight, fast and extensible input method framework.
+Replaces: libnimf1,
+          nimf-dev,
+          nimf-libhangul,
+          nimf-anthy,
+          nimf-rime
+Conflicts: libnimf1,
+           nimf-dev,
+           nimf-libhangul,
+           nimf-anthy,
+           nimf-rime
+Provides: libnimf1,
+          nimf-dev,
+          nimf-libhangul,
+          nimf-anthy,
+          nimf-rime
+Suggests: nimf-i18n
+Description: Modern Input Method Framework
+ Nimf is a lightweight, fast and extensible input method framework that supports
+ various input methods and platforms.
  .
- This package contains the essentials for Nimf.
-
-Package: libnimf1
-Section: libs
-Architecture: any
-Pre-Depends: ${misc:Pre-Depends}
-Depends: ${shlibs:Depends}, ${misc:Depends}
-Description: Input Method Framework (shared library)
- Nimf is a lightweight, fast and extensible input method framework.
+ Features:
+  * Lightweight and fast input method framework
+  * Supports GTK2, GTK3, GTK4, Qt5, Qt6
+  * Korean input (libhangul)
+  * Japanese input (anthy)
+  * Chinese input (rime)
+  * Optional multilingual input via separate package `nimf-i18n` (m17n)
+  * System keyboard integration
+  * Wayland support
+  * Modern UI with system tray indicator
  .
- This package contains the shared library.
+ This package provides the core Nimf framework and the K/J/C input method
+ engines (libhangul, anthy, rime).
 
-Package: nimf-dev
-Section: libdevel
-Architecture: any
-Depends: ${misc:Depends},
-         libnimf1 (= ${binary:Version}),
-         libglib2.0-dev
-Description: Input Method Framework (development file)
- Nimf is a lightweight, fast and extensible input method framework.
- .
- This package contains development files.
-
-Package: nimf-anthy
-Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, nimf (= ${binary:Version}), anthy
-Suggests: fonts-noto-cjk
-Description: Japanese input module for Nimf, based on anthy
- Nimf is a lightweight, fast and extensible input method framework.
- .
- This package provides a Japanese input module based on anthy.
-
-Package: nimf-libhangul
-Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, nimf (= ${binary:Version})
-Suggests: fonts-noto-cjk
-Description: Korean input module for Nimf, based on libhangul
- Nimf is a lightweight, fast and extensible input method framework.
- .
- This package provides a Korean input module based on libhangul.
-
-Package: nimf-m17n
+Package: nimf-i18n
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends},
-         libm17n-0 (>= 1.7.0), m17n-db (>= 1.7.0), nimf (= ${binary:Version})
-Suggests: fonts-noto-cjk
-Description: Multilingual input module for Nimf, based on m17n
- Nimf is a lightweight, fast and extensible input method framework.
- .
- This package provides multilingual input modules based on m17n.
+         nimf (= ${binary:Version}),
+         libm17n-0 (>= 1.7.0),
+         m17n-db (>= 1.7.0)
+Provides: nimf-m17n
+Replaces: nimf-m17n, nimf (<< 1.3.9)
+Breaks: nimf (<< 1.3.9)
+Conflicts: nimf-m17n
+Description: Additional multilingual engines (m17n) for Nimf
+ This package contains additional multilingual input method engines based on
+ m17n for Nimf, along with their icons and settings schemas. Install this to
+ enable many extra languages beyond Korean, Japanese, and Chinese.
 
-Package: nimf-rime
-Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, nimf (= ${binary:Version})
-Recommends: librime-data
-Suggests: fonts-noto-cjk
-Description: Chinese input module for Nimf, based on rime
- Nimf is a lightweight, fast and extensible input method framework.
- .
- This package provides a Chinese input module based on rime.
-
-Package: qtbase-abi-5-15-3-dummy
-Architecture: any
-Depends: ${misc:Depends}
-Description: Dummy package for qtbase-abi-5-15-3
- This is a dummy package to satisfy dependencies for the qtbase-abi-5-15-3
- transition. It does not contain any files or functionality and can be safely
- removed once the transition is complete.
-
-Package: qtbase-abi-5-12-8-dummy
-Architecture: any
-Depends: ${misc:Depends}
-Description: Dummy package for qtbase-abi-5-12-8
- This is a dummy package to satisfy dependencies for the qtbase-abi-5-12-8
- transition. It does not contain any files or functionality and can be safely
- removed once the transition is complete.
 

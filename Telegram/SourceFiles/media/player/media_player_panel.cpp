@@ -7,20 +7,22 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "media/player/media_player_panel.h"
 
-#include "media/player/media_player_instance.h"
-#include "info/media/info_media_list_widget.h"
-#include "info/saved/info_saved_music_widget.h"
-#include "history/history.h"
-#include "history/history_item.h"
-#include "data/data_session.h"
-#include "data/data_document.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
+#include "data/data_document.h"
 #include "data/data_forum_topic.h"
-#include "ui/widgets/shadow.h"
+#include "data/data_session.h"
+#include "history/history.h"
+#include "history/history_item.h"
+#include "info/media/info_media_list_widget.h"
+#include "info/saved/info_saved_music_widget.h"
+#include "main/main_session.h"
+#include "media/player/media_player_instance.h"
 #include "ui/widgets/scroll_area.h"
+#include "ui/widgets/shadow.h"
 #include "ui/cached_round_corners.h"
 #include "ui/ui_utility.h"
+<<<<<<< HEAD
 #include "mainwindow.h"
 #include "main/main_session.h"
 #include <QtGui/QPainterPath>
@@ -28,8 +30,22 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_overview.h"
 #include "styles/style_media_player.h"
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+#include "mainwindow.h"
+#include "main/main_session.h"
+#include "styles/style_overview.h"
+#include "styles/style_media_player.h"
+=======
+
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "styles/style_info.h"
+<<<<<<< HEAD
 #include "styles/style_widgets.h"
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+=======
+#include "styles/style_media_player.h"
+#include "styles/style_overview.h"
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 namespace Media {
 namespace Player {

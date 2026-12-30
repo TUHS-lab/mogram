@@ -18,7 +18,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/sandbox.h"
 #include "core/version.h"
 #include "base/concurrent_timer.h"
-#include "base/options.h"
 
 #include <QtCore/QLoggingCategory>
 #include <QtCore/QStandardPaths>
@@ -89,6 +88,7 @@ FilteredCommandLineArguments::FilteredCommandLineArguments(
 		pushArgument(argv[i]);
 	}
 
+<<<<<<< HEAD
 #ifdef Q_OS_WIN
 	// WHY: as in Qt 5, GDI draws at dpr 1 following the system smoothing,
 	// and unlike DirectWrite it doesn't keep every font file mapped.
@@ -102,11 +102,27 @@ FilteredCommandLineArguments::FilteredCommandLineArguments(
 		? "windows:fontengine=freetype"
 		: "windows:fontengine=gdi");
 #elif defined Q_OS_MAC
+||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
+#ifdef Q_OS_WIN
+	// WHY: as in Qt 5, GDI draws at dpr 1 following the system smoothing,
+	// and unlike DirectWrite it doesn't keep every font file mapped.
+	pushArgument("-platform");
+	pushArgument((OptionFreeType.value() || OptionHighDpiDownscale.value())
+		? "windows:fontengine=freetype"
+		: "windows:fontengine=gdi");
+#elif defined Q_OS_MAC
+=======
+#if defined Q_OS_WIN || defined Q_OS_MACOS
+>>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	if (OptionFreeType.value() || OptionHighDpiDownscale.value()) {
 		pushArgument("-platform");
+#ifdef Q_OS_WIN
+		pushArgument("windows:fontengine=freetype");
+#else // Q_OS_WIN
 		pushArgument("cocoa:fontengine=freetype");
+#endif // !Q_OS_WIN
 	}
-#endif // Q_OS_WIN || Q_OS_MAC
+#endif // Q_OS_WIN || Q_OS_MACOS
 
 	pushArgument(nullptr);
 }
@@ -142,7 +158,7 @@ void ComputeDebugMode() {
 	auto file = QFile(debugModeSettingPath);
 	if (file.exists() && file.open(QIODevice::ReadOnly)) {
 		Logs::SetDebugEnabled(file.read(1) != "0");
-#if defined _DEBUG && !defined Q_OS_MAC
+#if defined _DEBUG && !defined Q_OS_MACOS
 	} else {
 		Logs::SetDebugEnabled(true);
 #endif
@@ -366,14 +382,15 @@ Launcher::Launcher(int argc, char *argv[])
 : _argc(argc)
 , _argv(argv)
 , _arguments(readArguments(_argc, _argv))
-, _baseIntegration(_argc, _argv)
+, _baseIntegration(new BaseIntegration(_argc, _argv))
 , _initialWorkingDir(QDir::currentPath() + '/') {
 	crl::toggle_fp_exceptions(true);
 
-	base::Integration::Set(&_baseIntegration);
+	base::Integration::Set(_baseIntegration);
 }
 
 Launcher::~Launcher() {
+	base::Integration::Set(nullptr);
 	InstanceSetter::Instance = nullptr;
 }
 

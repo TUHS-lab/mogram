@@ -172,6 +172,7 @@ bool Window::createWebView(QWidget *parent, const WindowConfig &config) {
 		.asyncDialogHandler = asyncDialogHandler(),
 		.permissionHandler = permissionHandler(),
 		.dataRequestHandler = dataRequestHandler(),
+		.refusedVulnerableHandler = config.refusedVulnerableHandler,
 		.dataProtocolOverride = config.dataProtocolOverride.toStdString(),
 		.dataRequestRedirectHost = config.dataRequestRedirectHost.toStdString(),
 		.userDataPath = userDataPath.toStdString(),
@@ -211,7 +212,7 @@ void Window::updateTheme(
 	if (!_webview) {
 		return;
 	}
-#ifndef Q_OS_MAC
+#ifndef Q_OS_MACOS
 	const auto wrap = [](QColor color) {
 		return u"rgba(%1, %2, %3, %4)"_q
 			.arg(color.red())
