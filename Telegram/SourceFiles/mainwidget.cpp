@@ -190,7 +190,9 @@ base::options::toggle OptionUseNewChatView({
 	.id = kOptionUseNewChatView,
 	.name = "New chat view",
 	.description = "Open chats through the new section.",
-	.defaultValue = true,
+	// Mogram: фишки чата (панель ввода, питомец, кнопки плагинов) живут
+	// в HistoryWidget, новый экран их не умеет.
+	.defaultValue = false,
 });
 
 } // namespace
