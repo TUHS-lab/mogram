@@ -804,7 +804,11 @@ impl Engine {
         let hidden = {
             let mut js = self.js.borrow_mut();
             let js = js.as_mut().expect("booted");
-            js.capture_global_function("__twDispatch") && js.evaluate(HIDE_HOST_GLOBALS, false).is_ok()
+            let hidden = js.capture_global_function("__twDispatch") && js.evaluate(HIDE_HOST_GLOBALS, false).is_ok();
+            if hidden {
+                js.exclude_held_memory();
+            }
+            hidden
         };
         if !hidden {
             if !self.dead() {

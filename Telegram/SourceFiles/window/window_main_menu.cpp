@@ -1806,17 +1806,16 @@ void MainMenu::setupMenu() {
 		_barEntries.push_back(std::move(entry));
 		return button;
 	};
-	const auto addBadgedAction = [&](
+	const auto addToggledAction = [&](
 			rpl::producer<QString> text,
 			IconDescriptor &&descriptor,
-			rpl::producer<bool> shown,
-			QDate firstPublicReleaseDateWithBadge,
-			int badgeExtraDays = 0) {
+			rpl::producer<bool> shown) {
 		const auto result = _menu->add(
 			object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
 				_menu,
 				CreateButtonWithIcon(
 					_menu,
+<<<<<<< HEAD
 					rpl::duplicate(text),
 					rowStyle,
 					std::move(descriptor)),
@@ -1828,9 +1827,30 @@ void MainMenu::setupMenu() {
 			rowStyle,
 			firstPublicReleaseDateWithBadge,
 			badgeExtraDays);
+=======
+					std::move(text),
+					st::mainMenuButton,
+					std::move(descriptor))));
+>>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 		result->toggleOn(std::move(shown));
 		result->finishAnimating();
 		return result->entity();
+	};
+	const auto addBadgedAction = [&](
+			rpl::producer<QString> text,
+			IconDescriptor &&descriptor,
+			rpl::producer<bool> shown,
+			QDate firstPublicReleaseDateWithBadge) {
+		const auto result = addToggledAction(
+			rpl::duplicate(text),
+			std::move(descriptor),
+			std::move(shown));
+		Ui::NewBadge::AddAfterButtonText(
+			result,
+			std::move(text),
+			st::mainMenuButton,
+			firstPublicReleaseDateWithBadge);
+		return result;
 	};
 	if (!_controller->session().supportMode()) {
 		addAction(
@@ -1900,15 +1920,13 @@ void MainMenu::setupMenu() {
 			)->setClickedCallback(std::move(item.handler));
 		}
 		const auto session = &controller->session();
-		addBadgedAction(
+		addToggledAction(
 			tr::lng_wallet_menu(),
 			{ &st::walletMenuIcon },
 			session->appConfig().value(
 			) | rpl::map([=] {
 				return session->appConfig().walletAvailable();
-			}) | rpl::distinct_until_changed(),
-			QDate(2026, 10, 9),
-			14
+			}) | rpl::distinct_until_changed()
 		)->setClickedCallback([=] {
 			controller->window().hideSettingsAndLayer();
 			Wallet::ShowWallet(session);

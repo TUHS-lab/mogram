@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 #include "base/event_filter.h"
 #include "data/data_changes.h"
+#include "data/data_channel.h"
 #include "data/data_peer.h"
 #include "data/data_user.h"
 #include "info/profile/info_profile_values.h"
@@ -139,7 +140,6 @@ UsernamesList::Row::Row(
 		return base::EventFilterResult::Cancel;
 	});
 
-	_rightAction->setVisible(data.active);
 	sizeValue(
 	) | rpl::on_next([=](const QSize &s) {
 		_rightAction->moveToLeft(
@@ -206,7 +206,8 @@ UsernamesList::UsernamesList(
 	not_null<Ui::RpWidget*> parent,
 	not_null<PeerData*> peer,
 	std::shared_ptr<Ui::Show> show,
-	Fn<void()> focusCallback)
+	Fn<void()> focusCallback,
+	Data::Usernames initial)
 : RpWidget(parent)
 , _show(show)
 , _peer(peer)
@@ -214,12 +215,14 @@ UsernamesList::UsernamesList(
 	&& peer->asUser()->botInfo
 	&& peer->asUser()->botInfo->canEditInformation)
 , _focusCallback(std::move(focusCallback)) {
-	{
-		auto &api = _peer->session().api();
-		const auto usernames = api.usernames().cacheFor(_peer->id);
-		if (!usernames.empty()) {
-			rebuild(usernames);
-		}
+	if (const auto channel = _peer->asChannel()) {
+		_canReorder = channel->amCreator();
+	}
+	if (initial.empty()) {
+		initial = _peer->session().api().usernames().cacheFor(_peer->id);
+	}
+	if (!initial.empty()) {
+		rebuild(initial);
 	}
 	load();
 
@@ -240,11 +243,28 @@ void UsernamesList::load() {
 		_peer
 	) | rpl::on_next([=](const Data::Usernames &usernames) {
 		if (usernames.empty()) {
+			_reorder = nullptr;
+			_rows.clear();
 			_container = nullptr;
-			resize(0, 0);
+			resize(width(), 0);
 		} else {
 			rebuild(usernames);
 		}
+	});
+}
+
+void UsernamesList::toggle(const Data::Username &username) {
+	auto &api = _peer->session().api();
+	_toggleLifetime = api.usernames().toggle(
+		_peer,
+		username.username,
+		!username.active
+	) | rpl::on_error_done([=](Api::Usernames::Error error) {
+		ShowUsernameToggleError(_show, error);
+		load();
+		_toggleLifetime.destroy();
+	}, [=] {
+		_toggleLifetime.destroy();
 	});
 }
 
@@ -256,8 +276,8 @@ void UsernamesList::rebuild(const Data::Usernames &usernames) {
 	_rows.reserve(usernames.size());
 	_container = base::make_unique_q<Ui::VerticalLayout>(this);
 
-	{
-		Ui::AddSkip(_container);
+	Ui::AddSkip(_container);
+	if (_canReorder) {
 		_container->add(
 			object_ptr<Ui::FlatLabel>(
 				_container,
@@ -282,6 +302,7 @@ void UsernamesList::rebuild(const Data::Usernames &usernames) {
 			: tr::lng_usernames_non_active(tr::now);
 		const auto row = content->add(
 			object_ptr<Row>(content, username, _show, status, link));
+		row->rightAction()->setVisible(_canReorder && username.active);
 		_rows.push_back(row);
 		row->addClickHandler([=] {
 			if (_reordering
@@ -327,37 +348,14 @@ void UsernamesList::rebuild(const Data::Usernames &usernames) {
 			auto args = Ui::ConfirmBoxArgs{
 				.text = std::move(text),
 				.confirmed = crl::guard(this, [=](Fn<void()> close) {
-					auto &api = _peer->session().api();
-					_toggleLifetime = api.usernames().reorder(
-						_peer,
-						order()
-					) | rpl::on_done([=] {
-						auto &api = _peer->session().api();
-						_toggleLifetime = api.usernames().toggle(
-							_peer,
-							username.username,
-							!username.active
-						) | rpl::on_error_done([=](
-								Api::Usernames::Error error) {
-							if (error == Api::Usernames::Error::TooMuch) {
-								constexpr auto kMaxUsernames = 10.;
-								_show->showBox(
-									Ui::MakeInformBox(
-										tr::lng_usernames_activate_error(
-											lt_count,
-											rpl::single(kMaxUsernames),
-											tr::rich)));
-							}
-							if (error == Api::Usernames::Error::Flood) {
-								_show->showToast(
-									tr::lng_flood_error(tr::now));
-							}
-							load();
-							_toggleLifetime.destroy();
-						}, [=] {
-							_toggleLifetime.destroy();
+					if (_canReorder) {
+						_toggleLifetime = save(
+						) | rpl::on_done([=] {
+							toggle(username);
 						});
-					});
+					} else {
+						toggle(username);
+					}
 					close();
 				}),
 				.confirmText = std::move(confirmText),
@@ -366,6 +364,29 @@ void UsernamesList::rebuild(const Data::Usernames &usernames) {
 		});
 	}
 
+	if (_canReorder) {
+		setupReorder(content, usernames);
+	}
+
+	Ui::AddSkip(_container);
+	if (_canReorder) {
+		Ui::AddDividerText(
+			_container,
+			_peer->isSelf()
+				? tr::lng_usernames_description()
+				: _isBot
+				? tr::lng_bot_usernames_description()
+				: tr::lng_channel_usernames_description());
+	}
+
+	Ui::ResizeFitChild(this, _container.get());
+	content->show();
+	_container->show();
+}
+
+void UsernamesList::setupReorder(
+		not_null<Ui::VerticalLayout*> content,
+		const Data::Usernames &usernames) {
 	_reorder = std::make_unique<Ui::VerticalLayoutReorder>(content);
 	_reorder->setMouseEventProxy([=](int i) {
 		return _rows[i]->rightAction();
@@ -415,21 +436,6 @@ void UsernamesList::rebuild(const Data::Usernames &usernames) {
 			}
 		}
 	}, content->lifetime());
-
-	{
-		Ui::AddSkip(_container);
-		Ui::AddDividerText(
-			_container,
-			_peer->isSelf()
-				? tr::lng_usernames_description()
-				: _isBot
-				? tr::lng_bot_usernames_description()
-				: tr::lng_channel_usernames_description());
-	}
-
-	Ui::ResizeFitChild(this, _container.get());
-	content->show();
-	_container->show();
 }
 
 std::vector<QString> UsernamesList::order() const {
@@ -444,4 +450,21 @@ std::vector<QString> UsernamesList::order() const {
 
 rpl::producer<> UsernamesList::save() {
 	return _peer->session().api().usernames().reorder(_peer, order());
+}
+
+void ShowUsernameToggleError(
+		std::shared_ptr<Ui::Show> show,
+		Api::Usernames::Error error) {
+	if (error == Api::Usernames::Error::TooMuch) {
+		constexpr auto kMaxUsernames = 10.;
+		show->showBox(
+			Ui::MakeInformBox(
+				tr::lng_usernames_activate_error(
+					lt_count,
+					rpl::single(kMaxUsernames),
+					tr::rich)));
+	}
+	if (error == Api::Usernames::Error::Flood) {
+		show->showToast(tr::lng_flood_error(tr::now));
+	}
 }

@@ -217,6 +217,7 @@ void SandboxEngine::boot() {
             if (!dead_) kill("sandbox bundle failed to load");
             return;
         }
+        js_->excludeHeldMemory();
         if (delegate_) delegate_->onDiag(*this, "boot", "sandbox bundle eval " + std::to_string(int(excludeMs_)) + " ms (" + how + ")");
         resetDeadline();
         Json config = Json::object();

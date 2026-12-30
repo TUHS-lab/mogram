@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/qt/qt_compare.h"
+#include "base/weak_ptr.h"
 #include "data/data_message_reaction_id.h"
 #include "mtproto/mtproto_response.h"
 
@@ -42,7 +43,7 @@ struct FoundMessages {
 	QString nextToken;
 };
 
-class MessagesSearch final {
+class MessagesSearch final : public base::has_weak_ptr {
 public:
 	struct Request {
 		QString query;
@@ -50,8 +51,12 @@ public:
 		std::vector<Data::ReactionId> tags;
 		MsgId topMsgId;
 		SearchFilter filter = SearchFilter::NoFilter;
+<<<<<<< HEAD
 		int minDate = 0;
 		int maxDate = 0;
+=======
+		PeerData *savedPeer = nullptr;
+>>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 
 		friend inline bool operator==(
 			const Request &,
@@ -86,8 +91,11 @@ private:
 
 	int _searchInHistoryRequest = 0; // Not real mtpRequestId.
 	mtpRequestId _requestId = 0;
+	bool _cacheOutdated = false;
 
 	rpl::event_stream<FoundMessages> _messagesFounds;
+
+	rpl::lifetime _lifetime;
 
 };
 

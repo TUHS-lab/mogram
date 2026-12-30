@@ -9,7 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_document_resolver.h"
 
 #include "base/platform/base_platform_info.h"
-#include "boxes/abstract_box.h" // Ui::show().
+#include "chat_helpers/compose/compose_show.h"
 #include "chat_helpers/ttl_media_layer_widget.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
@@ -33,6 +33,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/wrap/slide_wrap.h"
 #include "window/window_session_controller.h"
 
+#include "styles/style_calls.h" // groupCallBoxLabel
 #include "styles/style_layers.h"
 
 #include <QtCore/QBuffer>
@@ -47,7 +48,9 @@ void ConfirmDontWarnBox(
 		rpl::producer<TextWithEntities> &&text,
 		rpl::producer<QString> &&check,
 		rpl::producer<QString> &&confirm,
-		Fn<void(bool)> callback) {
+		Fn<void(bool)> callback,
+		bool dark) {
+	const auto &labelSt = dark ? st::groupCallBoxLabel : st::boxLabel;
 	if (!check) {
 		Ui::ConfirmBox(box, {
 			.text = std::move(text),
@@ -56,6 +59,7 @@ void ConfirmDontWarnBox(
 				callback(false);
 			},
 			.confirmText = std::move(confirm),
+			.labelStyle = &labelSt,
 		});
 		return;
 	}
@@ -63,7 +67,7 @@ void ConfirmDontWarnBox(
 		box.get(),
 		std::move(check),
 		false,
-		st::defaultBoxCheckbox);
+		dark ? st::groupCallCheckbox : st::defaultBoxCheckbox);
 	const auto weak = base::make_weak(checkbox.data());
 	auto confirmed = crl::guard(weak, [=, callback = std::move(callback)] {
 		const auto checked = weak->checked();
@@ -74,6 +78,7 @@ void ConfirmDontWarnBox(
 		.text = std::move(text),
 		.confirmed = std::move(confirmed),
 		.confirmText = std::move(confirm),
+		.labelStyle = &labelSt,
 	});
 	auto padding = st::boxPadding;
 	padding.setTop(padding.bottom());
@@ -83,17 +88,18 @@ void ConfirmDontWarnBox(
 		object_ptr<Ui::FlatLabel>(
 			box,
 			tr::lng_launch_dont_ask_settings(),
-			st::boxLabel)
+			labelSt)
 	))->toggleOn(weak->checkedValue());
 }
 
 } // namespace
 
 void LaunchWithWarning(
-		// not_null<Window::Controller*> controller,
+		std::shared_ptr<ChatHelpers::Show> show,
 		const QString &name,
 		HistoryItem *item,
-		Fn<void()> launched) {
+		Fn<void()> launched,
+		bool dark) {
 	const auto type = Core::DetectLaunchType(name);
 	const auto nameType = type.nameType;
 	const auto extension = type.extension;
@@ -157,12 +163,14 @@ void LaunchWithWarning(
 	auto confirm = ((nameType == Core::NameType::Executable)
 		? tr::lng_launch_exe_sure
 		: tr::lng_launch_other_sure)();
-	Ui::show(Box(
+	show->activate();
+	show->showBox(Box(
 		ConfirmDontWarnBox,
 		std::move(text),
 		std::move(check),
 		std::move(confirm),
-		callback));
+		callback,
+		dark));
 }
 
 ImageOpenCheck CheckImageOpenInApp(
@@ -251,12 +259,14 @@ base::binary_guard ReadBackgroundImageAsync(
 
 void ResolveDocument(
 		Window::SessionController *controller,
+		std::shared_ptr<ChatHelpers::Show> show,
 		not_null<DocumentData*> document,
 		HistoryItem *item,
 		MsgId topicRootId,
 		PeerId monoforumPeerId,
 		bool showDrawButton,
-		Fn<void()> opened) {
+		Fn<void()> opened,
+		bool dark) {
 	if (document->isNull()) {
 		return;
 	}
@@ -324,11 +334,21 @@ void ResolveDocument(
 				}
 				context = QVariant::fromValue(clickHandlerContext);
 			}
+<<<<<<< HEAD
 			if (!::Media::View::OpenPdf(
 					path,
 					&document->owner().session())
 				&& !Core::App().iv().showMarkdown(path, context)) {
 				LaunchWithWarning(path, item, std::move(opened));
+=======
+			if (!Core::App().iv().showMarkdown(path, context)) {
+				LaunchWithWarning(
+					std::move(show),
+					path,
+					item,
+					std::move(opened),
+					dark);
+>>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 			} else if (opened) {
 				opened();
 			}

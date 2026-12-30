@@ -684,6 +684,50 @@ void Options::Option::removePlaceholder() const {
 	field()->setPlaceholder(rpl::single(QString()));
 }
 
+<<<<<<< HEAD
+=======
+void Options::Option::showAddIcon(bool show) {
+	if (show && !_addIcon) {
+		const auto icon = std::make_shared<Settings::Icon>(
+			Settings::IconDescriptor{
+				&st::settingsIconAdd,
+				Settings::IconType::Round,
+				&st::windowBgActive,
+			});
+		const auto iconSize = icon->size();
+		auto widget = object_ptr<Ui::RpWidget>(_content.get());
+		const auto raw = widget.data();
+		raw->resize(iconSize);
+		raw->paintOn([=](QPainter &p) { icon->paint(p, 0, 0); });
+
+		const auto wrap =
+			Ui::CreateChild<Ui::FadeWrapScaled<Ui::RpWidget>>(
+				_content.get(),
+				std::move(widget));
+		wrap->hide(anim::type::instant);
+
+		_content->sizeValue(
+		) | rpl::on_next([=](QSize size) {
+			const auto &handleIcon = st::pollBoxMenuPollOrderIcon;
+			const auto left = st::createPollFieldPadding.left()
+				+ (handleIcon.width() - iconSize.width()) / 2;
+			wrap->moveToLeft(
+				left,
+				(size.height() - wrap->heightNoMargins()) / 2);
+		}, wrap->lifetime());
+
+		_addIcon = wrap;
+	}
+	if (_addIcon) {
+		if (show) {
+			_addIcon->show(anim::type::normal);
+		} else {
+			_addIcon->hide(anim::type::normal);
+		}
+	}
+}
+
+>>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 PollAnswer Options::Option::toPollAnswer(int index) const {
 	Expects(index >= 0 && index < kMaxOptionsCount);
 
@@ -1627,7 +1671,7 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 			MTPstring(),
 			_peer->input(),
 			uploaded
-		)).done([=](const MTPMessageMedia &result) {
+		)).done(crl::guard(this, [=](const MTPMessageMedia &result) {
 			if (media->token != token) {
 				return;
 			}
@@ -1644,13 +1688,13 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 					? media->thumbnail
 					: std::move(parsed.thumbnail),
 				true);
-		}).fail([=](const MTP::Error &) {
+		})).fail(crl::guard(this, [=](const MTP::Error &) {
 			if (media->token != token) {
 				return;
 			}
 			setMedia(media, PollMedia(), nullptr, false);
 			showToast(tr::lng_attach_failed(tr::now));
-		}).send();
+		})).send();
 	};
 	const auto applyUploadedDocument = [=](
 			const std::shared_ptr<PollMediaState> &media,
@@ -1682,7 +1726,7 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 			MTPstring(),
 			_peer->input(),
 			uploaded
-		)).done([=](const MTPMessageMedia &result) {
+		)).done(crl::guard(this, [=](const MTPMessageMedia &result) {
 			if (media->token != token) {
 				return;
 			}
@@ -1703,13 +1747,13 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 						: std::move(parsed.thumbnail))
 					: std::move(parsed.thumbnail),
 				isVideo);
-		}).fail([=](const MTP::Error &) {
+		})).fail(crl::guard(this, [=](const MTP::Error &) {
 			if (media->token != token) {
 				return;
 			}
 			setMedia(media, PollMedia(), nullptr, false);
 			showToast(tr::lng_attach_failed(tr::now));
-		}).send();
+		})).send();
 	};
 	_controller->session().uploader().photoReady(
 	) | rpl::on_next([=](const Storage::UploadedMedia &data) {

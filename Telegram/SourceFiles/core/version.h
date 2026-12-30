@@ -23,7 +23,7 @@ constexpr auto AppNameOld = "Telegram Win (Unofficial)"_cs;
 // Mogram: отображаемое название клиента.
 constexpr auto AppName = "Mogram Desktop"_cs;
 constexpr auto AppFile = "Telegram"_cs;
-constexpr auto AppVersion = 7005003;
-constexpr auto AppVersionStr = "7.5.3";
+constexpr auto AppVersion = 7006000;
+constexpr auto AppVersionStr = "7.6";
 constexpr auto AppBetaVersion = false;
 constexpr auto AppAlphaVersion = TDESKTOP_ALPHA_VERSION;

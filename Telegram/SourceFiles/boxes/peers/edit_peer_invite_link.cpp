@@ -1420,7 +1420,7 @@ object_ptr<Ui::BoxContent> ShareInviteLinkBox(
 		}
 	};
 	auto countMessagesCallback = [=](const TextWithTags &comment) {
-		return 1;
+		return CountSharedTextParts(session, ShareLinkText(link, comment));
 	};
 	auto submitCallback = [=](
 			std::vector<not_null<Data::Thread*>> &&result,
@@ -1447,21 +1447,12 @@ object_ptr<Ui::BoxContent> ShareInviteLinkBox(
 		}
 
 		*sending = true;
-		if (!comment.text.isEmpty()) {
-			comment.text = link + "\n" + comment.text;
-			const auto add = link.size() + 1;
-			for (auto &tag : comment.tags) {
-				tag.offset += add;
-			}
-		} else {
-			comment.text = link;
-		}
+		const auto text = ShareLinkText(link, std::move(comment));
 		auto &api = session->api();
 		for (const auto &thread : result) {
 			auto message = Api::MessageToSend(
-				Api::SendAction(thread, options));
-			message.textWithTags = comment;
-			message.action.clearDraft = false;
+				Api::SendAction::FromOutsideChat(thread, options));
+			message.textWithTags = text;
 			api.sendMessage(std::move(message));
 		}
 		if (*box) {

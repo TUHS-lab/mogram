@@ -14,8 +14,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_histories.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
+#include "dialogs/dialogs_undo.h"
 #include "history/history.h"
 #include "history/history_item.h"
+#include "history/history_undo.h"
 #include "lang/lang_keys.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
@@ -586,18 +588,18 @@ void DeleteMessagesBox::deleteAndClear() {
 		const auto lastDayToDelete = _wipeHistoryLastToDelete;
 
 		invokeCallbackAndClose();
-		session->data().histories().deleteMessagesByDates(
+		HistoryView::DeleteByDatesWithUndo(
 			session->data().history(peer),
 			firstDayToDelete,
 			lastDayToDelete,
 			revoke);
-		session->data().sendHistoryChangeNotifications();
 		return;
 	} else if (const auto peer = _wipeHistoryPeer) {
 		const auto justClear = _wipeHistoryJustClear;
 		invokeCallbackAndClose();
 
 		if (justClear) {
+<<<<<<< HEAD
 			// Mogram: чат открыт в окне, история уходит в чёрную дыру.
 			const auto clear = [=] {
 				session->api().clearHistory(peer, revoke);
@@ -605,20 +607,24 @@ void DeleteMessagesBox::deleteAndClear() {
 			if (!Mogram::BlackHole::ClearHistory(peer, clear)) {
 				clear();
 			}
+=======
+			HistoryView::ClearWithUndo(
+				{ session->data().history(peer) },
+				revoke);
+>>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 		} else {
-			Core::App().closeChatFromWindows(peer);
 			// Don't delete old history by default,
 			// because Android app doesn't.
 			//
 			//if (const auto from = peer->migrateFrom()) {
 			//	peer->session().api().deleteConversation(from, false);
 			//}
-			session->api().deleteConversation(peer, revoke);
+			Dialogs::DeleteChatsWithUndo({ { peer, revoke } });
 		}
 		return;
 	}
 	const auto ids = _ids;
+	const auto parent = _undoParent;
 	invokeCallbackAndClose();
-	session->data().histories().deleteMessages(ids, revoke);
-	session->data().sendHistoryChangeNotifications();
+	HistoryView::DeleteMessagesWithUndo(session, ids, revoke, parent);
 }

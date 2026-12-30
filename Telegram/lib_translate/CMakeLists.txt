@@ -4,7 +4,7 @@
 # For license and copyright information please follow this link:
 # https://github.com/desktop-app/legal/blob/master/LEGAL
 
-if (APPLE AND NOT DESKTOP_APP_DISABLE_SWIFT6)
+if (build_macstore)
     if (CMAKE_GENERATOR MATCHES "Ninja" AND DESKTOP_APP_MAC_ARCH)
         set(CMAKE_OSX_ARCHITECTURES "${DESKTOP_APP_MAC_ARCH}")
     endif()
@@ -34,18 +34,7 @@ if (APPLE AND NOT DESKTOP_APP_DISABLE_SWIFT6)
     PUBLIC
         ${src_loc}
     )
-else()
-    add_library(lib_translate INTERFACE)
 
-    target_include_directories(lib_translate
-    INTERFACE
-        ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-endif()
-
-add_library(desktop-app::lib_translate ALIAS lib_translate)
-
-if (APPLE AND NOT DESKTOP_APP_DISABLE_SWIFT6)
     find_library(FOUNDATION_FRAMEWORK Foundation)
     find_library(NATURAL_LANGUAGE_FRAMEWORK NaturalLanguage)
     find_library(TRANSLATION_FRAMEWORK Translation)
@@ -56,4 +45,13 @@ if (APPLE AND NOT DESKTOP_APP_DISABLE_SWIFT6)
         ${NATURAL_LANGUAGE_FRAMEWORK}
         ${TRANSLATION_FRAMEWORK}
     )
+else()
+    add_library(lib_translate INTERFACE)
+
+    target_include_directories(lib_translate
+    INTERFACE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+    )
 endif()
+
+add_library(desktop-app::lib_translate ALIAS lib_translate)

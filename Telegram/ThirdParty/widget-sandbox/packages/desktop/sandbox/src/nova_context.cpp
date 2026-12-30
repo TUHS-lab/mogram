@@ -197,6 +197,11 @@ NovaContext::~NovaContext() {
 
 size_t NovaContext::memoryUsed() const { return nova_engine_memory_used(engine_); }
 
+void NovaContext::excludeHeldMemory() {
+    if (!memoryLimit_ || nova_engine_collect_garbage(engine_) != NOVA_OK) return;
+    nova_engine_set_memory_limit(engine_, nova_engine_memory_used(engine_) + memoryLimit_);
+}
+
 void NovaContext::registerFunction(const std::string& name, HostFunction fn) {
     if (!isIdentifier(name)) throw JSError("a host function's name must be an identifier of at most 64 characters");
     const uint32_t id = uint32_t(functions_.size());

@@ -69,6 +69,8 @@ public:
     static double threadCpuTime();
 
     size_t memoryUsed() const;
+    /// Puts the memory limit on top of what the engine holds now, after a collection: the realm and our own bundle are not counted against the scripts that run next, which get the whole limit.
+    void excludeHeldMemory();
 
     /// Exposes `name(...)` to the sandbox, `name` an identifier. Arguments arrive as strings (numbers are formatted), at most eight of them.
     void registerFunction(const std::string& name, HostFunction fn);

@@ -7,36 +7,38 @@
 #include "ui/widgets/fields/input_field.h"
 
 #include "base/platform/base_platform_info.h"
-#include "base/qt_signal_producer.h"
 #include "base/qt/qt_common_adapters.h"
 #include "base/invoke_queued.h"
+#include "base/qt_signal_producer.h"
 #include "base/random.h"
-#include "ui/platform/ui_platform_utility.h"
 #include "emoji_suggestions_helper.h"
+#include "styles/palette.h"
+#include "ui/platform/ui_platform_utility.h"
 #include "ui/text/text.h"
 #include "ui/text/text_html_tags.h"
-#include "ui/basic_click_handlers.h"
 #include "ui/text/text_renderer.h" // kQuoteCollapsedLines
 #include "ui/widgets/fields/custom_field_object.h"
+#include "ui/widgets/fields/markdown_blockquotes.h"
 #include "ui/widgets/labels.h"
 #include "ui/widgets/popup_menu.h"
+#include "ui/basic_click_handlers.h"
 #include "ui/emoji_config.h"
-#include "ui/ui_utility.h"
+#include "ui/integration.h"
 #include "ui/painter.h"
 #include "ui/qt_object_factory.h"
-#include "ui/integration.h"
 #include "ui/screen_reader_mode.h"
-#include "styles/style_widgets.h"
-#include "styles/palette.h"
+#include "ui/ui_utility.h"
 
-#include <QtCore/QtMath>
+#include "styles/style_widgets.h"
+
 #include <QtCore/QMimeData>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QtMath>
 #include <QtGui/QClipboard>
-#include <QtGui/QTextBlock>
-#include <QtGui/QTextDocumentFragment>
 #include <QtGui/QPixmapCache>
 #include <QtGui/QRawFont>
+#include <QtGui/QTextBlock>
+#include <QtGui/QTextDocumentFragment>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QCommonStyle>
 #include <QtWidgets/QMenu>
@@ -138,14 +140,15 @@ QVariant InputDocument::loadResource(int type, const QUrl &name) {
 		|| (ch == QChar(QChar::LineSeparator));
 }
 
-[[nodiscard]] bool IsTagPre(QStringView tag) {
-	return tag.startsWith(kTagPre);
+[[nodiscard]] bool MayStartBlockquote(QStringView text) {
+	if (text.startsWith(u'\\')) {
+		text = text.mid(1);
+	}
+	return text.startsWith(u'>') && (text.size() == 1 || text[1] == u' ');
 }
 
-[[nodiscard]] bool IsBlockTag(QStringView tag) {
-	return (tag == kTagBlockquote)
-		|| (tag == kTagBlockquoteCollapsed)
-		|| IsTagPre(tag);
+[[nodiscard]] bool IsTagPre(QStringView tag) {
+	return tag.startsWith(kTagPre);
 }
 
 [[nodiscard]] bool IsUsernameChar(QChar ch) {
@@ -278,11 +281,6 @@ void TrimFullCoverageTags(TextWithTags &parsed) {
 
 [[nodiscard]] bool HasBlockTag(QStringView tag) {
 	return !FindBlockTag(tag).isEmpty();
-}
-
-[[nodiscard]] bool HasBlockTag(const QTextBlock &block) {
-	return HasBlockTag(
-		block.blockFormat().property(kQuoteFormatId).toString());
 }
 
 [[nodiscard]] bool HasSpoilerTag(QStringView tag) {
@@ -1624,6 +1622,17 @@ struct FormattingAction {
 
 } // namespace
 
+bool IsBlockTag(QStringView tag) {
+	return (tag == kTagBlockquote)
+		|| (tag == kTagBlockquoteCollapsed)
+		|| IsTagPre(tag);
+}
+
+bool HasBlockTag(const QTextBlock &block) {
+	return HasBlockTag(
+		block.blockFormat().property(kQuoteFormatId).toString());
+}
+
 // kTagUnderline is not used for Markdown.
 
 const QString InputField::kTagBold = u"**"_q;
@@ -2336,8 +2345,9 @@ void InputField::setInstantReplacesEnabled(
 }
 
 void InputField::setMarkdownReplacesEnabled(bool enabled) {
-	setMarkdownReplacesEnabled(
-		rpl::single(MarkdownEnabledState{ MarkdownEnabled() }));
+	setMarkdownReplacesEnabled(rpl::single(enabled
+		? MarkdownEnabledState{ MarkdownEnabled() }
+		: MarkdownEnabledState{ MarkdownDisabled() }));
 }
 
 void InputField::setMarkdownReplacesEnabled(
@@ -3147,11 +3157,23 @@ void InputField::editPreLanguage(int quoteId, QStringView tag) {
 		auto block = FindBlock(document(), quoteId);
 		if (block.isValid()) {
 			const auto id = kTagPre + language;
-			_insertedTags = { { block.position(), block.length() - 1, id } };
-			auto cursor = QTextCursor(document());
-			cursor.setPosition(block.position());
-			cursor.setBlockFormat(PrepareBlockFormat(_st, id));
+			const auto blockFormat = PrepareBlockFormat(_st, id);
+			auto tags = TagAccumulator(_insertedTags);
+			for (auto i = block.begin(); !i.atEnd(); ++i) {
+				const auto format = i.fragment().charFormat();
+				const auto custom = (format.objectType() == kCustomEmojiFormat);
+				tags.feed(
+					custom ? FullTag(format, blockFormat) : id,
+					i.fragment().position() - block.position());
+			}
+			tags.feed(QString(), block.length() - 1);
+			tags.finish();
+			_insertedTagsAreFromMime = false;
+			_realInsertPosition = block.position();
+			_realCharsAdded = block.length() - 1;
+			QTextCursor(block).setBlockFormat(blockFormat);
 			_insertedTags.clear();
+			_realInsertPosition = -1;
 		}
 	});
 	_editLanguageCallback(tag.mid(kTagPre.size()).toString(), apply);
@@ -3414,8 +3436,10 @@ QString InputField::getTextPart(
 		int end,
 		TagList &outTagsList,
 		bool &outTagsChanged,
-		std::vector<MarkdownTag> *outMarkdownTags) const {
-	Expects((start == 0 && end < 0) || outMarkdownTags == nullptr);
+		std::vector<MarkdownTag> *outMarkdownTags,
+		bool *outQuoteCandidate) const {
+	Expects((start == 0 && end < 0)
+		|| (!outMarkdownTags && !outQuoteCandidate));
 
 	if (end >= 0 && end <= start) {
 		outTagsChanged = !outTagsList.isEmpty();
@@ -3436,6 +3460,7 @@ QString InputField::getTextPart(
 	}
 
 	auto lastTag = QString();
+	auto quoteCandidate = false;
 	TagAccumulator tagAccumulator(outTagsList);
 	MarkdownTagAccumulator markdownTagAccumulator(outMarkdownTags);
 	const auto newline = outMarkdownTags ? QString(1, '\n') : QString();
@@ -3523,12 +3548,15 @@ QString InputField::getTextPart(
 				}
 			}
 
+			quoteCandidate = quoteCandidate || MayStartBlockquote(text);
 			auto begin = text.data();
 			auto ch = begin;
 			auto adjustedLength = text.size();
 			for (const auto end = begin + text.size(); ch != end; ++ch) {
 				if (IsNewline(*ch) && ch->unicode() != '\r') {
 					*ch = QLatin1Char('\n');
+					quoteCandidate = quoteCandidate
+						|| MayStartBlockquote(QStringView(ch + 1, end));
 				} else switch (ch->unicode()) {
 				case QChar::ObjectReplacementCharacter: {
 					if (ch > begin) {
@@ -3594,6 +3622,9 @@ QString InputField::getTextPart(
 	tagAccumulator.finish();
 	markdownTagAccumulator.finish();
 
+	if (outQuoteCandidate) {
+		*outQuoteCandidate = quoteCandidate;
+	}
 	outTagsChanged = tagAccumulator.changed();
 	return result;
 }
@@ -3741,6 +3772,34 @@ void InputField::processFormatting(
 
 				if (_customObject
 					&& format.objectType() == kCustomEmojiFormat) {
+					auto fixedTag = QString();
+					if (fragmentText == kObjectReplacement
+						&& format.property(kTagProperty).toString().isEmpty()
+						&& format.property(kCustomEmojiId).toULongLong()) {
+						fixedTag = format.property(kCustomEmojiLink).toString();
+					} else if (blockTag == kTagPre) {
+						const auto fullTag = FullTag(format, blockFormat);
+						if (!HasBlockTag(fullTag)) {
+							// Parts sorting before the marker make JoinTag drop it.
+							auto parts = TextUtilities::SplitTags(fullTag);
+							parts.erase(ranges::remove_if(parts, [](QStringView part) {
+								return (part < kTagPre);
+							}), parts.end());
+							fixedTag = TextUtilities::TagWithAdded(
+								TextUtilities::JoinTag(parts),
+								blockTag);
+						}
+					}
+					if (!fixedTag.isEmpty()) {
+						PrepareFormattingOptimization(document);
+						auto cursor = QTextCursor(document);
+						cursor.setPosition(fragmentPosition);
+						cursor.setPosition(fragmentEnd, QTextCursor::KeepAnchor);
+						cursor.mergeCharFormat(PrepareTagFormat(
+							_st,
+							fixedTag,
+							_instantViewEditorTagsEnabled));
+					}
 					if (fragmentText == kObjectReplacement) {
 						checkedTill = fragmentEnd;
 						continue;
@@ -4000,10 +4059,16 @@ void InputField::processFormatting(
 					action.intervalStart,
 					action.intervalEnd);
 			} else if (action.type == ActionType::FixPreTag) {
-				cursor.setCharFormat(PrepareTagFormat(
+				auto format = PrepareTagFormat(
 					_st,
 					blockTag,
-					_instantViewEditorTagsEnabled));
+					_instantViewEditorTagsEnabled);
+				if (cursor.charFormat().isImageFormat()) {
+					format.setVerticalAlignment(QTextCharFormat::AlignTop);
+					cursor.mergeCharFormat(format);
+				} else {
+					cursor.setCharFormat(format);
+				}
 			} else if (action.type == ActionType::RemoveCustomEmoji) {
 				RemoveCustomEmojiTag(
 					_st,
@@ -4106,6 +4171,10 @@ void InputField::documentContentsChanged(
 			textCursor().setBlockFormat(PrepareBlockFormat(_st));
 		}
 		updateRootFrameFormat();
+		if (chopped > 0 && !insertPosition) {
+			// Qt drops the first block layout for an empty change at start.
+			document->markContentsDirty(0, 1);
+		}
 		_correcting = false;
 		QTextCursor(document).endEditBlock();
 		publish = ContentsChange::Compose(
@@ -4198,6 +4267,10 @@ void InputField::chopByMaxLength(int insertPosition, int insertLength) {
 }
 
 void InputField::handleContentsChanged() {
+	_contentsChangePending = _inInputMethodEvent;
+	if (_contentsChangePending) {
+		return;
+	}
 	setErrorShown(false);
 	if (!_committingMarkdownReplacement) {
 		_reverseMarkdownReplacement = false;
@@ -4212,7 +4285,8 @@ void InputField::handleContentsChanged() {
 		((_markdownEnabledState.typedTagsEnabled()
 			|| _markdownEnabledState.instantTagsEnabled())
 			? &_lastMarkdownTags
-			: nullptr));
+			: nullptr),
+		&_hasQuoteCandidate);
 
 	//highlightMarkdown();
 	refreshSpoilerOverlay();
@@ -4224,8 +4298,8 @@ void InputField::handleContentsChanged() {
 		if (!weak) {
 			return;
 		}
-		checkContentHeight();
 	}
+	checkContentHeight();
 	startPlaceholderAnimation();
 	if (_lastTextWithTags.text.isEmpty()) {
 		if (const auto object = _customObject.get()) {
@@ -4423,11 +4497,23 @@ TextWithTags InputField::getTextWithTagsPart(int start, int end) const {
 	return result;
 }
 
-TextWithTags InputField::getTextWithAppliedMarkdown() const {
-	if (!_markdownEnabledState.typedTagsEnabled()
-		|| _lastMarkdownTags.empty()) {
+TextWithTags InputField::getTextWithAppliedMarkdown(
+		QStringView originalText) const {
+	if (!_markdownEnabledState.typedTagsEnabled()) {
 		return getTextWithTags();
 	}
+	auto result = _lastMarkdownTags.empty()
+		? getTextWithTags()
+		: applyMarkdownTags();
+	if (_hasQuoteCandidate
+		&& _mode == Mode::MultiLine
+		&& _markdownEnabledState.enabledForTag(kTagBlockquote)) {
+		return ApplyMarkdownBlockquotes(std::move(result), originalText);
+	}
+	return result;
+}
+
+TextWithTags InputField::applyMarkdownTags() const {
 	const auto &originalText = _lastTextWithTags.text;
 	const auto &originalTags = _lastTextWithTags.tags;
 
@@ -5019,12 +5105,16 @@ void InputField::inputMethodEventInner(QInputMethodEvent *e) {
 	if (InputMethodCommit::Paste(this, e)) {
 		return;
 	}
+	const auto weak = base::make_weak(this);
 	if (!e->commitString().isEmpty()) {
 		if (Emoji::Find(e->commitString(), nullptr)) {
 			// Finalize the active IME composition in the underlying QTextEdit.
 			// See https://github.com/telegramdesktop/tdesktop/issues/29806
 			auto clear = QInputMethodEvent();
+			_inHeightCheck = true; // It is checked after the insertion.
 			_inner->QTextEdit::inputMethodEvent(&clear);
+			_inHeightCheck = false;
+			_contentsChangePending = true;
 
 			if (!_lastPreEditText.isEmpty()) {
 				_lastPreEditText = QString();
@@ -5034,20 +5124,23 @@ void InputField::inputMethodEventInner(QInputMethodEvent *e) {
 			auto mimeData = QMimeData();
 			mimeData.setText(e->commitString());
 			InputField::insertFromMimeDataInner(&mimeData);
+			InputMethodCommit::Finish(weak);
 			return;
 		}
 	}
 	const auto text = e->commitString();
-	const auto weak = base::make_weak(this);
 	const auto forward = [&](not_null<QInputMethodEvent*> event) {
 		_inputMethodCommit = event->commitString();
 		_inner->QTextEdit::inputMethodEvent(event);
 		return weak && base::take(_inputMethodCommit).has_value();
 	};
 	_inputMethodCommit = std::nullopt;
-	if (InputMethodCommit::Perform(_inner.get(), e, forward)
-		? bool(weak)
-		: forward(e)) {
+
+	// A commit changes the layout in steps, only the last one is handled.
+	_inInputMethodEvent = true;
+	const auto handled = InputMethodCommit::Perform(_inner.get(), e, forward)
+		|| forward(e);
+	if (InputMethodCommit::Finish(weak) && handled) {
 		if (!processMarkdownReplaces(text)) {
 			processInstantReplaces(text);
 		}
@@ -5151,6 +5244,9 @@ void InputField::processInstantReplaces(const QString &appended) {
 	auto i = typed.size();
 	do {
 		if (!node->text.isEmpty()) {
+			if (appended[0] == ':' && i > 0 && typed[i - 1] == ':') {
+				return; // Typing "std::thread::", not an emoji code.
+			}
 			applyInstantReplace(typed.mid(i) + appended, node->text);
 			return;
 		} else if (!i) {
@@ -5503,7 +5599,9 @@ auto InputField::addMarkdownTag(TextRange range, const QString &tag)
 		tags.push_back({ filled, int(current.text.size()) - filled, tag });
 	}
 	current.tags = TextUtilities::SimplifyTags(std::move(tags));
-	const auto result = insertWithTags(range, std::move(current));
+	const auto result = formatAcrossBlocks(range, current, tag)
+		? range
+		: insertWithTags(range, std::move(current));
 
 	// Fire the tag to the spellchecker.
 	_markdownTagApplies.fire(
@@ -5593,6 +5691,9 @@ void InputField::removeMarkdownTag(TextRange range, const QString &tag) {
 	}
 	current.tags = std::move(tags);
 
+	if (formatAcrossBlocks(range, current, tag)) {
+		return;
+	}
 	_insertedTagsReplace = true;
 	finishMarkdownTagChange(range, PrepareForInsert(std::move(current)));
 	_insertedTagsReplace = false;
@@ -5600,7 +5701,8 @@ void InputField::removeMarkdownTag(TextRange range, const QString &tag) {
 
 void InputField::finishMarkdownTagChange(
 		TextRange range,
-		const TextWithTags &textWithTags) {
+		const TextWithTags &textWithTags,
+		bool keepBlocks) {
 	auto cursor = _inner->textCursor();
 	cursor.beginEditBlock();
 	cursor.setPosition(range.from);
@@ -5608,7 +5710,15 @@ void InputField::finishMarkdownTagChange(
 	_insertedTags = textWithTags.tags;
 	_realInsertPosition = range.from;
 	_realCharsAdded = textWithTags.text.size();
-	cursor.insertText(textWithTags.text);
+	if (keepBlocks) {
+		const auto clean = PrepareTagFormat(
+			_st,
+			QString(),
+			_instantViewEditorTagsEnabled);
+		resetFormatAcrossBlocks(cursor, range, clean);
+	} else {
+		cursor.insertText(textWithTags.text);
+	}
 
 	cursor.setCharFormat(_defaultCharFormat);
 	cursor.endEditBlock();
@@ -5671,7 +5781,10 @@ void InputField::commitMarkdownLinkEdit(
 		|| !_editLinkCallback) {
 		return;
 	}
-	auto prepared = PrepareForInsert(textWithTags);
+	const auto editData = selectionEditLinkData(selection);
+	const auto range = TextRange{ editData.from, editData.till };
+	const auto kept = linkLabelAcrossBlocks(range, link, textWithTags);
+	auto prepared = kept ? *kept : PrepareForInsert(textWithTags);
 	{
 		auto from = 0;
 		const auto till = int(prepared.text.size());
@@ -5709,15 +5822,18 @@ void InputField::commitMarkdownLinkEdit(
 			}
 		}
 	}
-	_insertedTags = prepared.tags;
 	_insertedTagsAreFromMime = false;
+	if (kept) {
+		_reverseMarkdownReplacement = false;
+		finishMarkdownTagChange(range, prepared, true);
+		return;
+	}
+	_insertedTags = prepared.tags;
 
 	auto cursor = textCursor();
-	const auto editData = selectionEditLinkData(selection);
 	cursor.setPosition(editData.from);
 	cursor.setPosition(editData.till, QTextCursor::KeepAnchor);
 	auto format = _defaultCharFormat;
-	_insertedTagsAreFromMime = false;
 	const auto text = prepared.text;
 	cursor.insertText(
 		(editData.from == editData.till) ? (text + QChar(' ')) : text,
@@ -6069,6 +6185,9 @@ void InputField::contextMenuEventInner(QContextMenuEvent *e) {
 	};
 	const auto state = std::make_shared<State>();
 	const auto globalPos = e->globalPos();
+	const auto source = (e->reason() == QContextMenuEvent::Keyboard)
+		? Menu::TriggeredSource::Keyboard
+		: Menu::TriggeredSource::Mouse;
 	const auto show = crl::guard(this, [=] {
 		_contextMenu = base::make_unique_q<PopupMenu>(this, menu, _st.menu);
 		for (const auto &setup : state->setups) {
@@ -6078,7 +6197,7 @@ void InputField::contextMenuEventInner(QContextMenuEvent *e) {
 			_menuShownChanges.fire(false);
 		});
 		_menuShownChanges.fire(true);
-		_contextMenu->popup(globalPos);
+		_contextMenu->popup(globalPos, source);
 	});
 	auto request = ContextMenuRequest{
 		.menu = menu,

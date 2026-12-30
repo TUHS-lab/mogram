@@ -5,6 +5,7 @@
     <file alias="art/bg_initial.jpg">../../art/bg_initial.jpg</file>
     <file alias="art/business_logo.png">../../art/business_logo.png</file>
     <file alias="art/affiliate_logo.png">../../art/affiliate_logo.png</file>
+<<<<<<< HEAD
     <file alias="art/mogram_music_hint.png">../../art/mogram_music_hint.png</file>
     <file alias="art/mogram_avatar_preview.jpg">../../art/mogram_avatar_preview.jpg</file>
     <file alias="art/mogram_ramka.jpg">../../art/mogram_ramka.jpg</file>
@@ -12,6 +13,9 @@
     <file alias="art/tyanka_waffle_round.png">../../art/tyanka_waffle_round.png</file>
     <file alias="art/tyanka_waffle_heart.png">../../art/tyanka_waffle_heart.png</file>
     <file alias="art/tyanka_waffle_belgian.png">../../art/tyanka_waffle_belgian.png</file>
+=======
+    <file alias="art/version.bin">../../art/version.bin</file>
+>>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
     <file alias="art/logo_256.png">../../art/logo_256.png</file>
     <file alias="art/logo_256_no_margin.png">../../art/logo_256_no_margin.png</file>
     <file alias="art/logo_telegram_userpic.png">../../art/logo_telegram_userpic.png</file>

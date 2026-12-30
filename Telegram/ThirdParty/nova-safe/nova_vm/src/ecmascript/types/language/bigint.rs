@@ -52,7 +52,7 @@ pub(crate) fn bigint_work_steps(a_bits: u64, b_bits: u64) -> u32 {
     let steps = (a_bits / 64 + 1).saturating_mul(b_bits / 64 + 1) / 128;
     u32::try_from(steps).unwrap_or(u32::MAX)
 }
-use num_bigint::{Sign, ToBigInt, TryFromBigIntError};
+use num_bigint::{Sign, TryFromBigIntError};
 use std::ops::{BitAnd, BitOr, BitXor};
 
 /// ### [6.1.6.2 The BigInt Type](https://tc39.es/ecma262/#sec-ecmascript-language-types-bigint-type)

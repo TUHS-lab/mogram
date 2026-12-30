@@ -79,6 +79,11 @@ fn bigint_string_compare() {
 }
 
 #[test]
+fn bigint_high_bits() {
+    run_test_source("bigIntHighBits.test.js");
+}
+
+#[test]
 fn date_parse_legacy_formats() {
     run_test_source("dateParseLegacy.test.js");
 }

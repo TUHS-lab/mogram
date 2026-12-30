@@ -29,12 +29,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <propsys.h>
 #include <propvarutil.h>
 #include <propkey.h>
+#include <winsock2.h>
+#include <ws2ipdef.h>
+#include <iphlpapi.h>
 
 namespace Platform {
 namespace {
 
 constexpr auto kPowerBroadcastDebounce = crl::time(1000);
 
+<<<<<<< HEAD
 // Mogram: окно само говорит панели задач, как называется приложение, какой у
 // него значок и как его запускать. Иначе список перехода берёт кэш оболочки
 // и показывает старое имя и значок официального Telegram Desktop.
@@ -67,12 +71,29 @@ void SetWindowIdentity(HWND window) {
 	set(PKEY_AppUserModel_RelaunchDisplayNameResource, L"Mogram");
 	set(PKEY_AppUserModel_RelaunchIconResource, icon.toStdWString());
 	store->Commit();
+=======
+VOID CALLBACK RouteChanged(
+		PVOID context,
+		PMIB_IPFORWARD_ROW2 row,
+		MIB_NOTIFICATION_TYPE type) {
+	static_cast<SingleQueuedInvokation*>(context)->call();
+>>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 }
 
 } // namespace
 
+WindowsIntegration::WindowsIntegration()
+: _routeChanges([=] { requestConnectionCheck(); }) {
+}
+
 void WindowsIntegration::init() {
 	RegisterWalletProtectionProvider();
+	NotifyRouteChange2(
+		AF_UNSPEC,
+		RouteChanged,
+		&_routeChanges,
+		FALSE,
+		&_routeChangesNotification);
 	_powerBroadcastTimer.setCallback([=] {
 		if (_powerState == PowerState::SuspendNotified) {
 			_powerState = PowerState::SuspendSettled;
@@ -93,7 +114,11 @@ void WindowsIntegration::init() {
 	_taskbarCreatedMsgId = RegisterWindowMessage(L"TaskbarButtonCreated");
 }
 
-WindowsIntegration::~WindowsIntegration() = default;
+WindowsIntegration::~WindowsIntegration() {
+	if (_routeChangesNotification) {
+		CancelMibChangeNotify2(_routeChangesNotification);
+	}
+}
 
 ITaskbarList3 *WindowsIntegration::taskbarList() const {
 	return _taskbarList.get();
@@ -262,11 +287,19 @@ bool WindowsIntegration::processEvent(
 				|| _powerState == PowerState::UserResumeNotified) {
 				Core::App().notifySystemSleep();
 			}
+			if (_powerState != PowerState::AutomaticResumeNotified) {
+				requestConnectionCheck();
+			}
 			_powerState = PowerState::AutomaticResumeNotified;
 			_powerBroadcastTimer.callOnce(kPowerBroadcastDebounce);
 		} else if (wParam == PBT_APMRESUMESUSPEND) {
 			if (_powerState == PowerState::Awake) {
 				Core::App().notifySystemSleep();
+			}
+			if (_powerState == PowerState::Awake
+				|| _powerState == PowerState::SuspendNotified
+				|| _powerState == PowerState::SuspendSettled) {
+				requestConnectionCheck();
 			}
 			_powerState = PowerState::UserResumeNotified;
 			_powerBroadcastTimer.callOnce(kPowerBroadcastDebounce);

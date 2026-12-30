@@ -396,6 +396,19 @@ impl NovaContext {
         self.engine.memory_used()
     }
 
+    /// Puts the memory limit on top of what the engine holds now, after a collection: the realm and our own bundle
+    /// are not counted against the scripts that run next, which get the whole limit.
+    pub fn exclude_held_memory(&mut self) {
+        if self.memory_limit == 0 {
+            return;
+        }
+        let _engine = self.account.enter();
+        if self.engine.collect_garbage().is_ok() {
+            let held = self.engine.memory_used();
+            let _ = self.engine.set_memory_limit(held.saturating_add(self.memory_limit));
+        }
+    }
+
     /// Exposes `name(...)` to the sandbox, `name` an identifier; arguments arrive as strings, at most eight.
     pub fn register_function(&mut self, name: &str, function: HostFunction) -> Result<(), JsError> {
         if !identifier(name) {

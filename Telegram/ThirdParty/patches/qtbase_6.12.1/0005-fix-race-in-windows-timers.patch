@@ -1,5 +1,5 @@
 diff --git a/src/corelib/kernel/qeventdispatcher_win.cpp b/src/corelib/kernel/qeventdispatcher_win.cpp
-index 50fed9a00..561830bf7 100644
+index 50fed9a00..f872e3212 100644
 --- a/src/corelib/kernel/qeventdispatcher_win.cpp
 +++ b/src/corelib/kernel/qeventdispatcher_win.cpp
 @@ -85,7 +85,17 @@ void WINAPI QT_WIN_CALLBACK qt_fast_timer_proc(uint timerId, uint /*reserved*/,
@@ -56,11 +56,11 @@ index 50fed9a00..561830bf7 100644
      } else {
 -        KillTimer(internalHwnd, t->timerId);
 +        KillTimer(internalHwnd, tTimerId);
-+    }
+     }
 +    if (tUseFastTimer && !t->inTimerEvent) {
 +        // sendTimerEvent locks the mutex in case of t->inTimerEvent.
 +        t->fastTimerMutex.lock();
-     }
++    }
 +    // Upon fastTimerMutex unlock qt_fast_timer_proc may delete 't'.
      t->timerId = -1;
 -    if (!t->inTimerEvent)
@@ -77,8 +77,7 @@ index 50fed9a00..561830bf7 100644
          delete t;
  }
  
-@@ -417,15 +445,28 @@ void QEventDispatcherWin32Private::sendTimerEvent(int timerId)
-         calculateNextTimeout(t, qt_msectime());
+@@ -418,14 +446,27 @@ void QEventDispatcherWin32Private::sendTimerEvent(int timerId)
  
          QTimerEvent e(t->timerId);
 +
@@ -107,29 +106,26 @@ index 50fed9a00..561830bf7 100644
      }
  }
  
-@@ -896,7 +937,9 @@ bool QEventDispatcherWin32::event(QEvent *e)
+@@ -896,7 +937,8 @@ bool QEventDispatcherWin32::event(QEvent *e)
  
              // timer could have been removed
              if (t->timerId == -1) {
 -                delete t;
-+                if (t->fastTimerId == 0) {
++                if (t->fastTimerId == 0)
 +                    delete t;
-+                }
              } else {
                  if (t->interval == 0 && t->inTimerEvent) {
                      // post the next zero timer event as long as the timer was not restarted
 diff --git a/src/corelib/kernel/qeventdispatcher_win_p.h b/src/corelib/kernel/qeventdispatcher_win_p.h
-index 91f0e960d..e1f7138d3 100644
+index 91f0e960d..38ce84683 100644
 --- a/src/corelib/kernel/qeventdispatcher_win_p.h
 +++ b/src/corelib/kernel/qeventdispatcher_win_p.h
-@@ -20,6 +20,7 @@
+@@ -19,4 +19,5 @@
+ #include "QtCore/qabstracteventdispatcher.h"
  #include "QtCore/qt_windows.h"
  #include "QtCore/qhash.h"
- #include "QtCore/qatomic.h"
 +#include "QtCore/qmutex.h"
- 
- #include "qabstracteventdispatcher_p.h"
- 
+ #include "QtCore/qatomic.h"
 @@ -93,6 +94,7 @@ struct WinTimerInfo {                           // internal timer info
      int timerId;
      Qt::TimerType timerType;

@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_chat_participants.h"
 #include "apiwrap.h"
+#include "base/timer_rpl.h"
 #include "chat_helpers/stickers_emoji_pack.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
@@ -41,6 +42,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Mogram::Badges {
 [[nodiscard]] bool HasProfileVerification(UserData *user);
 } // namespace Mogram::Badges
+
+#include <QtCore/QDate>
 
 namespace Info {
 namespace Profile {
@@ -890,9 +893,13 @@ rpl::producer<QString> BirthdayValueText(
 		if (!value) {
 			return rpl::single(QString());
 		}
-		return Data::IsBirthdayTodayValue(
-			value
-		) | rpl::map([=](bool today) {
+		return rpl::single() | rpl::then(
+			base::timer_each(60 * crl::time(1000))
+		) | rpl::map([] {
+			return QDate::currentDate();
+		}) | rpl::distinct_until_changed(
+		) | rpl::map([=] {
+			const auto today = Data::IsBirthdayToday(value);
 			auto text = Data::BirthdayText(value, fullMonth);
 			if (const auto age = Data::BirthdayAge(value)) {
 				text = (today
@@ -913,7 +920,7 @@ rpl::producer<QString> BirthdayValueText(
 					text);
 			}
 			return text;
-		});
+		}) | rpl::distinct_until_changed();
 	}) | rpl::flatten_latest();
 }
 

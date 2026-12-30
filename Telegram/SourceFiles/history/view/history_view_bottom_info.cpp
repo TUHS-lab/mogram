@@ -88,6 +88,42 @@ namespace {
 		time);
 }
 
+[[nodiscard]] QString ElideAuthor(const QString &author, int width) {
+	return (!author.isEmpty() && st::msgDateFont->width(author) > width)
+		? st::msgDateFont->elided(author, width)
+		: author;
+}
+
+void FillDates(BottomInfo::Data &data, not_null<const Element*> view) {
+	using Flag = BottomInfo::Data::Flag;
+	const auto item = view->data();
+
+	data.date = view->dateTime();
+	if (const auto editedDate = view->displayedEditDate()) {
+		data.flags |= Flag::Edited;
+		if (item->history()->session().messagePrimaryEditedDate()) {
+			data.flags |= Flag::EditedPrimary;
+			data.editedDate = base::unixtime::parse(editedDate);
+		}
+	}
+	if (IsAnchoredEphemeral(item)) {
+		data.flags |= Flag::Updated;
+	}
+	const auto forwarded = item->Get<HistoryMessageForwarded>();
+	if (!forwarded) {
+		return;
+	} else if (forwarded->savedFromMsgId && forwarded->savedFromDate) {
+		data.date = base::unixtime::parse(forwarded->savedFromDate);
+		data.flags |= Flag::ForwardedDate;
+	} else if (forwarded->originalDate
+		&& (view->context() == Context::SavedSublist
+			|| item->history()->peer->isSelf())
+		&& !item->externalReply()) {
+		data.date = base::unixtime::parse(forwarded->originalDate);
+		data.flags |= Flag::ForwardedDate;
+	}
+}
+
 } // namespace
 
 struct BottomInfo::Effect {
@@ -95,6 +131,27 @@ struct BottomInfo::Effect {
 	mutable QImage image;
 	EffectId id = 0;
 };
+
+bool BottomInfo::Data::showsEditedDate() const {
+	return (flags & Flag::EditedPrimary)
+		&& !(flags & Flag::Updated)
+		&& !(flags & Flag::ForwardedDate);
+}
+
+bool BottomInfo::Data::showsLongDate() const {
+	return showsEditedDate()
+		|| (flags & (Flag::ForwardedDate | Flag::FullDate));
+}
+
+int64 BottomInfo::Data::shownMinute() const {
+	const auto &shown = showsEditedDate() ? editedDate : date;
+	if (!shown.isValid()) {
+		return 0;
+	}
+	const auto time = shown.time();
+	const auto hours = shown.date().toJulianDay() * 24 + time.hour();
+	return hours * 60 + time.minute();
+}
 
 BottomInfo::BottomInfo(
 	not_null<::Data::Reactions*> reactionsOwner,
@@ -112,6 +169,12 @@ void BottomInfo::update(Data &&data, int availableWidth) {
 	if (width() > 0) {
 		resizeGetHeight(std::min(maxWidth(), availableWidth));
 	}
+}
+
+int BottomInfo::fitNameLine(int availableWidth) {
+	_nameLineWidth = availableWidth;
+	fitDateText();
+	return maxWidth();
 }
 
 int BottomInfo::countEffectMaxWidth() const {
@@ -264,7 +327,11 @@ ClickHandlerPtr BottomInfo::replayEffectLink(
 }
 
 bool BottomInfo::isSignedAuthorElided() const {
-	return _authorElided;
+	return (_shownAuthor != _data.author);
+}
+
+int64 BottomInfo::shownMinute() const {
+	return _data.shownMinute();
 }
 
 void BottomInfo::paint(
@@ -510,21 +577,68 @@ QSize BottomInfo::countCurrentSize(int newWidth) {
 }
 
 void BottomInfo::layout() {
+	_compactDate = false;
+	if (_data.flags & Data::Flag::NameLine) {
+		_shownAuthorLimit = st::nameLineSignatureMaxWidth;
+		_shownAuthor = ElideAuthor(_data.author, _shownAuthorLimit);
+	}
 	layoutDateText();
 	layoutViewsText();
 	layoutRepliesText();
 	layoutEffectText();
 	initDimensions();
+
+	if (_data.flags & Data::Flag::NameLine) {
+		const auto advance = [](const QString &text) {
+			return st::msgDateFont->metrics().horizontalAdvance(text);
+		};
+		_fullWidth = maxWidth();
+		_fullAuthorWidth = (_data.flags & Data::Flag::Imported)
+			? 0
+			: int(advance(_shownAuthor));
+		_compactDateSaves = _data.showsLongDate()
+			? int(advance(dateText(false)) - advance(dateText(true)))
+			: 0;
+		fitDateText();
+	}
 }
 
-void BottomInfo::layoutDateText() {
-	const auto updated = (_data.flags & Data::Flag::Updated);
-	const auto editedPrimary = !updated
-		&& (_data.flags & Data::Flag::EditedPrimary)
-		&& !(_data.flags & Data::Flag::ForwardedDate);
-	const auto edited = editedPrimary
-		? QString()
-		: updated
+void BottomInfo::fitDateText() {
+	if (!_nameLineWidth) {
+		return;
+	}
+	const auto authorMaxWidth = st::nameLineSignatureMaxWidth;
+	const auto useful = std::min(_fullAuthorWidth, authorMaxWidth / 2);
+	const auto authorLeft = [&](bool compact) {
+		const auto width = _fullWidth - (compact ? _compactDateSaves : 0);
+		return _fullAuthorWidth - std::max(width - _nameLineWidth, 0);
+	};
+	const auto compact = (_compactDateSaves > 0)
+		&& (authorLeft(false) < useful);
+	const auto left = authorLeft(compact);
+	const auto limit = (left == _fullAuthorWidth)
+		? authorMaxWidth
+		: (left < useful)
+		? 0
+		: left;
+	const auto author = (_shownAuthorLimit == limit)
+		? _shownAuthor
+		: ElideAuthor(_data.author, limit);
+	_shownAuthorLimit = limit;
+	if (_compactDate != compact || _shownAuthor != author) {
+		_compactDate = compact;
+		_shownAuthor = author;
+		layoutDateText();
+		initDimensions();
+	}
+}
+
+QString BottomInfo::dateText(bool compact) const {
+	const auto editedPrimary = _data.showsEditedDate();
+	if (editedPrimary && !compact) {
+		return FormatEditedDate(_data.date, _data.editedDate);
+	}
+	const auto mark = (_data.flags & Data::Flag::Updated)
 		? (tr::lng_ephemeral_updated(tr::now) + ' ')
 		: (_data.flags & Data::Flag::Edited)
 		? (Mogram::Settings::Bool(u"chats.edited_pencil"_q)
@@ -535,6 +649,7 @@ void BottomInfo::layoutDateText() {
 		: _data.scheduleRepeatPeriod
 		? (SchedulePeriodText(_data.scheduleRepeatPeriod) + ' ')
 		: QString();
+<<<<<<< HEAD
 	const auto deletedMark = (_data.flags & Data::Flag::Deleted)
 		? (QString::fromUtf8("удалено") + ' ')
 		: QString();
@@ -546,15 +661,25 @@ void BottomInfo::layoutDateText() {
 			& (Data::Flag::ForwardedDate | Data::Flag::FullDate))
 		? Ui::FormatDateTimeSavedFrom(_data.date)
 		: Mogram::Misc::FormatMessageTime(_data.date.time())));
+=======
+	const auto &shown = editedPrimary ? _data.editedDate : _data.date;
+	return mark + ((_data.showsLongDate() && !compact)
+		? Ui::FormatDateTimeSavedFrom(shown)
+		: QLocale().toString(shown.time(), QLocale::ShortFormat));
+}
+
+void BottomInfo::layoutDateText() {
+	const auto author = _data.author;
+	const auto prefix = !author.isEmpty() ? u", "_q : QString();
+	const auto date = dateText(_compactDate);
+>>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 	const auto afterAuthor = prefix + date;
-	const auto afterAuthorWidth = st::msgDateFont->width(afterAuthor);
-	const auto authorWidth = st::msgDateFont->width(author);
-	const auto maxWidth = st::maxSignatureSize;
-	_authorElided = !author.isEmpty()
-		&& (authorWidth + afterAuthorWidth > maxWidth);
-	const auto name = _authorElided
-		? st::msgDateFont->elided(author, maxWidth - afterAuthorWidth)
-		: author;
+	if (!(_data.flags & Data::Flag::NameLine)) {
+		_shownAuthor = ElideAuthor(
+			author,
+			st::maxSignatureSize - st::msgDateFont->width(afterAuthor));
+	}
+	const auto name = _shownAuthor;
 	const auto full = (_data.flags & Data::Flag::Sponsored)
 		? QString()
 		: (_data.flags & Data::Flag::Imported)
@@ -703,10 +828,13 @@ BottomInfo::Data BottomInfoDataFromMessage(not_null<Message*> message) {
 	const auto item = message->data();
 
 	auto result = BottomInfo::Data();
-	result.date = message->dateTime();
+	FillDates(result, message);
 	result.effectId = item->effectId();
 	if (message->hasOutLayout()) {
 		result.flags |= Flag::OutLayout;
+	}
+	if (message->bubbleless()) {
+		result.flags |= Flag::NameLine;
 	}
 	if (message->context() == Context::Replies) {
 		result.flags |= Flag::RepliesContext;
@@ -731,6 +859,7 @@ BottomInfo::Data BottomInfoDataFromMessage(not_null<Message*> message) {
 			}
 		}
 	}
+<<<<<<< HEAD
 	// Бейдж плагина встаёт перед подписью автора, рядом со временем.
 	if (const auto badge = Mogram::Plugins::MessageBadge(item);
 		!badge.isEmpty()) {
@@ -751,6 +880,8 @@ BottomInfo::Data BottomInfoDataFromMessage(not_null<Message*> message) {
 	if (IsAnchoredEphemeral(item)) {
 		result.flags |= Flag::Updated;
 	}
+=======
+>>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 	if (const auto views = item->Get<HistoryMessageViews>()) {
 		if (views->views.count >= 0) {
 			result.views = views->views.count;
@@ -800,24 +931,17 @@ BottomInfo::Data BottomInfoDataFromMessage(not_null<Message*> message) {
 			result.flags |= Flag::Silent;
 		}
 	}
-	if (!forwarded) {
-		return result;
-	}
-	if (forwarded->savedFromMsgId && forwarded->savedFromDate) {
-		result.date = base::unixtime::parse(forwarded->savedFromDate);
-		result.flags |= Flag::ForwardedDate;
-	} else if (forwarded->originalDate
-		&& (message->context() == Context::SavedSublist
-			|| item->history()->peer->isSelf())
-		&& !item->externalReply()) {
-		result.date = base::unixtime::parse(forwarded->originalDate);
-		result.flags |= Flag::ForwardedDate;
-	}
 	// We don't want to pass and update it in Data for now.
 	//if (item->unread()) {
 	//	result.flags |= Flag::Unread;
 	//}
 	return result;
+}
+
+int64 BottomInfoMinuteFromView(not_null<const Element*> view) {
+	auto data = BottomInfo::Data();
+	FillDates(data, view);
+	return data.shownMinute();
 }
 
 } // namespace HistoryView
