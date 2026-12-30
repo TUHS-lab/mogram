@@ -2124,17 +2124,6 @@ auto TopBar::effectiveCollectible() const
 		: _peer->emojiStatusId().collectible;
 }
 
-bool TopBar::clipTouchesRoundedCorners(const QRect &clip) const {
-	if (!_roundEdges || _wrap.current() == Wrap::Side) {
-		return false;
-	}
-	// Mogram: радиус шапки 32, иначе при частичной перерисовке (наведение,
-	// ripple) участок углов рисуется квадратным и торчит «уголком».
-	constexpr auto radius = 32;
-	return (clip.top() < radius)
-		&& ((clip.left() < radius) || (clip.right() >= width() - radius));
-}
-
 void TopBar::paintEdges(
 		QPainter &p,
 		const QRect &clip,
@@ -3200,22 +3189,9 @@ void TopBar::paintEvent(QPaintEvent *e) {
 		const auto y = (height()
 			- _cachedGradient.height() / style::DevicePixelRatio())
 				/ 2;
-		if (clipTouchesRoundedCorners(clipBounds)) {
-			// Mogram: радиус 32.
-			constexpr auto radius = 32;
-			const auto clipPath = HeaderShape(
-				QRectF(rect()),
-				(_wrap.current() == Wrap::Side)
-					? double(radius)
-					: double(style::ConvertScale(28)),
-				radius);
-			auto hq = PainterHighQualityEnabler(p);
-			p.setPen(Qt::NoPen);
-			p.setClipPath(clipPath);
-			p.drawImage(x, y, _cachedGradient);
-		} else {
-			p.drawImage(x, y, _cachedGradient);
-		}
+		// Mogram: обрезка задана в начале отрисовки; второй контур с другим
+		// радиусом оставлял ступеньку в углу после частичной перерисовки.
+		p.drawImage(x, y, _cachedGradient);
 	}
 	if (_patternEmoji && _patternEmoji->ready()) {
 		paintAnimatedPattern(p, clipBounds, geometry);

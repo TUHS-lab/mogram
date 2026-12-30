@@ -164,7 +164,6 @@ protected:
 	void paintEvent(QPaintEvent *e) override;
 
 private:
-	[[nodiscard]] bool clipTouchesRoundedCorners(const QRect &clip) const;
 	void paintEdges(
 		QPainter &p,
 		const QRect &clip,
