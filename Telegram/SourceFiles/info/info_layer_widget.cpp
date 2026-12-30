@@ -368,9 +368,8 @@ QRect LayerWidget::countGeometry(int newWidth) {
 		_contentWrap->setMask(QRegion(
 			body.united(rounded).toFillPolygon().toPolygon(),
 			Qt::WindingFill));
-		// Mogram: карточки, уходящие за низ окна, обрезаются скруглённой
-		// рамкой по их ширине, а не почти прямым углом. Заодно она со
-		// сглаживанием закрывает ступеньки маски по нижним углам.
+		// Mogram: у маски края ступенчатые; тонкое кольцо цвета слоя со
+		// сглаживанием по нижним углам закрывает ступеньки.
 		auto ring = findChild<QWidget*>(
 			u"mog-corner-ring"_q,
 			Qt::FindDirectChildrenOnly);
@@ -383,23 +382,21 @@ QRect LayerWidget::countGeometry(int newWidth) {
 				auto p = QPainter(created);
 				auto hq = PainterHighQualityEnabler(p);
 				const auto r = style::ConvertScale(28);
-				const auto side = style::ConvertScale(11);
-				const auto gap = style::ConvertScale(8);
-				const auto soft = style::ConvertScale(24);
+				const auto in = style::ConvertScale(3);
 				const auto w = created->width();
 				const auto h = created->height();
 				auto outer = QPainterPath();
 				outer.addRoundedRect(QRectF(0, -4 * r, w, h + 4 * r), r, r);
 				auto inner = QPainterPath();
 				inner.addRoundedRect(
-					QRectF(side, -4 * r, w - 2 * side, h + 4 * r - gap),
-					soft,
-					soft);
+					QRectF(in, -4 * r, w - 2 * in, h + 4 * r - in),
+					r - in,
+					r - in);
 				p.fillPath(outer.subtracted(inner), st::dialogsBg);
 			}, created->lifetime());
 			ring = created;
 		}
-		const auto ringHeight = style::ConvertScale(24) + style::ConvertScale(12);
+		const auto ringHeight = style::ConvertScale(28) + style::ConvertScale(6);
 		ring->setGeometry(0, desiredHeight - ringHeight, newWidth, ringHeight);
 		ring->raise();
 		ring->show();
