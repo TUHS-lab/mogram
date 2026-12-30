@@ -314,6 +314,7 @@ void InnerWidget::createProfileTop() {
 	auto blocks = Ui::VerticalBlocks(_top, {
 		.skip = skip,
 		.duration = st::infoSlideDuration,
+		.cards = true, // Mogram: как в чужом профиле, без жирных полос.
 	});
 	Profile::AddDetailsBlocks(
 		blocks,
@@ -325,9 +326,12 @@ void InnerWidget::createProfileTop() {
 
 	blocks.addSeparator();
 	// Layout insertion shows even wrappers whose initial toggle is off.
-	blocks.add(makeGiftsButton())->finishAnimating();
-	blocks.add(makeArchiveButton())->finishAnimating();
-	blocks.add(makeRecentButton())->finishAnimating();
+	// Mogram: подарки, архив и недавние одной карточкой.
+	auto buttons = object_ptr<Ui::VerticalLayout>(_top);
+	buttons->add(makeGiftsButton())->finishAnimating();
+	buttons->add(makeArchiveButton())->finishAnimating();
+	buttons->add(makeRecentButton())->finishAnimating();
+	blocks.add({ .widget = std::move(buttons) });
 	Ui::AddSkip(_top, skip);
 
 	finalizeTop(false);
