@@ -45,6 +45,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/stories/info_stories_widget.h"
 #include "info/info_memento.h"
 #include "lang/lang_keys.h"
+#include "mtproto/mtproto_dc_options.h"
 #include "main/main_account.h"
 #include "main/main_app_config.h"
 #include "main/main_domain.h"
@@ -356,17 +357,18 @@ public:
 	AccountMenuItem(
 		not_null<Ui::Menu::Menu*> menu,
 		const style::Menu &st,
-		not_null<QAction*> action,
+		const QString &text,
+		Fn<void()> callback,
 		not_null<UserData*> user,
 		bool active)
-	: Action(menu, st, action, nullptr, nullptr)
+	: Action(menu, st, text, std::move(callback), nullptr, nullptr)
 	, _user(user)
 	, _active(active) {
 	}
 
 private:
 	void paintEvent(QPaintEvent *e) override {
-		auto p = Painter(this);
+		auto p = QPainter(this);
 		const auto selected = isSelected();
 		paintBackground(p, selected);
 		RippleButton::paintRipple(p, 0, 0);
@@ -497,7 +499,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		auto p = Painter(this);
+		auto p = QPainter(this);
 		st::usernamesReorderIcon.paintInCenter(p, rect());
 	}
 	void mousePressEvent(QMouseEvent *e) override {
@@ -1694,18 +1696,16 @@ not_null<Ui::RpWidget*> MainMenu::createDockBar(QWidget *parent, int side) {
 			}
 			const auto user = other->session().user();
 			const auto raw = (*menu)->menu();
-			const auto action = Ui::Menu::CreateAction(
-				raw,
-				user->name(),
-				[=] {
+			const auto callback = [=] {
 					if (other != current) {
 						Core::App().domain().maybeActivate(other);
 					}
-				});
+				};
 			(*menu)->addAction(base::make_unique_q<AccountMenuItem>(
 				raw,
 				raw->st(),
-				action,
+				user->name(),
+				callback,
 				user,
 				other == current));
 		}

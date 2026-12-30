@@ -4132,7 +4132,7 @@ FullMsgId ApiWrap::forwardMessages(
 		if (successCallback) {
 			successCallback();
 		}
-		return;
+		return {};
 	}
 
 	auto &histories = _session->data().histories();
@@ -4545,7 +4545,19 @@ void ApiWrap::sendVoiceMessage(
 		bool video,
 		std::shared_ptr<Media::Encode::VideoSource> videoSource,
 		const SendAction &action) {
-	sendVoiceMessage(result, waveform, duration, video, action, {});
+	const auto caption = TextWithTags();
+	const auto to = FileLoadTaskOptions(action);
+	_fileLoader->addTask(
+		std::make_unique<FileLoadTask>(FileLoadTask::VoiceArgs{
+			.session = &session(),
+			.voice = result,
+			.duration = duration,
+			.waveform = waveform,
+			.video = video,
+			.videoSource = std::move(videoSource),
+			.to = to,
+			.caption = caption,
+		}));
 }
 
 void ApiWrap::sendVoiceMessage(
@@ -4563,7 +4575,6 @@ void ApiWrap::sendVoiceMessage(
 			.duration = duration,
 			.waveform = waveform,
 			.video = video,
-			.videoSource = std::move(videoSource),
 			.to = to,
 			.caption = caption,
 		}));

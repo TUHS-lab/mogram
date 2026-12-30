@@ -38,6 +38,11 @@ public:
 		return nullptr;
 	}
 
+	// Mogram: перенос уже показанной секции не анимируется.
+	[[nodiscard]] virtual bool instant() const {
+		return false;
+	}
+
 	[[nodiscard]] virtual Data::ForumTopic *topicForRemoveRequests() const {
 		return nullptr;
 	}

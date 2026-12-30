@@ -143,9 +143,10 @@ public:
 	AppIconMenuItem(
 		not_null<Ui::Menu::Menu*> menu,
 		const style::Menu &st,
-		not_null<QAction*> action,
+		const QString &text,
+		Fn<void()> callback,
 		QImage image)
-	: Action(menu, st, action, nullptr, nullptr)
+	: Action(menu, st, text, std::move(callback), nullptr, nullptr)
 	, _image(std::move(image)) {
 	}
 
@@ -175,7 +176,7 @@ private:
 		p.drawText(
 			QRect(left, 0, width() - left - menu.itemPadding.right(), height()),
 			Qt::AlignVCenter | Qt::AlignLeft,
-			action()->text());
+			text());
 	}
 
 	QImage _image;
@@ -1264,7 +1265,8 @@ void ShowColorBox(const QString &title, const QString &key) {
 					(*menu)->addAction(base::make_unique_q<AppIconMenuItem>(
 						raw,
 						raw->st(),
-						Ui::Menu::CreateAction(raw, entry.choices[i], Fn<void()>(choose)),
+						entry.choices[i],
+						Fn<void()>(choose),
 						Mogram::Misc::AppIconImage(i)));
 					continue;
 				}
@@ -3648,7 +3650,7 @@ namespace {
 		{ &st::menuIconToMainMenu, QString::fromUtf8("➡️") },
 		{ &st::menuIconTradable, QString::fromUtf8("📈") },
 		{ &st::menuIconTransparent, QString::fromUtf8("🔘") },
-		{ &st::menuIconTTLAny, QString::fromUtf8("⏳") },
+		{ &st::menuIconTTL, QString::fromUtf8("⏳") },
 		{ &st::menuIconUnarchive, QString::fromUtf8("📁") },
 		{ &st::menuIconUnblock, QString::fromUtf8("✅") },
 		{ &st::menuIconUnfave, QString::fromUtf8("❌") },

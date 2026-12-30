@@ -1,4 +1,5 @@
 #include "mogram/ui/mogram_box_parts.h"
+#include "history/view/reactions/history_view_reactions_selector_keyboard.h" // Mogram
 #include "mogram/feed/mogram_feed.h"
 
 #include "boxes/peer_list_box.h"
@@ -74,7 +75,7 @@ QString Text(const char *value) {
 	return QString::fromUtf8(Lang::Tr(value));
 }
 
-void PaintFocus(Painter &p, not_null<QWidget*> parent, QWidget *control) {
+void PaintFocus(QPainter &p, not_null<QWidget*> parent, QWidget *control) {
 	if (!control || !control->hasFocus() || control->isHidden()) {
 		return;
 	}
@@ -663,7 +664,7 @@ int PostRow::resizeGetHeight(int newWidth) {
 }
 
 void PostRow::paintEvent(QPaintEvent *event) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	// Карточка поста лежит на фоне чата: углы прозрачные.
 	{
 		auto hq = PainterHighQualityEnabler(p);
@@ -702,8 +703,14 @@ void PostRow::paintEvent(QPaintEvent *event) {
 	});
 	p.setFont(st::feedMetaFont);
 	p.setPen(st::windowSubTextFg);
-	p.drawTextRight(left, dateY, width(), st::feedMetaFont->elided(
-		_date, std::max(0, width() - 2 * left)));
+	const auto date = st::feedMetaFont->elided(
+		_date, std::max(0, width() - 2 * left));
+	p.drawText(
+		style::RightToLeft()
+			? left
+			: width() - left - st::feedMetaFont->width(date),
+		dateY + st::feedMetaFont->ascent,
+		date);
 	p.setPen(st::windowFg);
 	if (_mediaHeight) {
 		const auto area = myrtlrect(left, _mediaTop, _mediaWidth, _mediaHeight);
@@ -1222,7 +1229,7 @@ FeedSection::FeedSection(
 		control->installEventFilter(this);
 	}
 	_empty->paintRequest() | rpl::on_next([=] {
-		auto p = Painter(_empty);
+		auto p = QPainter(_empty);
 		{
 			// Пустая лента: подсказка на карточке поверх фона чата.
 			auto card = _emptyTitle->geometry().united(_emptyHint->geometry());
@@ -1239,7 +1246,7 @@ FeedSection::FeedSection(
 		PaintFocus(p, _empty, _emptyAction);
 	}, _empty->lifetime());
 	_content->paintRequest() | rpl::on_next([=] {
-		auto p = Painter(_content.data());
+		auto p = QPainter(_content.data());
 		PaintFocus(p, _content.data(), _older.data());
 	}, _content->lifetime());
 	style::PaletteChanged() | rpl::on_next([=] {
@@ -1361,7 +1368,7 @@ void FeedSection::paintEvent(QPaintEvent *event) {
 		controller()->defaultChatTheme().get(),
 		this,
 		event->rect());
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	{
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);

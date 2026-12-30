@@ -169,32 +169,6 @@ void FileLoader::finishWithBytes(const QByteArray &data) {
 	notifyFinished();
 }
 
-void FileLoader::notifyFinished() {
-	// Mogram: JPEG с цветовым профилем декодируется до 100+ мс, не на главном потоке.
-	if (base::take(_decodeImageInBackground)
-		&& _imageData.isNull()
-		&& _locationType == UnknownFileLocation
-		&& !_data.isEmpty()) {
-		auto bytes = _loadSize ? _data.left(_loadSize) : _data;
-		crl::async([
-			=,
-			bytes = std::move(bytes),
-			guard = _imageDecoding.make_guard()
-		]() mutable {
-			auto read = Images::Read({ .content = std::move(bytes) });
-			crl::on_main(std::move(guard), [=, read = std::move(read)] {
-				_imageData = read.image;
-				_imageFormat = read.format;
-				notifyFinished();
-			});
-		});
-		return;
-	}
-	const auto session = _session;
-	_updates.fire_done();
-	session->notifyDownloaderTaskFinished();
-}
-
 QImage FileLoader::imageData() const {
 	if (_imageData.isNull()
 		&& !_imageRead
@@ -413,7 +387,6 @@ void FileLoader::cancel() {
 void FileLoader::cancel(FailureReason fail) {
 	const auto started = (currentOffset() > 0);
 
-	_imageDecoding = nullptr;
 	cancelHook();
 
 	_cancelled = true;

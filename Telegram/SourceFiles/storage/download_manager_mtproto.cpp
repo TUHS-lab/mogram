@@ -37,7 +37,7 @@ constexpr auto kKillSessionTimeout = 15 * crl::time(1000);
 constexpr auto kStartSessionsCount = 1;
 constexpr auto kMaxSessionsCount = 8;
 constexpr auto kMaxTaskDataParts = 2 * kMaxSessionsCount
-	* (kMaxWaitedInSession / kDownloadPartSize);
+	* 32; // Mogram: верхняя граница MaxWaitedInSession() в частях
 constexpr auto kMaxTrackedSessionRemoves = 64;
 constexpr auto kRetryAddSessionTimeout = 8 * crl::time(1000);
 constexpr auto kRetryAddSessionSuccesses = 3;

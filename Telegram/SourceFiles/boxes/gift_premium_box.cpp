@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/gift_premium_box.h"
 
+#include "ui/painter.h" // Mogram
 #include "api/api_premium.h"
 #include "apiwrap.h"
 #include "base/unixtime.h"

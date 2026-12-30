@@ -266,7 +266,7 @@ void PaintProfileMark(
 		QImage::Format_ARGB32_Premultiplied);
 	image.setDevicePixelRatio(ratio);
 	image.fill(Qt::transparent);
-	auto p = Painter(&image);
+	auto p = QPainter(&image);
 	p.setPen(Qt::white);
 	name.drawElided(p, padding, padding, available);
 	p.end();
@@ -402,7 +402,7 @@ void SaveProfileLook(
 		QImage::Format_ARGB32_Premultiplied);
 	result.setDevicePixelRatio(ratio);
 	result.fill(Qt::transparent);
-	auto p = Painter(&result);
+	auto p = QPainter(&result);
 	auto hq = PainterHighQualityEnabler(p);
 	Mogram::BoxParts::PaintCard(p, QRect(0, 0, width, height));
 	p.save();

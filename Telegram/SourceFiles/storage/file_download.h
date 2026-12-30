@@ -159,7 +159,6 @@ protected:
 	void cancel(FailureReason failed);
 
 	void notifyAboutProgress();
-	void notifyFinished();
 
 	bool writeResultPart(int64 offset, bytes::const_span buffer);
 	bool finalizeResult();
@@ -192,8 +191,6 @@ protected:
 	base::binary_guard _localLoading;
 	mutable QByteArray _imageFormat;
 	mutable QImage _imageData;
-	bool _decodeImageInBackground = false;
-	base::binary_guard _imageDecoding;
 
 	rpl::lifetime _lifetime;
 	rpl::event_stream<rpl::empty_value, Error> _updates;

@@ -2220,7 +2220,6 @@ BlockPart DetailsFiller::makeInfo() {
 	return BlockPart{
 		.widget = std::move(wrap),
 		.shown = raw->toggledValue(),
-		.bare = false,
 	};
 }
 

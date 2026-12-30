@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "media/player/media_player_dropdown.h"
 
+#include "ui/painter.h" // Mogram
 #include "base/invoke_queued.h"
 #include "base/timer.h"
 #include "lang/lang_keys.h"

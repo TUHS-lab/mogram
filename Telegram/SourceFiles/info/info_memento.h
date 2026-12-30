@@ -171,6 +171,10 @@ public:
 		not_null<Window::SessionController*> controller,
 		const QRect &geometry) override;
 
+	bool instant() const override {
+		return true;
+	}
+
 	object_ptr<WrapWidget> takeContent(
 		QWidget *parent,
 		Wrap wrap);

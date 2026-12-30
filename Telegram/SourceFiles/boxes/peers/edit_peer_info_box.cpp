@@ -878,7 +878,7 @@ object_ptr<Ui::RpWidget> Controller::createDescriptionEdit() {
 		submitDescription();
 	}, field->lifetime());
 
-	_controls.description = result->entity();
+	_controls.description = field;
 	if (_isBot) {
 		TrackBotInfoField(
 			_controls.description,

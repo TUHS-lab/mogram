@@ -1007,22 +1007,6 @@ HighlightRegistry *SectionBuilder::highlights() const {
 	});
 }
 
-void SectionBuilder::registerHighlight(
-		QString id,
-		QWidget *widget,
-		HighlightArgs &&args) {
-	v::match(_context, [&](const WidgetContext &ctx) {
-		if (ctx.highlights && widget) {
-			ctx.highlights->push_back({
-				std::move(id),
-				{ widget, std::move(args) },
-			});
-		}
-	}, [](const SearchContext &) {
-	});
-}
-
-
 not_null<Ui::VerticalLayout*> MogCard(
 		not_null<Ui::VerticalLayout*> outer,
 		style::color outerBg) {

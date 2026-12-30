@@ -289,6 +289,7 @@ void SideBarButton::paintEvent(QPaintEvent *e) {
 			validateIconCache();
 			const auto &cache = _active ? _iconCacheActive : _iconCache;
 			const auto ratio = style::DevicePixelRatio();
+			const auto &icon = computeIcon();
 			const auto dx = (cache.width() / ratio - icon.width()) / 2;
 			const auto dy = (cache.height() / ratio - icon.height()) / 2;
 			p.drawImage(x - dx, y - dy, cache);

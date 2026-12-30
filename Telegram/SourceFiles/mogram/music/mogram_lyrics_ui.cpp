@@ -3,6 +3,7 @@
 // of MOGRAM_NOTICE.md (section 7(b)): keep this notice when copying.
 #include "mogram/music/mogram_lyrics_ui.h"
 
+#include "window/window_columns.h" // Mogram
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "mainwidget.h"
@@ -1412,14 +1413,14 @@ public:
 		_resize = Ui::CreateChild<Ui::ResizeArea>(this);
 		_resize->addMoveLeftCallback([=](int globalLeft) {
 			if (const auto parent = parentWidget()) {
-				Core::App().settings().setThirdColumnWidth(
+				controller->columns().setThirdColumnWidth(
 					parent->mapToGlobal(QPoint(parent->width(), 0)).x()
 						- globalLeft);
 			}
 		});
 		_resize->addMoveFinishedCallback([=] {
-			Core::App().settings().setThirdColumnWidth(std::clamp(
-				Core::App().settings().thirdColumnWidth(),
+			controller->columns().setThirdColumnWidth(std::clamp(
+				controller->columns().thirdColumnWidth(),
 				st::columnMinimalWidthThird,
 				st::columnMaximalWidthThird));
 			Core::App().saveSettingsDelayed();
@@ -1446,7 +1447,7 @@ public:
 			}
 			updateGeometryFromAnchor();
 		}, lifetime());
-		Core::App().settings().thirdColumnWidthChanges(
+		controller->columns().thirdColumnWidthChanges(
 		) | rpl::on_next([=](int) {
 			updateGeometryFromAnchor();
 		}, lifetime());

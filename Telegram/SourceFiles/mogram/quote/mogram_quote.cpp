@@ -968,7 +968,7 @@ struct RatioScope {
 	auto image = QImage(QSize(int(width * dpr), int(height * dpr)), QImage::Format_ARGB32_Premultiplied);
 	image.setDevicePixelRatio(dpr);
 	image.fill(Qt::transparent);
-	Painter p(&image);
+	auto p = QPainter(&image);
 	p.setRenderHint(QPainter::Antialiasing);
 	p.setRenderHint(QPainter::SmoothPixmapTransform);
 	p.setRenderHint(QPainter::TextAntialiasing);

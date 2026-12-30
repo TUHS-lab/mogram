@@ -654,7 +654,7 @@ HistoryWidget::HistoryWidget(
 				&& !_suggestOptions) {
 				return;
 			}
-			Painter p(overlay);
+			auto p = QPainter(overlay);
 			p.translate(-overlay->pos());
 			drawField(p, clip.translated(overlay->pos()));
 		}, overlay->lifetime());

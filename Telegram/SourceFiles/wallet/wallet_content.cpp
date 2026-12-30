@@ -15263,7 +15263,7 @@ void Content::setupBalance() {
 			},
 		});
 	const auto paintInkAndStickers = [=](
-			Painter &p,
+			QPainter &p,
 			const CardFold &fold,
 			QRect clip) {
 		auto hq = PainterHighQualityEnabler(p);
@@ -15307,7 +15307,7 @@ void Content::setupBalance() {
 	_pinnedBalance->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
 		if (!_cardFloat->shown()) {
-			auto p = Painter(_pinnedBalance);
+			auto p = QPainter(_pinnedBalance);
 			paintInkAndStickers(p, cardFold(), clip);
 		}
 	}, _pinnedBalance->lifetime());

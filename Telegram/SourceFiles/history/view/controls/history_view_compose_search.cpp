@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/controls/history_view_compose_search.h"
 
+#include "ui/painter.h" // Mogram
 #include "api/api_messages_search_merged.h"
 #include "base/unixtime.h"
 #include "boxes/peer_list_box.h"

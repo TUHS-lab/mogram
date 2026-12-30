@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/channel_statistics/boosts/giveaway/giveaway_type_row.h"
 
+#include "ui/painter.h" // Mogram
 #include "lang/lang_keys.h"
 #include "ui/effects/credits_graphics.h"
 #include "ui/effects/premium_graphics.h"

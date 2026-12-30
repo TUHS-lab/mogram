@@ -3199,11 +3199,10 @@ void TopBar::paintEvent(QPaintEvent *e) {
 			- _cachedGradient.height() / style::DevicePixelRatio())
 				/ 2;
 		if (clipTouchesRoundedCorners(clipBounds)) {
-			// Mogram: радиус 32, внизу прямо только под музыкой.
+			// Mogram: радиус 32.
 			constexpr auto radius = 32;
 			const auto clipPath = HeaderShape(
-				QRectF(rect()
-					+ QMargins{ 0, 0, 0, music ? radius + 1 : 0 }),
+				QRectF(rect()),
 				(_wrap.current() == Wrap::Side)
 					? double(radius)
 					: double(style::ConvertScale(28)),
