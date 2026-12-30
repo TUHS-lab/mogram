@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="#download"><img src="https://img.shields.io/badge/build-from%20source-0a84ff?style=for-the-badge&labelColor=282828" alt="Build from source"></a>
+  <a href="#download"><img src="https://img.shields.io/badge/download-releases-0a84ff?style=for-the-badge&labelColor=282828" alt="Download"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-8e8e93?style=for-the-badge&labelColor=282828" alt="GPLv3"></a>
   <a href="https://t.me/tuhss"><img src="https://img.shields.io/badge/author-@tuhss-8e8e93?style=for-the-badge&labelColor=282828&logo=telegram&logoColor=white" alt="@tuhss"></a>
 </p>
@@ -41,15 +41,16 @@ Everything lives in one place: **Settings → Mogram Settings**. Details: [docs/
 
 ## Download
 
-There are no ready builds of the latest version: build Mogram yourself for your system. Older archives were removed from the releases because they are outdated.
+Ready builds are on the [releases page](https://github.com/TUHS-lab/mogram/releases/latest).
 
 | System | How to get it |
 |---|---|
-| **Windows x64** | [docs/WINDOWS.md](docs/WINDOWS.md) |
-| **macOS** | one command: [docs/MACOS.md](docs/MACOS.md) |
-| **Linux x86_64** | one command, Docker does the rest: [docs/LINUX.md](docs/LINUX.md) |
+| **Windows x64** | `mogram-win-x64.zip` from [releases](https://github.com/TUHS-lab/mogram/releases/latest) |
+| **Linux x86_64** | `mogram-linux-x64.tar.xz` from [releases](https://github.com/TUHS-lab/mogram/releases/latest); if it is not there yet, build it: [docs/LINUX.md](docs/LINUX.md) |
+| **macOS** | build from source, one command: [docs/MACOS.md](docs/MACOS.md) |
+| **Android** | APK from [Mogram for Android](https://github.com/TUHS-lab/mogram-android/releases/latest) |
 
-Your own build is not signed, so the system may warn you on first launch.
+The builds are not signed by a developer certificate, so the system may warn you on first launch.
 
 ## Plugins
 
