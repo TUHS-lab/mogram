@@ -641,9 +641,12 @@ HistoryWidget::HistoryWidget(
 						0,
 						0,
 						overlay->height());
+					// Mogram: у верхних углов и по бокам панели лента видна,
+					// растворяется она только у самого низа окна.
 					mask.setStops({
 						{ 0., QColor(0, 0, 0, 0) },
-						{ 1., QColor(0, 0, 0, 255) },
+						{ 0.6, QColor(0, 0, 0, 0) },
+						{ 1., QColor(0, 0, 0, 235) },
 					});
 					q.fillRect(overlay->rect(), mask);
 				}
