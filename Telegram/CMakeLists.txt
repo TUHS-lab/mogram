@@ -37,13 +37,9 @@ include(cmake/lib_tgcalls.cmake)
 include(cmake/lib_prisma.cmake)
 include(cmake/lib_fido2.cmake)
 include(cmake/lib_zxcvbn.cmake)
-<<<<<<< HEAD
 include(cmake/mogram_tinyasr.cmake)
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 include(cmake/lib_widget_renderer.cmake)
 include(cmake/lib_widget_sandbox.cmake)
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 include(cmake/td_export.cmake)
 include(cmake/td_gram.cmake)
 include(cmake/td_iv.cmake)
@@ -355,14 +351,10 @@ PRIVATE
     desktop-app::external_auto_updates
     desktop-app::external_openssl
     desktop-app::external_openal
-<<<<<<< HEAD
     mogram::tinyasr
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
     desktop-app::external_opus
     desktop-app::external_tinyasr
     desktop-app::external_tinylid
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
     desktop-app::external_wallet_engine
     desktop-app::external_xxhash
     $<$<OR:$<CONFIG:Debug>,$<AND:$<CONFIG:Release>,$<BOOL:${TDESKTOP_RELEASE_TEST_HARNESS}>>>:desktop-app::external_webrtc>
@@ -3240,12 +3232,8 @@ PRIVATE
     qrc/telegram/picker.qrc
     qrc/telegram/telegram.qrc
     qrc/telegram/sounds.qrc
-<<<<<<< HEAD
     qrc/telegram/asr.qrc
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
     qrc/telegram/tgw.qrc
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
     winrc/Telegram.rc
     winrc/Telegram.manifest
     langs/lang.strings
@@ -3297,7 +3285,6 @@ if (WIN32)
             "Copying d3dcompiler_47.dll for ANGLE."
         VERBATIM
         )
-<<<<<<< HEAD
     endif()
 
     target_link_options(Telegram PRIVATE /PDBPAGESIZE:8192)
@@ -3316,14 +3303,6 @@ if (WIN32)
     target_link_options(Telegram PRIVATE /DELAYLOAD:python${Python3_VERSION_MAJOR}${Python3_VERSION_MINOR}.dll)
 
     if (DESKTOP_APP_WIN7_BASELINE)
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-    endif()
-
-    target_link_options(Telegram PRIVATE /PDBPAGESIZE:8192)
-
-    if (DESKTOP_APP_WIN7_BASELINE)
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
         # The loader reads the subsystem version as the minimal Windows.
         target_link_options(Telegram PRIVATE /SUBSYSTEM:WINDOWS,6.01)
     endif()

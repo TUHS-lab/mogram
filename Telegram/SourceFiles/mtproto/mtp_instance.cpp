@@ -1224,7 +1224,6 @@ ResponseHandler Instance::Private::takeResponseHandler(
 
 void Instance::Private::processCallback(const Response &response) {
 	const auto requestId = response.requestId;
-<<<<<<< HEAD
 	// Хук плагинов (наблюдающий): по методу запроса, в данных ответ сервера или ошибка.
 	if (!response.reply.isEmpty()
 		&& Mogram::Plugins::HookActive(
@@ -1244,32 +1243,7 @@ void Instance::Private::processCallback(const Response &response) {
 			}
 		}
 	}
-	ResponseHandler handler;
-	{
-		QMutexLocker locker(&_parserMapLock);
-		auto it = _parserMap.find(requestId);
-		if (it != _parserMap.cend()) {
-			handler = std::move(it->second);
-			_parserMap.erase(it);
-
-			DEBUG_LOG(("RPC Info: found parser for request %1, trying to parse response...").arg(requestId));
-		}
-	}
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	ResponseHandler handler;
-	{
-		QMutexLocker locker(&_parserMapLock);
-		auto it = _parserMap.find(requestId);
-		if (it != _parserMap.cend()) {
-			handler = std::move(it->second);
-			_parserMap.erase(it);
-
-			DEBUG_LOG(("RPC Info: found parser for request %1, trying to parse response...").arg(requestId));
-		}
-	}
-=======
 	auto handler = takeResponseHandler(requestId);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	if (handler.done || handler.fail) {
 		DEBUG_LOG(("RPC Info: found parser for request %1, trying to parse response...").arg(requestId));
 

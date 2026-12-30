@@ -7,14 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-<<<<<<< HEAD
-#include "ui/unread_badge_paint.h"
-
 #include <array>
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "ui/unread_badge_paint.h"
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "ui/widgets/chat_filters_tabs_mode.h"
 #include "ui/widgets/discrete_sliders.h"
 #include "ui/filter_title_icon.h"
@@ -130,14 +123,8 @@ private:
 	const int _unreadSkip;
 	const int _iconSkip;
 	ChatsFiltersTabsMode _tabsMode = ChatsFiltersTabsMode::TextOnly;
-<<<<<<< HEAD
 	ChatsFiltersHighlight _highlight = ChatsFiltersHighlight::Underline;
-	std::vector<const style::internal::Icon*> _sectionIcons;
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	std::vector<const style::internal::Icon*> _sectionIcons;
-=======
 	std::vector<SectionIcon> _sectionIcons;
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	std::vector<int> _cachedBadgeWidths;
 	int _cachedBadgeHeight = 0;
 	int _lockedFrom = 0;

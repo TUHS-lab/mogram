@@ -46,16 +46,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwidget.h"
 #include "mainwindow.h"
 #include "menu/menu_send.h"
-<<<<<<< HEAD
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "settings/detailed_settings_button.h"
-=======
 #include "platform/platform_file_utilities.h"
 #include "poll/poll_link_box.h"
 #include "poll/poll_link_thumbnail.h"
 #include "poll/poll_media_upload.h"
-#include "settings/detailed_settings_button.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "settings/settings_common.h"
 #include "storage/file_upload.h"
 #include "storage/localimageloader.h"
@@ -919,12 +913,6 @@ void Options::fixAfterErase() {
 
 	const auto last = _list.end() - 1;
 	(*last)->setPlaceholder();
-<<<<<<< HEAD
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	(*last)->showAddIcon(true);
-=======
-	(*last)->showAddIcon(!full());
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	if (last != begin(_list)) {
 		(*(last - 1))->setPlaceholder();
 	}
@@ -984,16 +972,6 @@ void Options::insertOption(
 	}
 	initOptionField(raw->field());
 
-<<<<<<< HEAD
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	if (isAppend) {
-		raw->showAddIcon(true);
-	}
-=======
-	if (isAppend) {
-		raw->showAddIcon(!full());
-	}
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	raw->show(animated);
 	fixShadows();
 	restartReorder();
@@ -1323,25 +1301,12 @@ not_null<Ui::InputField*> CreatePollBox::setupQuestion(
 			st::createPollField,
 			Ui::InputField::Mode::MultiLine,
 			tr::lng_polls_create_question_placeholder()),
-<<<<<<< HEAD
 		st::createPollFieldPadding);
 	InitField(
 		getDelegate()->outerContainer(),
 		question,
 		session,
 		_controller->uiShow());
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-		st::createPollFieldPadding
-			+ QMargins(0, 0, st::defaultComposeFiles.emoji.inner.width, 0));
-	InitField(
-		getDelegate()->outerContainer(),
-		question,
-		session,
-		_controller->uiShow());
-=======
-		st::createPollFieldPadding
-			+ QMargins(0, 0, st::defaultComposeFiles.emoji.inner.width, 0));
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	question->setMaxLength(kQuestionLimit + kErrorLimit);
 	question->setSubmitSettings(Ui::InputField::SubmitSettings::Both);
 

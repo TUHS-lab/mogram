@@ -446,16 +446,8 @@ object_ptr<RpWidget> BoxContent::doTakeInnerWidget() {
 }
 
 void BoxContent::paintEvent(QPaintEvent *e) {
-<<<<<<< HEAD
 	// Mogram: фон и скругления рисует слой окна, поэтому содержимое
 	// не должно быть непрозрачным, иначе углы получаются квадратными.
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	Painter p(this);
-
-=======
-	auto p = QPainter(this);
-
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	if (testAttribute(Qt::WA_OpaquePaintEvent)) {
 		setAttribute(Qt::WA_OpaquePaintEvent, false);
 		update();

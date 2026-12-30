@@ -141,11 +141,7 @@ enum class BadgeType : uchar;
 [[nodiscard]] rpl::producer<BadgeType> BadgeValue(not_null<PeerData*> peer);
 [[nodiscard]] rpl::producer<EmojiStatusId> EmojiStatusIdValue(
 	not_null<PeerData*> peer);
-<<<<<<< HEAD
 // Mogram: статус, который виден в профиле (у групп его нет).
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 [[nodiscard]] rpl::producer<EmojiStatusId> ShownEmojiStatusIdValue(
 	not_null<PeerData*> peer);
 

@@ -111,14 +111,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_layers.h"
 #include "styles/style_media_player.h"
 #include "styles/style_menu_icons.h"
-<<<<<<< HEAD
-#include "mogram/streamer/mogram_streamer.h"
-#include "mogram/appearance/mogram_appearance.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 #include "styles/style_widgets.h"
 #include "styles/style_window.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "mogram/streamer/mogram_streamer.h"
+#include "mogram/appearance/mogram_appearance.h"
 
 #include <QtWidgets/QApplication>
 #include <QtCore/QMimeData>
@@ -4516,9 +4512,11 @@ void InnerWidget::contextMenuEvent(QContextMenuEvent *e) {
 		&& _searchResultsOnlyTitle;
 	_menu = base::make_unique_q<Ui::PopupMenu>(
 		this,
-<<<<<<< HEAD
-		row.fullId ? st::defaultPopupMenu : st::popupMenuExpandedSeparator);
-	// Mogram: localize bulk chat selection menu actions.
+		(supportMenu
+			? st::defaultPopupMenu
+			: resultMenu
+			? st::popupMenuWithIcons
+			: st::popupMenuExpandedSeparator));
 	if (_bulkMode && !row.fullId) {
 		const auto controller = _controller;
 		_menu->addAction(
@@ -4539,10 +4537,12 @@ void InnerWidget::contextMenuEvent(QContextMenuEvent *e) {
 			QString::fromUtf8(Mogram::Lang::Tr("Снять выделение")),
 			[=] { clearBulkSelect(); },
 			&st::menuIconCancel);
+	} else if (supportMenu) {
+		fillSupportSearchMenu(_menu.get());
+	} else if (resultMenu) {
+		fillSearchResultMenu(_menu.get(), row.fullId);
 	} else if (row.fullId) {
-		if (session().supportMode()) {
-			fillSupportSearchMenu(_menu.get());
-		}
+		fillFoundMessageMenu(_menu.get(), row.fullId);
 		const auto pickId = row.fullId;
 		_menu->addAction(
 			tr::lng_selected_forward(tr::now),
@@ -4558,25 +4558,6 @@ void InnerWidget::contextMenuEvent(QContextMenuEvent *e) {
 				: tr::lng_context_select_msg(tr::now),
 			[=] { togglePicked(pickId); },
 			&st::menuIconSelect);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-		row.fullId ? st::defaultPopupMenu : st::popupMenuExpandedSeparator);
-	if (row.fullId) {
-		if (session().supportMode()) {
-			fillSupportSearchMenu(_menu.get());
-		}
-=======
-		(supportMenu
-			? st::defaultPopupMenu
-			: resultMenu
-			? st::popupMenuWithIcons
-			: st::popupMenuExpandedSeparator));
-	if (supportMenu) {
-		fillSupportSearchMenu(_menu.get());
-	} else if (resultMenu) {
-		fillSearchResultMenu(_menu.get(), row.fullId);
-	} else if (row.fullId) {
-		fillFoundMessageMenu(_menu.get(), row.fullId);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	} else {
 		const auto addAction = Ui::Menu::CreateAddActionCallback(_menu);
 		if (const auto history = row.key.history()) {

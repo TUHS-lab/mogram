@@ -30,21 +30,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "menu/menu_mark_as_read.h"
 #include "settings/sections/settings_folders.h"
 #include "storage/storage_media_prepare.h"
-<<<<<<< HEAD
-#include "api/api_chat_filters.h"
-#include "apiwrap.h"
-#include "styles/style_widgets.h"
-#include "styles/style_window.h"
-#include "styles/style_window_main_menu.h"
-#include "mogram/settings/mogram_settings.h"
-#include "styles/style_menu_icons.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "api/api_chat_filters.h"
-#include "apiwrap.h"
-#include "styles/style_widgets.h"
-#include "styles/style_window.h"
-#include "styles/style_menu_icons.h"
-=======
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/wrap/slide_wrap.h"
@@ -60,7 +45,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_main_menu.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "styles/style_window_main_menu.h"
+#include "mogram/settings/mogram_settings.h"
 
 #include <QtGui/QtEvents>
 

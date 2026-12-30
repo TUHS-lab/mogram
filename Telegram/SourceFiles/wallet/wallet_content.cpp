@@ -506,17 +506,11 @@ public:
 		const CardFold &fold,
 		not_null<QWidget*> paintOwner);
 	void liftForeground();
-<<<<<<< HEAD
 	void setupArtwork(uint64 user, bool local, Fn<void()> changed = {});
 	void setPreviewArtwork(QImage image);
 	void setPreviewContrast(int value);
 	[[nodiscard]] bool hasArtwork() const;
-	void paintForeground(Painter &p, const CardFold &fold);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	void paintForeground(Painter &p, const CardFold &fold);
-=======
 	void paintForeground(QPainter &p, const CardFold &fold);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	void invalidateCache();
 	[[nodiscard]] rpl::producer<> invalidations() const;
 	void followCursor();
@@ -14188,8 +14182,7 @@ void Card::paintForeground(QPainter &p, const CardFold &fold) {
 	p.restore();
 }
 
-<<<<<<< HEAD
-void Card::paintContent(Painter &p, float64 angle) {
+void Card::paintContent(QPainter &p, float64 angle) {
 	const auto rect = QRect(QPoint(), restRect().size());
 	const auto &artwork = this->artwork();
 	if (artwork.isNull() || rect.isEmpty()) {
@@ -14221,13 +14214,6 @@ void Card::paintContent(Painter &p, float64 angle) {
 		p.fillRect(rect, shade);
 		p.restore();
 	}
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-void Card::paintContent(Painter &p, float64 angle) {
-	_look.paint(p, QRect(QPoint(), restRect().size()), angle);
-=======
-void Card::paintContent(QPainter &p, float64 angle) {
-	_look.paint(p, QRect(QPoint(), restRect().size()), angle);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	if (!_lifted) {
 		paintFace(p);
 	}

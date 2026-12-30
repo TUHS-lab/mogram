@@ -9,14 +9,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "ui/chat/chat_style.h"
 #include "ui/chat/torn_edge.h"
-<<<<<<< HEAD
-#include "ui/painter.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 #include "ui/image/image_prepare.h"
 #include "ui/cached_round_corners.h"
+#include "ui/painter.h"
 
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "styles/style_chat.h"
 #include "styles/style_chat_style.h"
 
@@ -541,7 +537,6 @@ void FinishBubblePatternOnMain(not_null<BubblePattern*> pattern) {
 		QImage::Format_ARGB32_Premultiplied);
 }
 
-<<<<<<< HEAD
 QPainterPath SquirclePath(
 		QRectF rect,
 		float64 radius,
@@ -555,8 +550,8 @@ QPainterPath SquirclePath(
 	AddSquircleCorner(result, rect.topLeft(), { 0., -1. }, { 1., 0. }, corner, false);
 	result.closeSubpath();
 	return result;
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
+}
+
 BubbleRounding BubbleRoundingForPiece(
 		BubbleRounding rounding,
 		bool fromTop,
@@ -568,7 +563,6 @@ BubbleRounding BubbleRoundingForPiece(
 		rounding.bottomLeft = rounding.bottomRight = Corner::None;
 	}
 	return rounding;
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 }
 
 void PaintBubble(QPainter &p, const SimpleBubble &args) {

@@ -105,7 +105,6 @@ private:
 	void restoreState(not_null<Memento*> memento);
 	void setupTabsStripFloat();
 	void updateTabsStripFloatGeometry();
-	void setupStickyMusic();
 	[[nodiscard]] auto swipeTabsFinishData(
 		Ui::Controls::SwipeHandlerInitData data)
 	-> Ui::Controls::SwipeHandlerFinishData;
@@ -116,7 +115,6 @@ private:
 	base::weak_qptr<Ui::RpWidget> _pinnedToTop;
 	base::weak_qptr<Ui::RpWidget> _pinnedToBottom;
 	base::unique_qptr<Ui::RpWidget> _tabsStripFloat;
-	base::unique_qptr<Ui::RpWidget> _stickyMusic;
 	base::weak_qptr<TabsHost> _tabsHost;
 	base::weak_qptr<Ui::RpWidget> _tabsStrip;
 	bool _nativeProfile = false;

@@ -9,38 +9,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "core/application.h"
 #include "core/core_settings.h"
-<<<<<<< HEAD
-#include "data/data_document.h"
-#include "data/data_file_origin.h"
-#include "data/data_session.h"
-#include "main/main_session.h"
-#include "media/audio/media_audio_ffmpeg_loader.h"
-#include "media/audio/media_audio_loaders.h"
-#include "media/audio/media_audio_track.h"
-#include "media/audio/media_child_ffmpeg_loader.h"
-#include "media/streaming/media_streaming_utility.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "media/audio/media_audio_ffmpeg_loader.h"
-#include "media/audio/media_child_ffmpeg_loader.h"
-#include "media/audio/media_audio_loaders.h"
-#include "media/audio/media_audio_track.h"
-#include "media/media_common.h"
-#include "media/streaming/media_streaming_utility.h"
-#include "webrtc/webrtc_environment.h"
-#include "data/data_document.h"
-#include "data/data_file_origin.h"
-#include "data/data_session.h"
-#include "core/application.h"
-#include "core/core_settings.h"
-#include "main/main_session.h"
-=======
 #include "media/audio/media_audio_ffmpeg_loader.h"
 #include "media/audio/media_audio_loaders.h"
 #include "media/audio/media_audio_track.h"
 #include "media/audio/media_child_ffmpeg_loader.h"
 #include "media/streaming/media_streaming_utility.h"
 #include "media/media_audio_waveform.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "media/media_common.h"
 #include "ui/chat/attach/attach_prepare.h"
 #include "webrtc/webrtc_environment.h"
@@ -65,13 +39,7 @@ constexpr auto kSuppressRatioSong = 0.05;
 QMutex AudioMutex;
 auto AudioDevice = (ALCdevice*)nullptr;
 auto AudioContext = (ALCcontext*)nullptr;
-<<<<<<< HEAD
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-ALCdevice *AudioDevice = nullptr;
-ALCcontext *AudioContext = nullptr;
-=======
 auto AudioFrequency = Media::Player::kDefaultFrequency;
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 Webrtc::DeviceResolvedId AudioDeviceLastUsedId{
 	.type = Webrtc::DeviceType::Playback
 };
@@ -86,7 +54,6 @@ namespace Audio {
 namespace {
 
 auto MixerInstance = (Player::Mixer*)nullptr;
-<<<<<<< HEAD
 
 // Mogram: аудиофильтры плеера на OpenAL EFX (реверб, эхо, бас, «под водой», «телефон»).
 // Эффект висит на общем слоте, сухой тракт каждого источника получает свой фильтр.
@@ -269,10 +236,6 @@ void DestroyFx() {
 	Fx = FxState();
 	Fx.preset = preset;
 }
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-Player::Mixer *MixerInstance = nullptr;
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 // Thread: Any.
 bool ContextErrorHappened() {

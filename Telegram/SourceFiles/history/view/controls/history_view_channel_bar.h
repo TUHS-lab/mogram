@@ -46,6 +46,8 @@ public:
 		const style::FlatButton &st);
 	~ChannelBarButton();
 
+	QImage prepareRippleMask() const override; // Mogram
+
 	[[nodiscard]] ChannelBarState channelState() const;
 	void setChannelState(ChannelBarState state, bool muted = false);
 	void showMenu(Fn<void(not_null<Ui::PopupMenu*>)> fill);

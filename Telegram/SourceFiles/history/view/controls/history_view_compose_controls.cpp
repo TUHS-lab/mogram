@@ -401,22 +401,12 @@ void FieldHeader::init() {
 
 	paintRequest(
 	) | rpl::on_next([=] {
-<<<<<<< HEAD
-		Painter p(this);
-		p.setInactive(_show->paused(Window::GifPauseReason::Any));
+		auto p = QPainter(this);
+		const auto paused = _show->paused(Window::GifPauseReason::Any);
 		// Mogram: в баббле фон рисует сама панель, со скруглёнными углами.
 		if (!parentWidget()->property("mogBubble").toBool()) {
 			p.fillRect(rect(), st::historyComposeAreaBg);
 		}
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-		Painter p(this);
-		p.setInactive(_show->paused(Window::GifPauseReason::Any));
-		p.fillRect(rect(), st::historyComposeAreaBg);
-=======
-		auto p = QPainter(this);
-		const auto paused = _show->paused(Window::GifPauseReason::Any);
-		p.fillRect(rect(), st::historyComposeAreaBg);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 		const auto position = st::historyReplyIconPosition;
 		if (_suggestOptions) {

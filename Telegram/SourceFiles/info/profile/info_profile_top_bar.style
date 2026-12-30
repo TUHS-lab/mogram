@@ -103,15 +103,7 @@ infoProfileTopBarShowLastSeen: RoundButton(defaultActiveButton) {
 	ripple: universalRippleAnimation;
 }
 // The status line's 18px (infoProfileStatus.maxHeight) and a 4px gap.
-<<<<<<< HEAD
-infoProfileTopBarBalanceSkip: 28px;
-infoProfileTopBarBalanceBottomSkip: 14px;
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
 infoProfileTopBarBalanceSkip: 22px;
-infoProfileTopBarBalanceBottomSkip: 4px;
-=======
-infoProfileTopBarBalanceSkip: 22px;
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 infoProfileBalancePillHeight: 16px;
 // Sized like the unique gift cover's "released by" pill.
 infoProfileBalancePillPadding: margins(6px, 0px, 5px, 0px);

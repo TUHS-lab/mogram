@@ -6,13 +6,7 @@
 //
 #pragma once
 
-<<<<<<< HEAD
-#include "base/qt_connection.h"
 #include <QtGui/QPainter>
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "base/qt_connection.h"
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/menu/menu.h"
 #include "ui/widgets/menu/menu_common.h"

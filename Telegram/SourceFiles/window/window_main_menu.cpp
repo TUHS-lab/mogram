@@ -25,16 +25,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/event_filter.h"
 #include "base/qt_signal_producer.h"
 #include "boxes/about_box.h"
-<<<<<<< HEAD
-#include "boxes/premium_limits_box.h"
-#include "core/update_channel.h"
-#include "boxes/peer_list_controllers.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "core/update_channel.h"
-#include "boxes/peer_list_controllers.h"
-=======
 #include "boxes/contacts_box.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "boxes/premium_limits_box.h"
 #include "boxes/premium_preview_box.h"
 #include "calls/group/calls_group_common.h"
 #include "calls/calls_box_controller.h"
@@ -72,21 +64,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/effects/snowflakes.h"
 #include "ui/effects/toggle_arrow.h"
 #include "ui/text/text_options.h"
-<<<<<<< HEAD
-#include "ui/text/text_utilities.h"
-#include "ui/ui_utility.h"
-#include "ui/unread_badge_paint.h"
-#include "ui/vertical_list.h"
 #include "ui/wrap/vertical_layout_reorder.h"
 #include "ui/layers/generic_box.h"
 #include "base/algorithm.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "ui/text/text_utilities.h"
-#include "ui/ui_utility.h"
-#include "ui/unread_badge_paint.h"
-#include "ui/vertical_list.h"
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/menu/menu_action.h"
@@ -1791,7 +1771,6 @@ void MainMenu::setupMenu() {
 	const auto addAction = [&](
 			rpl::producer<QString> text,
 			IconDescriptor &&descriptor) {
-<<<<<<< HEAD
 		auto entry = BarEntry();
 		entry.icon = descriptor.icon;
 		rpl::duplicate(text) | rpl::take(1) | rpl::on_next([&](QString value) {
@@ -1816,21 +1795,16 @@ void MainMenu::setupMenu() {
 			entry.id = id;
 		}
 		const auto button = _menu->add(
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-		return AddButtonWithIcon(
-			_menu,
-			std::move(text),
-			st::mainMenuButton,
-			std::move(descriptor));
-	};
-	if (!_controller->session().supportMode()) {
-		_menu->add(
-=======
-		return AddButtonWithIcon(
-			_menu,
-			std::move(text),
-			st::mainMenuButton,
-			std::move(descriptor));
+			CreateButtonWithIcon(
+				_menu,
+				std::move(text),
+				rowStyle,
+				std::move(descriptor)),
+			pillMargins);
+		Mogram::BoxParts::MakePill(button, menuBg);
+		entry.button = button;
+		_barEntries.push_back(std::move(entry));
+		return button;
 	};
 	const auto addBadgedAction = [&](
 			rpl::producer<QString> text,
@@ -1844,31 +1818,19 @@ void MainMenu::setupMenu() {
 				CreateButtonWithIcon(
 					_menu,
 					rpl::duplicate(text),
-					st::mainMenuButton,
-					std::move(descriptor))));
+					rowStyle,
+					std::move(descriptor)),
+				pillMargins));
+		Mogram::BoxParts::MakePill(result->entity(), menuBg); // Mogram
 		Ui::NewBadge::AddAfterButtonText(
 			result->entity(),
 			std::move(text),
-			st::mainMenuButton,
+			rowStyle,
 			firstPublicReleaseDateWithBadge,
 			badgeExtraDays);
 		result->toggleOn(std::move(shown));
 		result->finishAnimating();
 		return result->entity();
-	};
-	if (!_controller->session().supportMode()) {
-		_menu->add(
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
-			CreateButtonWithIcon(
-				_menu,
-				std::move(text),
-				rowStyle,
-				std::move(descriptor)),
-			pillMargins);
-		Mogram::BoxParts::MakePill(button, menuBg);
-		entry.button = button;
-		_barEntries.push_back(std::move(entry));
-		return button;
 	};
 	if (!_controller->session().supportMode()) {
 		addAction(
@@ -1938,51 +1900,8 @@ void MainMenu::setupMenu() {
 			)->setClickedCallback(std::move(item.handler));
 		}
 		const auto session = &controller->session();
-<<<<<<< HEAD
-		const auto wallet = _menu->add(
-			object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
-				_menu,
-				CreateButtonWithIcon(
-					_menu,
-					tr::lng_wallet_menu(),
-					rowStyle,
-					{ &st::walletMenuIcon }),
-				pillMargins));
-		Mogram::BoxParts::MakePill(wallet->entity(), menuBg);
-		Ui::NewBadge::AddAfterButtonText(
-			wallet->entity(),
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-		const auto wallet = _menu->add(
-			object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
-				_menu,
-				CreateButtonWithIcon(
-					_menu,
-					tr::lng_wallet_menu(),
-					st::mainMenuButton,
-					{ &st::walletMenuIcon })));
-		Ui::NewBadge::AddAfterButtonText(
-			wallet->entity(),
-=======
 		addBadgedAction(
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 			tr::lng_wallet_menu(),
-<<<<<<< HEAD
-			rowStyle);
-		wallet->toggleOn(session->appConfig().value(
-		) | rpl::map([=] {
-			return session->appConfig().walletAvailable();
-		}) | rpl::distinct_until_changed());
-		wallet->finishAnimating();
-		wallet->entity()->setClickedCallback([=] {
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-			st::mainMenuButton);
-		wallet->toggleOn(session->appConfig().value(
-		) | rpl::map([=] {
-			return session->appConfig().walletAvailable();
-		}) | rpl::distinct_until_changed());
-		wallet->finishAnimating();
-		wallet->entity()->setClickedCallback([=] {
-=======
 			{ &st::walletMenuIcon },
 			session->appConfig().value(
 			) | rpl::map([=] {
@@ -1991,7 +1910,6 @@ void MainMenu::setupMenu() {
 			QDate(2026, 10, 9),
 			14
 		)->setClickedCallback([=] {
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 			controller->window().hideSettingsAndLayer();
 			Wallet::ShowWallet(session);
 		});

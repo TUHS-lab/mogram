@@ -53,18 +53,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/power_saving.h"
 #include "ui/rect.h"
 #include "ui/vertical_list.h"
-<<<<<<< HEAD
 #include "settings/settings_builder.h"
-#include "ui/widgets/buttons.h"
 #include "ui/widgets/checkbox.h"
-#include "ui/widgets/fields/input_field.h"
-#include "ui/wrap/slide_wrap.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "ui/widgets/buttons.h"
-#include "ui/widgets/fields/input_field.h"
-#include "ui/wrap/slide_wrap.h"
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
 

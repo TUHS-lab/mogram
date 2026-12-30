@@ -28,16 +28,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_helpers.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
-<<<<<<< HEAD
-#include "mogram/ui/mogram_bubble_button.h"
-#include "ui/painter.h"
-#include "ui/ui_utility.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "ui/painter.h"
-#include "ui/ui_utility.h"
-=======
 #include "ui/text/text_utilities.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "mogram/ui/mogram_bubble_button.h"
 #include "ui/widgets/buttons.h"
 #include "window/section_widget.h"
 #include "window/window_session_controller.h"
@@ -250,23 +242,11 @@ void BottomControls::setupButtons() {
 			this,
 			tr::lng_bot_start(tr::now, tr::upper),
 			st::historyComposeButton);
-<<<<<<< HEAD
-		_joinChannel = Mogram::BubbleButton::Make( // Mogram
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-		_joinChannel = std::make_unique<Ui::FlatButton>(
-=======
 		_joinChannel = std::make_unique<ChannelBarButton>(
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 			this,
 			tr::lng_profile_join_channel(tr::now, tr::upper),
 			st::historyComposeButton);
-<<<<<<< HEAD
-		_muteUnmute = Mogram::BubbleButton::Make( // Mogram
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-		_muteUnmute = std::make_unique<Ui::FlatButton>(
-=======
 		_muteUnmute = std::make_unique<ChannelBarButton>(
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 			this,
 			tr::lng_channel_mute(tr::now, tr::upper),
 			st::historyComposeButton);

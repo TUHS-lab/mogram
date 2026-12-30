@@ -33,17 +33,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_components.h"
 #include "history/history_item_helpers.h"
 #include "iv/iv_rich_page.h"
-<<<<<<< HEAD
-#include "core/application.h"
-#include "apiwrap.h"
-#include "mogram/ghost/mogram_ghost.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "core/application.h"
-#include "apiwrap.h"
-=======
 #include "main/main_session.h"
 #include "window/notifications_manager.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "mogram/ghost/mogram_ghost.h"
 
 namespace Data {
 namespace {

@@ -36,15 +36,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
-<<<<<<< HEAD
-#include "ui/text/text_utilities.h"
-#include "platform/platform_specific.h"
-#include "mogram/streamer/mogram_streamer.h"
-#include "mogram/link/mogram_link.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "ui/text/text_utilities.h"
-#include "platform/platform_specific.h"
-=======
 #include "mainwindow.h"
 #include "media/audio/media_audio.h"
 #include "media/audio/media_audio_track.h"
@@ -53,7 +44,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/notifications_manager_default.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "mogram/streamer/mogram_streamer.h"
+#include "mogram/link/mogram_link.h"
 
 #include <QtGui/QWindow>
 #include <QtGui/QGuiApplication>

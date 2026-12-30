@@ -22,10 +22,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "passport/passport_panel_edit_contact.h"
 #include "settings/sections/settings_privacy_security.h"
 #include "settings/settings_common.h"
-<<<<<<< HEAD
-#include "mogram/passcode/mogram_fake_passcode.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 #include "storage/storage_domain.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/layers/generic_box.h"
@@ -36,8 +32,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/labels.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/rect.h"
+#include "mogram/passcode/mogram_fake_passcode.h"
 
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "styles/style_boxes.h"
 #include "styles/style_layers.h"
 #include "styles/style_passcode_box.h"

@@ -522,22 +522,10 @@ int BoxLayerWidget::contentTop() const {
 void BoxLayerWidget::resizeEvent(QResizeEvent *e) {
 	updateButtonsPositions();
 	updateTitlePosition();
-<<<<<<< HEAD
-
-	const auto top = contentTop();
-	_content->resize(width(), height() - top - buttonsHeight());
-	_content->moveToLeft(0, top);
+	updateContentGeometry();
 	// Mogram: непрозрачные потомки не дают окну под ними перерисоваться
 	// за скруглением (там оставался чёрный клин): снимаем с них признак.
 	KeepDescendantsTranslucent(_content.data());
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-
-	const auto top = contentTop();
-	_content->resize(width(), height() - top - buttonsHeight());
-	_content->moveToLeft(0, top);
-=======
-	updateContentGeometry();
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 	LayerWidget::resizeEvent(e);
 }

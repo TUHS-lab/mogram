@@ -108,15 +108,7 @@ public:
 	bool setFileName(const QString &filename); // set filename for loaders to cache
 	void permitLoadFromCloud();
 	void increaseLoadSize(int64 size, bool autoLoading);
-<<<<<<< HEAD
-	// Mogram: картинку декодировать в фоне до сигнала о готовности.
-	void decodeImageInBackground() {
-		_decodeImageInBackground = true;
-	}
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 	void decodeImageInBackground();
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 	void start();
 	void cancel();

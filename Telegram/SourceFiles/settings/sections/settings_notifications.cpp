@@ -614,8 +614,7 @@ void NotificationsCount::prepareNotificationSampleLarge() {
 	sampleImage.setDevicePixelRatio(style::DevicePixelRatio());
 	sampleImage.fill(Qt::transparent);
 	{
-<<<<<<< HEAD
-		Painter p(&sampleImage);
+		auto p = QPainter(&sampleImage);
 		{
 			PainterHighQualityEnabler hq(p);
 			const auto half = st::notifyBorderWidth / 2.;
@@ -626,19 +625,6 @@ void NotificationsCount::prepareNotificationSampleLarge() {
 				style::ConvertScale(16),
 				style::ConvertScale(16));
 		}
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-		Painter p(&sampleImage);
-		p.fillRect(0, 0, w - st::notifyBorderWidth, st::notifyBorderWidth, st::notifyBorder->b);
-		p.fillRect(w - st::notifyBorderWidth, 0, st::notifyBorderWidth, h - st::notifyBorderWidth, st::notifyBorder->b);
-		p.fillRect(st::notifyBorderWidth, h - st::notifyBorderWidth, w - st::notifyBorderWidth, st::notifyBorderWidth, st::notifyBorder->b);
-		p.fillRect(0, st::notifyBorderWidth, st::notifyBorderWidth, h - st::notifyBorderWidth, st::notifyBorder->b);
-=======
-		auto p = QPainter(&sampleImage);
-		p.fillRect(0, 0, w - st::notifyBorderWidth, st::notifyBorderWidth, st::notifyBorder->b);
-		p.fillRect(w - st::notifyBorderWidth, 0, st::notifyBorderWidth, h - st::notifyBorderWidth, st::notifyBorder->b);
-		p.fillRect(st::notifyBorderWidth, h - st::notifyBorderWidth, w - st::notifyBorderWidth, st::notifyBorderWidth, st::notifyBorder->b);
-		p.fillRect(0, st::notifyBorderWidth, st::notifyBorderWidth, h - st::notifyBorderWidth, st::notifyBorder->b);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 		prepareNotificationSampleUserpic();
 		p.drawPixmap(st::notifyPhotoPos.x(), st::notifyPhotoPos.y(), _notificationSampleUserpic);
@@ -1028,21 +1014,13 @@ NotifyViewCheckboxes SetupNotifyViewOptions(
 
 	widget->paintRequest(
 	) | rpl::on_next([=](QRect rect) {
-<<<<<<< HEAD
-		Painter p(widget);
+		auto p = QPainter(widget);
 		// Mogram: фон предпросмотра скруглён, чтобы не торчать углами из карточки.
 		p.setRenderHint(QPainter::Antialiasing);
 		auto rounded = QPainterPath();
 		const auto radius = style::ConvertScale(22);
 		rounded.addRoundedRect(QRectF(widget->rect()), radius, radius);
 		p.setClipPath(rounded);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-		Painter p(widget);
-		p.setClipRect(rect);
-=======
-		auto p = QPainter(widget);
-		p.setClipRect(rect);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		Window::SectionWidget::PaintBackground(
 			p,
 			theme->get(),

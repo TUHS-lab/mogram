@@ -2454,10 +2454,7 @@ void HistoryItem::clearMainView() {
 }
 
 void HistoryItem::applyEdition(HistoryMessageEdition &&edition) {
-<<<<<<< HEAD
 	Mogram::History::ForgetFilterResult(this);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 	if (_isServiceMessage) {
 		return;
 	} else if (isTtlCoveredMedia()
@@ -2465,7 +2462,6 @@ void HistoryItem::applyEdition(HistoryMessageEdition &&edition) {
 		&& !edition.useSameReactions) {
 		return;
 	}
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	history()->session().ephemeralMessages().revertAnchored(this);
 
 	int keyboardTop = -1;

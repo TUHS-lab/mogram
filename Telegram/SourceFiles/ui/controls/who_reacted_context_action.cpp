@@ -20,14 +20,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/power_saving.h"
 #include "ui/round_rect.h"
 #include "ui/ui_utility.h"
-<<<<<<< HEAD
-#include "lang/lang_keys.h"
 #include "mogram/ui/mogram_bubble_button.h" // Mogram
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "lang/lang_keys.h"
-=======
 
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "styles/style_basic.h"
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"

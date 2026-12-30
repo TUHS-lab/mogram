@@ -21,6 +21,8 @@ public:
 		int skip = 0;
 		std::optional<int> duration;
 		bool closingDivider = false;
+		// Mogram: каждая секция отдельной скруглённой карточкой без серых полос.
+		bool cards = false;
 	};
 	struct Part {
 		object_ptr<RpWidget> widget = { nullptr };

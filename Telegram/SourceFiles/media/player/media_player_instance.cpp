@@ -19,21 +19,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/shortcuts.h"
 #include "data/data_changes.h"
 #include "data/data_document.h"
-<<<<<<< HEAD
-#include "data/data_file_click_handler.h"
-#include "data/data_file_origin.h"
-#include "data/data_media_types.h"
-#include "data/data_session.h"
-#include "data/data_streaming.h"
-#include "history/history.h"
-#include "history/history_item.h"
-#include "history/history_item_helpers.h"
-#include "main/main_account.h" // session->account().sessionChanges().
-#include "main/main_domain.h" // Domain::activeSessionValue.
-#include "main/main_session.h"
-#include "main/main_session_settings.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 #include "data/data_document_media.h"
 #include "data/data_file_click_handler.h"
 #include "data/data_file_origin.h"
@@ -46,7 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_account.h" // session->account().sessionChanges().
 #include "main/main_domain.h" // Domain::activeSessionValue.
 #include "main/main_session.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "main/main_session_settings.h"
 #include "mainwindow.h"
 #include "media/audio/media_audio.h"
 #include "media/audio/media_audio_capture.h"

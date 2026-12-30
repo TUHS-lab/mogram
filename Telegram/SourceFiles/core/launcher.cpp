@@ -88,33 +88,18 @@ FilteredCommandLineArguments::FilteredCommandLineArguments(
 		pushArgument(argv[i]);
 	}
 
-<<<<<<< HEAD
-#ifdef Q_OS_WIN
-	// WHY: as in Qt 5, GDI draws at dpr 1 following the system smoothing,
-	// and unlike DirectWrite it doesn't keep every font file mapped.
-	// Mogram: движок можно выбрать в окне шрифтов. Автоматический выбор
-	// остаётся прежним: GDI, если не включена опция FreeType.
-	const auto engine = ReadWindowsFontEngine();
-	pushArgument("-platform");
-	pushArgument((engine == u"freetype"_q
-		|| (engine != u"gdi"_q
-			&& (OptionFreeType.value() || OptionHighDpiDownscale.value())))
-		? "windows:fontengine=freetype"
-		: "windows:fontengine=gdi");
-#elif defined Q_OS_MAC
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#ifdef Q_OS_WIN
-	// WHY: as in Qt 5, GDI draws at dpr 1 following the system smoothing,
-	// and unlike DirectWrite it doesn't keep every font file mapped.
-	pushArgument("-platform");
-	pushArgument((OptionFreeType.value() || OptionHighDpiDownscale.value())
-		? "windows:fontengine=freetype"
-		: "windows:fontengine=gdi");
-#elif defined Q_OS_MAC
-=======
 #if defined Q_OS_WIN || defined Q_OS_MACOS
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
-	if (OptionFreeType.value() || OptionHighDpiDownscale.value()) {
+#ifdef Q_OS_WIN
+	// Mogram: движок можно выбрать в окне шрифтов.
+	const auto engine = ReadWindowsFontEngine();
+	const auto freetype = (engine == u"freetype"_q)
+		|| (engine != u"gdi"_q
+			&& (OptionFreeType.value() || OptionHighDpiDownscale.value()));
+#else // Q_OS_WIN
+	const auto freetype = OptionFreeType.value()
+		|| OptionHighDpiDownscale.value();
+#endif // !Q_OS_WIN
+	if (freetype) {
 		pushArgument("-platform");
 #ifdef Q_OS_WIN
 		pushArgument("windows:fontengine=freetype");

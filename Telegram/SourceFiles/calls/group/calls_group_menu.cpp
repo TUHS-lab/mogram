@@ -26,18 +26,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/dropdown_menu.h"
 #include "ui/widgets/labels.h"
 #include "ui/painter.h"
-<<<<<<< HEAD
-#include "lang/lang_keys.h"
-#include "base/unixtime.h"
-#include "base/timer_rpl.h"
 #include "mogram/ui/mogram_bubble_button.h" // Mogram
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "lang/lang_keys.h"
-#include "base/unixtime.h"
-#include "base/timer_rpl.h"
-=======
 
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "styles/style_calls.h"
 #include "styles/style_layers.h"
 

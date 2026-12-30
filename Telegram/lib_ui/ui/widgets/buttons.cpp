@@ -647,18 +647,12 @@ float64 IconButton::iconOverOpacity() const {
 }
 
 void IconButton::paintEvent(QPaintEvent *e) {
-<<<<<<< HEAD
 	// Mogram: после смены страницы кнопка могла остаться «под курсором»
 	// без события ухода: сбрасываем зависшее наведение.
 	if (isOver() && !rect().contains(mapFromGlobal(QCursor::pos()))) {
 		clearState();
 	}
-	Painter p(this);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	Painter p(this);
-=======
 	auto p = QPainter(this);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 	paintRipple(p, _st.rippleAreaPosition, _rippleColorOverride ? &(*_rippleColorOverride)->c : nullptr);
 
@@ -1028,7 +1022,6 @@ void SettingsButton::paintEvent(QPaintEvent *e) {
 	}
 }
 
-<<<<<<< HEAD
 // Mogram: подсветка строки и волна клика скруглены и отступают от краёв карточки,
 // поэтому их углы никогда не упираются в углы самой карточки.
 namespace {
@@ -1055,7 +1048,10 @@ QImage SettingsButton::prepareRippleMask() const {
 	});
 }
 
-void SettingsButton::paintBg(Painter &p, const QRect &rect, bool over) const {
+void SettingsButton::paintBg(
+		QPainter &p,
+		const QRect &rect,
+		bool over) const {
 	// Mogram: строка без своей заливки, фон даёт карточка или окно.
 	if (over) {
 		auto hq = PainterHighQualityEnabler(p);
@@ -1065,16 +1061,6 @@ void SettingsButton::paintBg(Painter &p, const QRect &rect, bool over) const {
 		const auto radius = SettingsHoverRadius(inner);
 		p.drawRoundedRect(inner, radius, radius);
 	}
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-void SettingsButton::paintBg(Painter &p, const QRect &rect, bool over) const {
-	p.fillRect(rect, over ? _st.textBgOver : _st.textBg);
-=======
-void SettingsButton::paintBg(
-		QPainter &p,
-		const QRect &rect,
-		bool over) const {
-	p.fillRect(rect, over ? _st.textBgOver : _st.textBg);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 }
 
 void SettingsButton::paintText(QPainter &p, bool over, int outerw) const {

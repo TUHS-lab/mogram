@@ -82,19 +82,13 @@ void DocumentSaveClickHandler::Save(
 		return;
 	}
 
-<<<<<<< HEAD
 	if (Mogram::Plugins::IsPluginDocument(data)) {
 		Mogram::Plugins::OpenPluginDocument(nullptr, data, origin);
 		return;
 	}
 
-	if (data->forbidsFileSave()) {
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	if (data->forbidsFileSave()) {
-=======
 	const auto toCache = (mode == Mode::ToCacheOrFile && data->saveToCache());
 	if (data->forbidsFileSave() && !(toCache && data->isVideoMessage())) {
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		return;
 	}
 	if (toCache) {

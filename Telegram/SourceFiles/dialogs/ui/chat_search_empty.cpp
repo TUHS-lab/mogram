@@ -150,28 +150,12 @@ void SearchEmpty::setup(Icon icon, rpl::producer<TextWithEntities> text) {
 	const auto size = st::recentPeersEmptySize;
 	const auto animated = Ui::CreateChild<Magnifier>(
 		this,
-<<<<<<< HEAD
 		(icon == Icon::NoResults),
 		size);
 	animated->show();
 	animated->play();
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-		{
-			.name = animation,
-			.sizeOverride = { size, size },
-		},
-		st::recentPeersEmptyMargin);
-	const auto animated = widget.data();
-=======
-		{
-			.name = animation,
-			.sizeOverride = { size, size },
-		},
-		st::recentPeersEmptyMargin);
-	const auto animated = widget.data();
 	_label = label;
 	_animated = animated;
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 	rpl::combine(
 		sizeValue(),

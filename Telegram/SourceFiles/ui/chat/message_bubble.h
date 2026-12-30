@@ -131,19 +131,15 @@ struct BubbleWithGaps {
 	not_null<TornEdgeCache*> torn;
 };
 
-<<<<<<< HEAD
 // iOS continuous corners (squircle) for any rect, same curve as bubbles.
 [[nodiscard]] QPainterPath SquirclePath(
 	QRectF rect,
 	float64 radius,
 	float64 smoothing = 0.6);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 [[nodiscard]] BubbleRounding BubbleRoundingForPiece(
 	BubbleRounding rounding,
 	bool fromTop,
 	bool tillBottom);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 void PaintBubble(QPainter &p, const SimpleBubble &args);
 void PaintBubble(QPainter &p, const ComplexBubble &args);

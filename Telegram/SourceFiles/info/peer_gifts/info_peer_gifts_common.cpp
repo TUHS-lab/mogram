@@ -1560,75 +1560,7 @@ QImage Delegate::background() {
 	if (!_bg.isNull()) {
 		return _bg;
 	}
-<<<<<<< HEAD
-	const auto single = buttonSize();
-	const auto extend = buttonExtend();
-	const auto bgSize = single.grownBy(extend);
-	const auto ratio = style::DevicePixelRatio();
-	auto bg = QImage(
-		bgSize * ratio,
-		QImage::Format_ARGB32_Premultiplied);
-	bg.setDevicePixelRatio(ratio);
-	bg.fill(Qt::transparent);
-
-	const auto radius = st::giftBoxGiftRadius;
-	const auto rect = QRect(QPoint(), bgSize).marginsRemoved(extend);
-
-	{
-		auto p = QPainter(&bg);
-		auto hq = PainterHighQualityEnabler(p);
-		p.setPen(Qt::NoPen);
-		p.setBrush(st::windowBg);
-		p.drawRoundedRect(rect, radius, radius);
-	}
-
-	_bg = std::move(bg);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	const auto single = buttonSize();
-	const auto extend = buttonExtend();
-	const auto bgSize = single.grownBy(extend);
-	const auto ratio = style::DevicePixelRatio();
-	auto bg = QImage(
-		bgSize * ratio,
-		QImage::Format_ARGB32_Premultiplied);
-	bg.setDevicePixelRatio(ratio);
-	bg.fill(Qt::transparent);
-
-	const auto radius = st::giftBoxGiftRadius;
-	const auto rect = QRect(QPoint(), bgSize).marginsRemoved(extend);
-
-	{
-		auto p = QPainter(&bg);
-		auto hq = PainterHighQualityEnabler(p);
-		p.setOpacity(0.3);
-		p.setPen(Qt::NoPen);
-		p.setBrush(st::windowShadowFg);
-		p.drawRoundedRect(
-			QRectF(rect).translated(0, radius / 12.),
-			radius,
-			radius);
-	}
-	bg = bg.scaled(
-		(bgSize * ratio) / 2,
-		Qt::IgnoreAspectRatio,
-		Qt::SmoothTransformation);
-	bg = Images::Blur(std::move(bg), true);
-	bg = bg.scaled(
-		bgSize * ratio,
-		Qt::IgnoreAspectRatio,
-		Qt::SmoothTransformation);
-	{
-		auto p = QPainter(&bg);
-		auto hq = PainterHighQualityEnabler(p);
-		p.setPen(Qt::NoPen);
-		p.setBrush(st::windowBg);
-		p.drawRoundedRect(rect, radius, radius);
-	}
-
-	_bg = std::move(bg);
-=======
 	_bg = Ui::GenerateGiftCardBackground(buttonSize(), buttonExtend());
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	return _bg;
 }
 

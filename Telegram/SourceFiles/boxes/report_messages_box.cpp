@@ -15,13 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_report.h"
 #include "history/history.h"
 #include "history/history_item.h"
-<<<<<<< HEAD
-#include "main/main_session.h"
 #include "mogram/ui/mogram_report_box.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "main/main_session.h"
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "ui/boxes/report_box_graphics.h"

@@ -556,13 +556,6 @@ bool FileLoader::finalizeResult() {
 					_cacheTag));
 		}
 	}
-<<<<<<< HEAD
-	notifyFinished();
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	const auto session = _session;
-	_updates.fire_done();
-	session->notifyDownloaderTaskFinished();
-=======
 	if (_decodeImageInBackground
 		&& !_data.isEmpty()
 		&& _loadSize >= _fullSize) {
@@ -570,7 +563,6 @@ bool FileLoader::finalizeResult() {
 	} else {
 		notifyFinished();
 	}
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	return true;
 }
 

@@ -68,17 +68,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/ui_utility.h"
 #include "ui/vertical_list.h"
 #include "window/window_controller.h"
-<<<<<<< HEAD
-#include "core/application.h"
-#include "core/core_settings.h"
-#include "mogram/ui/mogram_box_parts.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "core/application.h"
-#include "core/core_settings.h"
-=======
 #include "window/window_session_controller.h"
+#include "mogram/ui/mogram_box_parts.h"
 
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "styles/style_boxes.h"
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
@@ -2809,7 +2801,6 @@ void SendFilesBox::keyPressEvent(QKeyEvent *e) {
 void SendFilesBox::paintEvent(QPaintEvent *e) {
 	BoxContent::paintEvent(e);
 
-<<<<<<< HEAD
 	if (_mog) {
 		auto p = QPainter(this);
 		if (!_caption->isHidden()) {
@@ -2836,14 +2827,7 @@ void SendFilesBox::paintEvent(QPaintEvent *e) {
 			Qt::AlignCenter,
 			st::boxTitleFont->elided(_titleText, width() - side));
 	} else if (!_titleText.isEmpty()) {
-		Painter p(this);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	if (!_titleText.isEmpty()) {
-		Painter p(this);
-=======
-	if (!_titleText.isEmpty()) {
 		auto p = QPainter(this);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 		p.setFont(st::boxTitleFont);
 		p.setPen(getDelegate()->style().title.textFg);

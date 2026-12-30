@@ -32,19 +32,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "history/history_item_components.h"
 #include "history/history_view_swipe_back_session.h"
-<<<<<<< HEAD
-#include "mogram/ui/mogram_bubble_button.h"
-#include "ui/boxes/confirm_box.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "ui/boxes/confirm_box.h"
-=======
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "storage/storage_account.h"
 #include "ui/chat/chat_style.h"
 #include "ui/text/text_utilities.h"
 #include "ui/widgets/buttons.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "mogram/ui/mogram_bubble_button.h"
 #include "ui/widgets/elastic_scroll.h"
 #include "ui/widgets/shadow.h"
 #include "ui/item_text_options.h"

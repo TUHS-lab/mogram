@@ -22,18 +22,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/options.h"
 #include "base/timer_rpl.h"
 #include "base/unixtime.h"
-<<<<<<< HEAD
 #include "mogram/misc/mogram_misc.h"
 #include "mogram/misc/mogram_datereg.h"
 #include "mogram/notes/mogram_notes.h"
 #include "mogram/streamer/mogram_streamer.h"
-#include "boxes/choose_filter_box.h"
-#include "boxes/peer_list_box.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "boxes/choose_filter_box.h"
-#include "boxes/peer_list_box.h"
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "boxes/peers/add_bot_to_chat_box.h"
 #include "boxes/peers/edit_contact_box.h"
 #include "boxes/peers/edit_participants_box.h"
@@ -2486,63 +2478,9 @@ BlockPart DetailsFiller::makePersonalChannel(not_null<UserData*> user) {
 			preview->resize(0, 2 * lineHeight);
 			preview->paintRequest(
 			) | rpl::on_next([=] {
-<<<<<<< HEAD
-				auto p = Painter(preview);
+				auto p = QPainter(preview);
 				p.setPen(st::windowSubTextFg);
 				state->text.drawElided(p, 0, 0, preview->width(), 2);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-				auto p = Painter(preview);
-				const auto item = state->item;
-				if (!item) {
-					p.setPen(st::infoPersonalChannelDateLabel.textFg);
-					p.setBrush(Qt::NoBrush);
-					p.setFont(st::infoPersonalChannelDateLabel.style.font);
-					p.drawText(
-						preview->rect(),
-						tr::lng_deleted_message(tr::now),
-						style::al_left);
-					return;
-				}
-				if (!state->view.prepared(item, nullptr, nullptr)) {
-					const auto repaint = [=] { preview->update(); };
-					state->view.prepare(
-						item,
-						nullptr,
-						nullptr,
-						repaint,
-						{});
-				}
-				state->view.paint(p, preview->rect(), {
-					.st = &st::defaultDialogRow,
-					.currentBg = st::boxBg->b,
-				});
-=======
-				auto p = QPainter(preview);
-				const auto item = state->item;
-				if (!item) {
-					p.setPen(st::infoPersonalChannelDateLabel.textFg);
-					p.setBrush(Qt::NoBrush);
-					p.setFont(st::infoPersonalChannelDateLabel.style.font);
-					p.drawText(
-						preview->rect(),
-						tr::lng_deleted_message(tr::now),
-						style::al_left);
-					return;
-				}
-				if (!state->view.prepared(item, nullptr, nullptr)) {
-					const auto repaint = [=] { preview->update(); };
-					state->view.prepare(
-						item,
-						nullptr,
-						nullptr,
-						repaint,
-						{});
-				}
-				state->view.paint(p, preview->rect(), {
-					.st = &st::defaultDialogRow,
-					.currentBg = st::boxBg->b,
-				});
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 			}, preview->lifetime());
 
 			line->sizeValue() | rpl::filter_size(

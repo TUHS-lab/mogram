@@ -17,13 +17,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_document_media.h"
 #include "data/data_file_click_handler.h"
 #include "data/data_file_origin.h"
-<<<<<<< HEAD
-#include "chat_helpers/stickers_lottie.h"
-#include "ui/text/text_emoji_budget.h"
-#include "mogram/settings/mogram_settings.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "chat_helpers/stickers_lottie.h"
-=======
 #include "data/data_session.h"
 #include "history/view/media/history_view_media_common.h"
 #include "history/view/media/history_view_sticker_player.h"
@@ -39,8 +32,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/text/custom_emoji_instance.h"
 #include "ui/power_saving.h"
 #include "window/window_session_controller.h"
+#include "ui/text/text_emoji_budget.h"
+#include "mogram/settings/mogram_settings.h"
 
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_menu_icons.h"

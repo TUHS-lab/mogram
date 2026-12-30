@@ -289,14 +289,6 @@ private:
 	const std::unique_ptr<Badge> _verified;
 
 	const bool _hasActions;
-<<<<<<< HEAD
-	const bool _hasBalance;
-	int _balanceReserve = 0;
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	const bool _hasBalance;
-	const int _balanceReserve;
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	const int _minForProgress;
 	std::unique_ptr<PillsRow> _pills;
 	rpl::variable<int> _pillsReserve = 0;

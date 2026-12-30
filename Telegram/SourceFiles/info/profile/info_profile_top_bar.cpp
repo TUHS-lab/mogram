@@ -56,13 +56,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/channel_statistics/boosts/giveaway/boost_badge.h"
 #include "info/channel_statistics/boosts/info_boosts_widget.h"
 #include "info/profile/info_profile_badge.h"
-<<<<<<< HEAD
-#include "info/profile/info_profile_balance_pill.h"
 #include "info/profile/info_profile_music_button.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "info/profile/info_profile_balance_pill.h"
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "info/profile/info_profile_birthday_effect.h"
 #include "info/profile/info_profile_cover.h" // LargeCustomEmojiMargins
 #include "info/profile/info_profile_pills.h"
@@ -81,22 +75,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/stories/media_stories_post.h"
 #include "menu/menu_mute.h"
 #include "settings/sections/settings_premium.h"
-<<<<<<< HEAD
-#include "ui/boxes/peer_qr_box.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 #include "settings/settings_credits_graphics.h"
 #include "storage/storage_media_prepare.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "ui/boxes/peer_qr_box.h"
 #include "ui/boxes/show_or_premium_box.h"
-<<<<<<< HEAD
 #include "mogram/avatar/mogram_avatar_shape.h" // Mogram
 #include "mogram/lang/mogram_lang.h"
-#include "ui/color_contrast.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "ui/color_contrast.h"
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "ui/controls/stars_rating.h"
 #include "ui/controls/swipe_handler.h"
 #include "ui/controls/userpic_button.h"
@@ -390,7 +374,7 @@ Ui::RpWidget *SetupTabBarBackground(
 			inner->height() - line,
 			inner->width(),
 			line,
-			st::shadowFg);
+			st::transparentFg); // Mogram
 	}, inner->lifetime());
 	return inner;
 }
@@ -445,58 +429,17 @@ TopBar::TopBar(
 , _hasActions(!_savedMessages
 	&& descriptor.source != Source::Preview
 	&& (_wrap.current() != Wrap::Side || !_peer->isNotificationsUser()))
-<<<<<<< HEAD
-, _hasBalance(_peer->isUser()
-	&& !_savedMessages
-	&& !_topic
-	&& (_source == Source::Profile
-		|| (_source == Source::Stories && _peer->isSelf())))
-// Without the action buttons the pill fits the gap below the status.
-// Mogram: место под баланс нужно только тем, у кого есть кошелёк.
-, _balanceReserve((_hasBalance
-	&& _peer->asUser()->walletCard()
-	&& _peer->asUser()->walletCard()->balance > 0)
-	? (_hasActions ? st::infoProfileTopBarBalanceReserve : 18)
-	: 0)
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-, _hasBalance(_peer->isUser()
-	&& !_savedMessages
-	&& !_topic
-	&& (_source == Source::Profile
-		|| (_source == Source::Stories && _peer->isSelf())))
-// Without the action buttons the pill fits the gap below the status.
-, _balanceReserve((_hasBalance && _hasActions)
-	? st::infoProfileTopBarBalanceReserve
-	: 0)
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 , _minForProgress([&] {
-<<<<<<< HEAD
 	// Mogram: свёрнутая шапка не прячет кнопки (чат, звук и т.д.): они
 	// остаются рядом с именем крупными значками без подписей.
 	QWidget::setMinimumHeight(st::infoLayerTopBarHeight
 		+ (_hasActions ? style::ConvertScale(44) : 0));
-	QWidget::setMaximumHeight(_balanceReserve + (_savedMessages
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	QWidget::setMinimumHeight(st::infoLayerTopBarHeight);
-	QWidget::setMaximumHeight(_balanceReserve + (_savedMessages
-=======
-	QWidget::setMinimumHeight(st::infoLayerTopBarHeight);
 	QWidget::setMaximumHeight(_savedMessages
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		? st::infoLayerTopBarHeight
 		: _hasActions
 		? st::infoProfileTopBarHeightMax
-<<<<<<< HEAD
-		: st::infoProfileTopBarNoActionsHeightMax));
-	return st::infoLayerTopBarHeight
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-		: st::infoProfileTopBarNoActionsHeightMax));
-	return QWidget::minimumHeight()
-=======
 		: st::infoProfileTopBarNoActionsHeightMax);
-	return QWidget::minimumHeight()
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+	return st::infoLayerTopBarHeight
 		+ (!_hasActions
 			? 0
 			: st::infoProfileTopBarActionButtonsHeight);
@@ -592,41 +535,7 @@ TopBar::TopBar(
 	}
 
 	bindStatus();
-<<<<<<< HEAD
-	MusicShownChanges() | rpl::on_next([=] {
-		update();
-	}, lifetime());
-	// Без зарезервированного места плашку не создаём: иначе она лезет под кнопки.
-	if (_hasBalance && (!_hasActions || _balanceReserve > 0)) {
-		const auto user = _peer->asUser();
-		_balancePill = std::make_unique<BalancePill>(
-			this,
-			user,
-			_edgeColor.value());
-		const auto pill = _balancePill.get();
-		pill->setClickedCallback([=] {
-			if (pill->actionable()) {
-				Wallet::ShowCardView(controller, user, pill);
-			}
-		});
-	}
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	if (_hasBalance) {
-		const auto user = _peer->asUser();
-		_balancePill = std::make_unique<BalancePill>(
-			this,
-			user,
-			_edgeColor.value());
-		const auto pill = _balancePill.get();
-		pill->setClickedCallback([=] {
-			if (pill->actionable()) {
-				Wallet::ShowCardView(controller, user, pill);
-			}
-		});
-	}
-=======
 	setupPills(controller, std::move(descriptor.showSavedMusic));
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 	_title->setContextCopyText(tr::lng_profile_copy_fullname(tr::now));
 	_title->setSelectable(true);
@@ -2648,57 +2557,7 @@ void TopBar::createTabSelectionBar() {
 		this,
 		object_ptr<Ui::RpWidget>(this));
 	const auto bar = _tabSelectionBar.data();
-<<<<<<< HEAD
-	bar->setDuration(st::infoTopBarDuration);
-	bar->toggle(false, anim::type::instant);
-
-	const auto inner = bar->entity();
-	inner->paintRequest(
-	) | rpl::on_next([=] {
-		auto p = QPainter(inner);
-		auto hq = PainterHighQualityEnabler(p);
-		const auto radius = _roundEdges ? st::boxRadius : 0;
-		p.setPen(Qt::NoPen);
-		p.setBrush(_st.bg);
-		p.drawRoundedRect(
-			inner->rect() + QMargins(0, 0, 0, radius),
-			radius,
-			radius);
-		const auto line = st::lineWidth;
-		p.fillRect(
-			0,
-			inner->height() - line,
-			inner->width(),
-			line,
-			st::transparentFg);
-	}, inner->lifetime());
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	bar->setDuration(st::infoTopBarDuration);
-	bar->toggle(false, anim::type::instant);
-
-	const auto inner = bar->entity();
-	inner->paintRequest(
-	) | rpl::on_next([=] {
-		auto p = QPainter(inner);
-		auto hq = PainterHighQualityEnabler(p);
-		const auto radius = _roundEdges ? st::boxRadius : 0;
-		p.setPen(Qt::NoPen);
-		p.setBrush(_st.bg);
-		p.drawRoundedRect(
-			inner->rect() + QMargins(0, 0, 0, radius),
-			radius,
-			radius);
-		const auto line = st::lineWidth;
-		p.fillRect(
-			0,
-			inner->height() - line,
-			inner->width(),
-			line,
-			st::shadowFg);
-	}, inner->lifetime());
-=======
 	const auto inner = SetupTabBarBackground(bar, _st.bg, _roundEdges);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 	const auto forwardAction = [=](SelectionAction action) {
 		if (const auto onstack = _tabSelectionAction) {
@@ -2850,62 +2709,10 @@ void TopBar::showTabSearch() {
 		_tabSearchBar.create(
 			this,
 			object_ptr<Ui::RpWidget>(this));
-<<<<<<< HEAD
-		const auto bar = _tabSearchBar.data();
-		bar->setDuration(st::infoTopBarDuration);
-		bar->toggle(false, anim::type::instant);
-
-		const auto inner = bar->entity();
-		inner->paintRequest(
-		) | rpl::on_next([=] {
-			auto p = QPainter(inner);
-			auto hq = PainterHighQualityEnabler(p);
-			const auto radius = _roundEdges ? st::boxRadius : 0;
-			p.setPen(Qt::NoPen);
-			p.setBrush(_st.bg);
-			p.drawRoundedRect(
-				inner->rect() + QMargins(0, 0, 0, radius),
-				radius,
-				radius);
-			const auto line = st::lineWidth;
-			p.fillRect(
-				0,
-				inner->height() - line,
-				inner->width(),
-				line,
-				st::transparentFg);
-		}, inner->lifetime());
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-		const auto bar = _tabSearchBar.data();
-		bar->setDuration(st::infoTopBarDuration);
-		bar->toggle(false, anim::type::instant);
-
-		const auto inner = bar->entity();
-		inner->paintRequest(
-		) | rpl::on_next([=] {
-			auto p = QPainter(inner);
-			auto hq = PainterHighQualityEnabler(p);
-			const auto radius = _roundEdges ? st::boxRadius : 0;
-			p.setPen(Qt::NoPen);
-			p.setBrush(_st.bg);
-			p.drawRoundedRect(
-				inner->rect() + QMargins(0, 0, 0, radius),
-				radius,
-				radius);
-			const auto line = st::lineWidth;
-			p.fillRect(
-				0,
-				inner->height() - line,
-				inner->width(),
-				line,
-				st::shadowFg);
-		}, inner->lifetime());
-=======
 		const auto inner = SetupTabBarBackground(
 			_tabSearchBar.data(),
 			_st.bg,
 			_roundEdges);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 		_tabSearchField = Ui::CreateChild<Ui::InputField>(
 			inner,
@@ -3120,18 +2927,6 @@ void TopBar::updateRightButtonsPosition() {
 		_close->moveToRight(right, 1);
 		right += _close->width();
 	}
-<<<<<<< HEAD
-	if (_topBarButton) {
-		_topBarButton->moveToRight(right, 1);
-		right += _topBarButton->width();
-	}
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	if (_topBarButton) {
-		_topBarButton->moveToRight(right, 0);
-		right += _topBarButton->width();
-	}
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	if (_tabMenuToggle && _tabMenuToggle->toggled()) {
 		_tabMenuToggle->moveToRight(right, 1);
 		right += _tabMenuToggle->width();
@@ -3352,23 +3147,7 @@ namespace {
 
 void TopBar::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
-	// Mogram: прямой низ и заливка уголков, пока плашка музыки показана.
-	// Когда плашка погасла, шапка скруглена со всех сторон.
-	// Свёрнутая шапка и шапка с цветным градиентом: музыка отдельной таблеткой.
 	{
-		const auto collapsedNow = (_wrap.current() != Wrap::Side)
-			&& (height() <= minimumHeight() + style::ConvertScale(12));
-		// Отдельная таблетка отключена: музыка вдвинута под шапку, как раньше.
-		Q_UNUSED(collapsedNow);
-		SetMusicDetached(false);
-	}
-	// Плашка сцеплена с шапкой, пока стоит под ней; уехала при прокрутке:
-	// остаётся скруглённая со всех сторон пилюля.
-	const auto music = MusicShown()
-		&& (MusicFade() > 0.5)
-		&& !MusicDetached()
-		&& MusicAttachedTo(this);
-	if (!music) {
 		// Mogram: в боковой панели скруглён только низ шапки.
 		const auto radius = style::ConvertScale(32);
 		const auto top = (_wrap.current() == Wrap::Side) ? -radius : 0;
@@ -3452,29 +3231,6 @@ void TopBar::paintEvent(QPaintEvent *e) {
 	}
 
 	paintTabSubtitle(p);
-
-	if (music) {
-		const auto radius = std::min({ 32, width() / 2, height() / 2 });
-		p.setClipping(false);
-		auto hq = PainterHighQualityEnabler(p);
-		for (const auto right : { false, true }) {
-			const auto left = right
-				? width() - kHeaderInset - radius
-				: kHeaderInset;
-			const auto top = height() - radius;
-			auto path = QPainterPath();
-			path.addRect(QRectF(left, top, radius, radius));
-			auto circle = QPainterPath();
-			circle.addEllipse(QRectF(
-				right ? left - radius : left,
-				top - radius,
-				2 * radius,
-				2 * radius));
-			auto band = MusicBandColor().value_or(st::dialogsBg->c);
-			band.setAlphaF(band.alphaF() * MusicFade());
-			p.fillPath(path.subtracted(circle), band);
-		}
-	}
 }
 
 void TopBar::setupButtons(
@@ -3484,26 +3240,6 @@ void TopBar::setupButtons(
 		setRoundEdges(false);
 		return;
 	}
-	MusicFadeChanges(
-	) | rpl::on_next([=] {
-		update();
-	}, lifetime());
-	// Mogram: плашка музыки гаснет вместе со сворачиванием шапки.
-	heightValue(
-	) | rpl::on_next([=](int height) {
-		const auto min = minimumHeight();
-		const auto max = maximumHeight();
-		// Плашка держится, пока шапка сворачивается (уходят только плитки),
-		// и гаснет лишь в самом конце, когда остаётся полоса с именем.
-		const auto ratio = (max > min)
-			? (float64(height - min) / (max - min))
-			: 1.;
-		(void)ratio;
-		// Плашка музыки остаётся под шапкой на всех стадиях сворачивания.
-		// Плашка не гаснет: она уезжает при прокрутке сама.
-		SetMusicFade(1.);
-		update();
-	}, lifetime());
 	rpl::combine(
 		_wrap.value(),
 		_edgeColor.value()
@@ -3620,56 +3356,6 @@ void TopBar::setupButtons(
 	}, lifetime());
 }
 
-<<<<<<< HEAD
-void TopBar::addTopBarEditButton(
-		not_null<Window::SessionController*> controller,
-		Wrap wrap) {
-	_topBarButton = base::make_unique_q<BackdropIconButton>(
-		this,
-		((wrap == Wrap::Layer)
-			? st::infoLayerTopBarBlackEdit
-			: st::infoTopBarBlackEdit));
-	_topBarButton->show();
-	_topBarButton->addClickHandler([=] {
-		controller->showSettings(::Settings::InformationId());
-	});
-	_topBarButton->setAccessibleName(tr::lng_settings_information(tr::now));
-
-	widthValue() | rpl::on_next([=] {
-		if (_close) {
-			_topBarButton->moveToRight(4 + _close->width(), 1);
-		} else {
-			_topBarButton->moveToRight(4, 1);
-		}
-	}, _topBarButton->lifetime());
-}
-
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-void TopBar::addTopBarEditButton(
-		not_null<Window::SessionController*> controller,
-		Wrap wrap) {
-	_topBarButton = base::make_unique_q<BackdropIconButton>(
-		this,
-		((wrap == Wrap::Layer)
-			? st::infoLayerTopBarBlackEdit
-			: st::infoTopBarBlackEdit));
-	_topBarButton->show();
-	_topBarButton->addClickHandler([=] {
-		controller->showSettings(::Settings::InformationId());
-	});
-	_topBarButton->setAccessibleName(tr::lng_settings_information(tr::now));
-
-	widthValue() | rpl::on_next([=] {
-		if (_close) {
-			_topBarButton->moveToRight(_close->width(), 0);
-		} else {
-			_topBarButton->moveToRight(0, 0);
-		}
-	}, _topBarButton->lifetime());
-}
-
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 std::optional<QColor> TopBar::buttonsColorOverride() const {
 	const auto edgeColor = _edgeColor.current();
 	return edgeColor

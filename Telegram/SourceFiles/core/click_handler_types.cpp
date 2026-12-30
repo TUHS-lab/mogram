@@ -7,17 +7,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "core/click_handler_types.h"
 
-<<<<<<< HEAD
-#include "mogram/scam/mogram_scam.h"
-
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 #include "api/api_feed_events.h"
 #include "apiwrap.h"
 #include "base/qt/qt_key_modifiers.h"
 #include "base/qthelp_regex.h"
 #include "base/random.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "mogram/scam/mogram_scam.h"
 #include "base/unixtime.h"
 #include "chat_helpers/bot_command.h"
 #include "core/application.h"

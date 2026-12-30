@@ -122,36 +122,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 #include "window/window_lock_widgets.h"
 #include "window/window_session_controller.h"
-<<<<<<< HEAD
-#include "inline_bots/inline_bot_result.h"
-#include "chat_helpers/message_field.h"
-#include "ui/item_text_options.h"
-#include "ui/text/text_utilities.h"
-#include "ui/chat/attach/attach_prepare.h"
-#include "ui/toast/toast.h"
-#include "support/support_helper.h"
-#include "settings/sections/settings_premium.h"
-#include "storage/localimageloader.h"
 #include "mogram/plugins/mogram_plugin_install.h"
-#include "storage/download_manager_mtproto.h"
-#include "storage/file_upload.h"
-#include "storage/storage_account.h"
 #include "mogram/ghost/mogram_ghost.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "inline_bots/inline_bot_result.h"
-#include "chat_helpers/message_field.h"
-#include "ui/item_text_options.h"
-#include "ui/text/text_utilities.h"
-#include "ui/chat/attach/attach_prepare.h"
-#include "ui/toast/toast.h"
-#include "support/support_helper.h"
-#include "settings/sections/settings_premium.h"
-#include "storage/localimageloader.h"
-#include "storage/download_manager_mtproto.h"
-#include "storage/file_upload.h"
-#include "storage/storage_account.h"
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 namespace {
 
@@ -5147,16 +5119,8 @@ void ApiWrap::sendMessage(
 			history->clearCloudDraft(draftTopicRootId, draftMonoforumPeerId);
 		}
 		return;
-<<<<<<< HEAD
-	}
-	if (ghostQuote.empty() && Api::SendDice(message)) {
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	}
-	if (Api::SendDice(message)) {
-=======
-	} else if (Api::SendDice(message)) {
+	} else if (ghostQuote.empty() && Api::SendDice(message)) {
 		report(true);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		return;
 	}
 	local().saveRecentSentHashtags(textWithTags.text);

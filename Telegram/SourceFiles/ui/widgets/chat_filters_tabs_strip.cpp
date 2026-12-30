@@ -22,12 +22,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
-<<<<<<< HEAD
-#include "mogram/lang/mogram_lang.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 #include "menu/menu_mark_as_read.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "mogram/lang/mogram_lang.h"
 #include "settings/sections/settings_folders.h"
 #include "ui/widgets/menu/menu_action.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"

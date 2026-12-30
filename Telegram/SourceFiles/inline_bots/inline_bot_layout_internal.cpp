@@ -33,20 +33,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/text/format_values.h"
 #include "ui/cached_round_corners.h"
 #include "ui/painter.h"
-<<<<<<< HEAD
 #include "ui/ui_utility.h"
-#include "main/main_session.h"
-#include "lang/lang_keys.h"
-#include "styles/style_chat_style.h"
-#include "styles/style_overview.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "main/main_session.h"
-#include "lang/lang_keys.h"
-#include "styles/style_chat_style.h"
-#include "styles/style_overview.h"
-=======
 
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_chat_style.h"
@@ -934,18 +922,12 @@ void Video::paint(
 		if (_thumb.isNull()) {
 			FillThumbPlaceholder(p, rthumb, st::overviewPhotoBg);
 		} else {
-<<<<<<< HEAD
 			PaintRoundedThumb(
 				p,
 				rthumb,
 				_thumb,
 				_thumbRounded,
 				_thumbRoundedKey);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-			p.drawPixmapLeft(0, st::inlineRowMargin, _width, _thumb);
-=======
-			Ui::DrawPixmapLeft(p, 0, st::inlineRowMargin, _width, _thumb);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		}
 	} else {
 		FillThumbPlaceholder(p, rthumb, st::overviewVideoBg);
@@ -1636,18 +1618,12 @@ void Article::paint(
 				FillThumbPlaceholder(p, rthumb, st::overviewPhotoBg);
 			}
 		} else {
-<<<<<<< HEAD
 			PaintRoundedThumb(
 				p,
 				rthumb,
 				_thumb,
 				_thumbRounded,
 				_thumbRoundedKey);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-			p.drawPixmapLeft(rthumb.topLeft(), _width, _thumb);
-=======
-			Ui::DrawPixmapLeft(p, rthumb.topLeft(), _width, _thumb);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		}
 	}
 

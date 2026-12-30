@@ -82,21 +82,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wallet/wallet_panel.h"
 #include "wallet/wallet_session.h"
 #include "wallet/wallet_transfer_messages.h"
-<<<<<<< HEAD
-#include "iv/editor/iv_editor_session.h"
-#include "ui/boxes/confirm_box.h"
-#include "apiwrap.h"
-#include "mogram/plugins/mogram_plugin_api.h"
-#include "ui/text/format_values.h" // Ui::FormatPhone
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "iv/editor/iv_editor_session.h"
-#include "ui/boxes/confirm_box.h"
-#include "apiwrap.h"
-#include "ui/text/format_values.h" // Ui::FormatPhone
-=======
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "mogram/plugins/mogram_plugin_api.h"
 
 namespace Api {
 namespace {

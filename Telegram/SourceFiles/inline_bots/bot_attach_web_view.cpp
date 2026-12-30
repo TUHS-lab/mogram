@@ -3256,27 +3256,13 @@ std::unique_ptr<Ui::DropdownMenu> MakeAttachBotsMenu(
 		}, action->lifetime());
 		raw->addAction(std::move(action));
 	}
-<<<<<<< HEAD
 	Mogram::Plugins::AddPeerMenuItems(
 		u"attach"_q,
 		peer,
 		[&](const QString &text, Fn<void()> handler, const style::icon *icon) {
 			raw->addAction(text, std::move(handler), icon);
 		});
-	const auto actions = raw->actions().size();
-	const auto onclick = ChatHelpers::ShowPanelOnClick();
-	if (!actions) {
-		return nullptr;
-	} else if (actions <= minimal && !onclick) {
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	const auto actions = raw->actions().size();
-	const auto onclick = ChatHelpers::ShowPanelOnClick();
-	if (!actions) {
-		return nullptr;
-	} else if (actions <= minimal && !onclick) {
-=======
 	if (raw->items().empty()) {
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		return nullptr;
 	}
 	if (const auto user = peer->asUser()) {

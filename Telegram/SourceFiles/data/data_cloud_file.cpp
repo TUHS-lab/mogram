@@ -241,18 +241,9 @@ void LoadCloudFile(
 		Fn<void(CloudFile&)> done,
 		Fn<void(bool)> fail,
 		Fn<void()> progress,
-<<<<<<< HEAD
-		int downloadFrontPartSize = 0,
-		bool decodeImage = false) {
-	const auto loadSize = downloadFrontPartSize
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-		int downloadFrontPartSize = 0) {
-	const auto loadSize = downloadFrontPartSize
-=======
 		bool decodeImage,
 		int downloadFrontPartSize = 0) {
 	const auto loadSize = (downloadFrontPartSize > 0)
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		? std::min(downloadFrontPartSize, file.byteSize)
 		: file.byteSize;
 	if (file.loader) {
@@ -362,15 +353,8 @@ void LoadCloudFile(
 		callback,
 		std::move(fail),
 		std::move(progress),
-<<<<<<< HEAD
-		downloadFrontPartSize,
-		true);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-		downloadFrontPartSize);
-=======
 		true,
 		downloadFrontPartSize);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 }
 
 void LoadCloudFile(

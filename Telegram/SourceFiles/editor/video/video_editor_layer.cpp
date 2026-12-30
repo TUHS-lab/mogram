@@ -24,12 +24,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/image/image_prepare.h"
 #include "window/window_controller.h"
 
-<<<<<<< HEAD
-#include <array>
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 #include <QtCore/QFileInfo>
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include <array>
 
 namespace Editor {
 namespace {

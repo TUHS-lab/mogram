@@ -17,21 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/cross_fade_label.h"
 #include "ui/widgets/labels.h"
-<<<<<<< HEAD
-#include "ui/widgets/continuous_sliders.h"
 #include "mogram/settings/mogram_settings.h"
-#include "ui/effects/fade_animation.h"
-#include "ui/widgets/buttons.h"
-#include "ui/widgets/menu/menu_item_base.h"
-#include "ui/text/format_values.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "ui/widgets/continuous_sliders.h"
-#include "ui/effects/fade_animation.h"
-#include "ui/widgets/buttons.h"
-#include "ui/widgets/menu/menu_item_base.h"
-#include "ui/text/format_values.h"
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "ui/cached_round_corners.h"
 
 #include "styles/style_media_view.h"

@@ -2157,16 +2157,12 @@ mac:
             --config "profile.release.codegen-units=1" \\
             --config "profile.release.panic='unwind'" \\
             --config "profile.release.package.tlottie.opt-level=3" \\
-<<<<<<< HEAD
             --config "profile.release.strip=false" \\
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
             --config "profile.release.package.tinyasr.opt-level=3" \\
             --config "profile.release.package.tinylid.opt-level=3" \\
             --config "profile.release.package.tmath.opt-level=3" \\
             --config "profile.release.package.tmarkdown.opt-level=3" \\
             --config "profile.release.build-override.strip=false" \\
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
             -- --print native-static-libs
     }
     buildOneArch aarch64-apple-darwin

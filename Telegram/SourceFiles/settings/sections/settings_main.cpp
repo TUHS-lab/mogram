@@ -71,17 +71,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/controls/userpic_button.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/layers/generic_box.h"
-<<<<<<< HEAD
 #include "ui/painter.h"
-#include "ui/new_badges.h"
-#include "ui/power_saving.h"
-#include "ui/rect.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "ui/new_badges.h"
-#include "ui/power_saving.h"
-#include "ui/rect.h"
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "ui/text/format_values.h"
 #include "ui/text/text_utilities.h"
 #include "ui/toast/toast.h"

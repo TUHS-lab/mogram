@@ -18,6 +18,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "menu/menu_mute.h"
+#include "mogram/ui/mogram_bubble_button.h" // Mogram
+#include "ui/effects/ripple_animation.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/toast/toast.h"
 #include "ui/widgets/menu/menu_add_action_callback.h"
@@ -305,8 +307,15 @@ ChannelBarButton::ChannelBarButton(
 	QWidget *parent,
 	const QString &text,
 	const style::FlatButton &st)
-: FlatButton(parent, text, st)
+: FlatButton(parent, text, Mogram::BubbleButton::TransparentStyle(st)) // Mogram
 , _st(st) {
+}
+
+// Mogram: волна клика по форме баббла.
+QImage ChannelBarButton::prepareRippleMask() const {
+	return Ui::RippleAnimation::RoundRectMask(
+		size(),
+		Mogram::BubbleButton::Radius(height()));
 }
 
 ChannelBarButton::~ChannelBarButton() = default;
@@ -416,6 +425,10 @@ void ChannelBarButton::hideMoveToast() {
 
 void ChannelBarButton::paintEvent(QPaintEvent *e) {
 	if (_channelState == ChannelBarState::None) {
+		{
+			auto p = QPainter(this); // Mogram
+			Mogram::BubbleButton::PaintBackground(p, rect(), _st, isOver());
+		}
 		FlatButton::paintEvent(e);
 		return;
 	}
@@ -423,7 +436,7 @@ void ChannelBarButton::paintEvent(QPaintEvent *e) {
 
 	const auto over = isOver();
 	const auto inner = QRect(0, height() - _st.height, width(), _st.height);
-	p.fillRect(inner, over ? _st.overBgColor : _st.bgColor);
+	Mogram::BubbleButton::PaintBackground(p, inner, _st, over); // Mogram
 
 	paintRipple(p, 0, 0);
 

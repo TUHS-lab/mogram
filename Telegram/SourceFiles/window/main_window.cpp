@@ -78,8 +78,13 @@ using Core::WindowPosition;
 }
 
 [[nodiscard]] bool NativeFrameEnabled() {
+#ifdef Q_OS_LINUX
+	// Mogram: на Linux рамка всегда системная, если поддерживается.
+	return Ui::Platform::NativeWindowFrameSupported();
+#else
 	return Ui::Platform::NativeWindowFrameSupported()
 		&& Core::App().settings().nativeWindowFrame();
+#endif
 }
 
 [[nodiscard]] QPoint ChildSkip() {
@@ -725,20 +730,7 @@ int MainWindow::computeMinHeight() const {
 }
 
 void MainWindow::refreshTitleWidget() {
-<<<<<<< HEAD
-#ifdef Q_OS_LINUX
-	const auto useNativeFrame = Ui::Platform::NativeWindowFrameSupported();
-#else
-	const auto useNativeFrame = Ui::Platform::NativeWindowFrameSupported()
-		&& Core::App().settings().nativeWindowFrame();
-#endif
-	if (useNativeFrame) {
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	if (Ui::Platform::NativeWindowFrameSupported()
-		&& Core::App().settings().nativeWindowFrame()) {
-=======
 	if (NativeFrameEnabled()) {
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		setNativeFrame(true);
 		if (Platform::NativeTitleRequiresShadow()) {
 			_titleShadow.create(this);
@@ -1011,17 +1003,9 @@ void MainWindow::updateTitle() {
 	}
 	const auto key = session ? session->activeChatCurrent() : Dialogs::Key();
 	const auto thread = key ? key.thread() : nullptr;
-<<<<<<< HEAD
-	if (!thread) {
-		setTitle((user.isEmpty() ? u"Mogram Desktop"_q : user) + added + suffix);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	if (!thread) {
-		setTitle((user.isEmpty() ? u"Telegram"_q : user) + added + suffix);
-=======
 	if (!thread || settings.hideChatName) {
-		const auto title = user.isEmpty() ? u"Telegram"_q : user;
+		const auto title = user.isEmpty() ? u"Mogram Desktop"_q : user;
 		setDialogTitle(title + added + suffix, thread);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		return;
 	}
 	const auto history = thread->owningHistory();

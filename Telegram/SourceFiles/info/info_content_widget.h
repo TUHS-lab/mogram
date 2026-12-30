@@ -270,16 +270,10 @@ private:
 	base::unique_qptr<Ui::RpWidget> _searchWrap = nullptr;
 	QPointer<Ui::InputField> _searchField;
 	int _innerDesiredHeight = 0;
-<<<<<<< HEAD
-	int _innerTopReserve = 0;
+		rpl::variable<int> _innerTopReserve = 0;
 	// Mogram: прокрутка идёт на всю высоту под шапкой профиля: содержимое
 	// заезжает под скруглённые края шапки, а не обрезается по её низу.
 	bool _overlapTopSkip = false;
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	int _innerTopReserve = 0;
-=======
-	rpl::variable<int> _innerTopReserve = 0;
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	int _additionalScroll = 0;
 	int _addedHeight = 0;
 	rpl::variable<int> _maxVisibleHeight = 0;

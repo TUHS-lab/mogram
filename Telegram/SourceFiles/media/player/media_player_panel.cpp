@@ -22,30 +22,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/shadow.h"
 #include "ui/cached_round_corners.h"
 #include "ui/ui_utility.h"
-<<<<<<< HEAD
-#include "mainwindow.h"
-#include "main/main_session.h"
 #include <QtGui/QPainterPath>
 #include <QtGui/QRegion>
 
-#include "styles/style_overview.h"
-#include "styles/style_media_player.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "mainwindow.h"
-#include "main/main_session.h"
-#include "styles/style_overview.h"
-#include "styles/style_media_player.h"
-=======
-
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "styles/style_info.h"
-<<<<<<< HEAD
-#include "styles/style_widgets.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 #include "styles/style_media_player.h"
 #include "styles/style_overview.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "styles/style_widgets.h"
 
 namespace Media {
 namespace Player {

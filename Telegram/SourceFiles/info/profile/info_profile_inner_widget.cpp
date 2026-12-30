@@ -168,7 +168,9 @@ object_ptr<Ui::RpWidget> InnerWidget::setupContent(
 	auto blocks = Ui::VerticalBlocks(result.data(), {
 		.skip = skip,
 		.duration = st::infoSlideDuration,
+		.cards = true, // Mogram
 	});
+	Ui::AddSkip(result.data(), st::infoProfileSkip + style::ConvertScale(5)); // Mogram
 	if (_topic && _topic->creating()) {
 		Ui::AddSkip(result.data(), skip);
 		return result;

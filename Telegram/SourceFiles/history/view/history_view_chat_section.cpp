@@ -4807,7 +4807,7 @@ void ChatWidget::updateControlsGeometry() {
 	const auto scrollHeight = bottom - top;
 	const auto scrollSize = QSize(innerWidth, scrollHeight);
 	// A resize may show a top bar and nest a relayout that must win.
-	_composeControls->move(0, composeTop);
+	_composeControls->move(style::ConvertScale(10), composeTop); // Mogram
 	_composeControlsTop = composeTop;
 	_scroll->move(tabsLeftSkip, top);
 	if (_scroll->size() != scrollSize) {
@@ -4834,12 +4834,6 @@ void ChatWidget::updateControlsGeometry() {
 		}
 		updateInnerVisibleArea();
 	}
-<<<<<<< HEAD
-	_composeControls->move(style::ConvertScale(10), composeTop); // Mogram
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	_composeControls->move(0, composeTop);
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	_composeControls->setAutocompleteBoundingRect(_scroll->geometry());
 	if (_supportAutocomplete) {
 		_supportAutocomplete->setBoundings(_scroll->geometry());

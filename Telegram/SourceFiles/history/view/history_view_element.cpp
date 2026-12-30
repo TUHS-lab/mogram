@@ -7,14 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_element.h"
 
-<<<<<<< HEAD
-#include "mogram/history/mogram_history_filters.h"
-#include "apiwrap.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "apiwrap.h"
-=======
 #include "api/api_read_metrics.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "mogram/history/mogram_history_filters.h"
 #include "api/api_transcribes.h"
 #include "apiwrap.h"
 #include "base/unixtime.h"

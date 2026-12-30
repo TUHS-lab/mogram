@@ -10,14 +10,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/object_ptr.h"
 #include "data/data_audio_msg_id.h"
 #include "ui/rp_widget.h"
-<<<<<<< HEAD
 #include "ui/effects/animations.h"
 #include "ui/userpic_view.h"
-#include "base/object_ptr.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "base/object_ptr.h"
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 class AudioMsgId;
 class PeerData;

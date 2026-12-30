@@ -8,17 +8,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_send_progress.h"
 
 #include "apiwrap.h"
-<<<<<<< HEAD
-#include "mogram/ghost/mogram_ghost.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 #include "base/unixtime.h"
 #include "data/data_peer.h"
 #include "data/data_peer_values.h"
 #include "data/data_user.h"
 #include "history/history.h"
 #include "main/main_session.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "mogram/ghost/mogram_ghost.h"
 
 namespace Api {
 namespace {

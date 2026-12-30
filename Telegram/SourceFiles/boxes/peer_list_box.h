@@ -909,14 +909,8 @@ private:
 		bool highlightRow,
 		Fn<void(not_null<Ui::PopupMenu*>)> destroyed = nullptr);
 
-<<<<<<< HEAD
-	crl::time paintRow(Painter &p, crl::time now, RowIndex index);
-	[[nodiscard]] QRect roundedRowRect(int outerWidth) const;
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	crl::time paintRow(Painter &p, crl::time now, RowIndex index);
-=======
 	crl::time paintRow(QPainter &p, crl::time now, RowIndex index);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+	[[nodiscard]] QRect roundedRowRect(int outerWidth) const;
 	void paintRowContent(
 		QPainter &p,
 		crl::time now,

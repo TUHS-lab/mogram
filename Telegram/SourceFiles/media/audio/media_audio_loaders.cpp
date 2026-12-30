@@ -376,18 +376,6 @@ void Loaders::loadData(AudioMsgId audio, crl::time positionMs) {
 
 int64 Loaders::freshSpeedDependentPosition(Mixer::Track *track) {
 	if (!track->isStreamCreated()) {
-<<<<<<< HEAD
-		return track->withSpeed.fineTunedPosition;
-	}
-	ALint sampleOffset = 0;
-	ALint state = AL_INITIAL;
-	alGetSourcei(track->stream.source, AL_SAMPLE_OFFSET, &sampleOffset);
-	alGetSourcei(track->stream.source, AL_SOURCE_STATE, &state);
-	if (alGetError() != AL_NO_ERROR
-		|| (state != AL_PLAYING && state != AL_PAUSED)) {
-		return track->withSpeed.fineTunedPosition;
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 		return track->withSpeed.sourcePosition;
 	}
 	ALint sampleOffset = 0;
@@ -397,7 +385,6 @@ int64 Loaders::freshSpeedDependentPosition(Mixer::Track *track) {
 	if (alGetError() != AL_NO_ERROR
 		|| (state != AL_PLAYING && state != AL_PAUSED)) {
 		return track->withSpeed.sourcePosition;
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	}
 	return track->withSpeed.bufferedPosition + sampleOffset;
 }
@@ -448,17 +435,9 @@ Loaders::SetupLoaderResult Loaders::setupLoader(
 				LOG(("Audio Error: video sound data not ready"));
 				return {};
 			}
-<<<<<<< HEAD
 			created = std::make_unique<ChildFFMpegLoader>(
-				std::move(track->externalData));
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-			*loader = std::make_unique<ChildFFMpegLoader>(
-				std::move(track->externalData));
-=======
-			*loader = std::make_unique<ChildFFMpegLoader>(
 				std::move(track->externalData),
 				Audio::DeviceFrequency());
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		} else {
 			created = std::make_unique<FFMpegLoader>(
 				track->file,

@@ -931,8 +931,7 @@ void Notification::updateNotifyDisplay() {
 	img.fill(Qt::transparent);
 
 	{
-<<<<<<< HEAD
-		Painter p(&img);
+		auto p = QPainter(&img);
 		{
 			// Mogram: скруглённая плашка с тонкой рамкой.
 			auto hq = PainterHighQualityEnabler(p);
@@ -945,19 +944,6 @@ void Notification::updateNotifyDisplay() {
 				radius,
 				radius);
 		}
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-		Painter p(&img);
-		p.fillRect(0, 0, w - st::notifyBorderWidth, st::notifyBorderWidth, st::notifyBorder);
-		p.fillRect(w - st::notifyBorderWidth, 0, st::notifyBorderWidth, h - st::notifyBorderWidth, st::notifyBorder);
-		p.fillRect(st::notifyBorderWidth, h - st::notifyBorderWidth, w - st::notifyBorderWidth, st::notifyBorderWidth, st::notifyBorder);
-		p.fillRect(0, st::notifyBorderWidth, st::notifyBorderWidth, h - st::notifyBorderWidth, st::notifyBorder);
-=======
-		auto p = QPainter(&img);
-		p.fillRect(0, 0, w - st::notifyBorderWidth, st::notifyBorderWidth, st::notifyBorder);
-		p.fillRect(w - st::notifyBorderWidth, 0, st::notifyBorderWidth, h - st::notifyBorderWidth, st::notifyBorder);
-		p.fillRect(st::notifyBorderWidth, h - st::notifyBorderWidth, w - st::notifyBorderWidth, st::notifyBorderWidth, st::notifyBorder);
-		p.fillRect(0, st::notifyBorderWidth, st::notifyBorderWidth, h - st::notifyBorderWidth, st::notifyBorder);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 		if (!options.hideNameAndPhoto) {
 			if (_fromScheduled && _history->peer->isSelf()) {

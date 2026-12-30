@@ -22,18 +22,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_forum_topic.h"
 #include "data/data_peer_values.h"
 #include "data/data_premium_limits.h"
-<<<<<<< HEAD
-#include "boxes/peers/edit_peer_permissions_box.h"
-#include "base/unixtime.h"
-#include "mogram/streamer/mogram_streamer.h"
-
-namespace Mogram::Badges {
-[[nodiscard]] bool HasProfileVerification(UserData *user);
-} // namespace Mogram::Badges
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "boxes/peers/edit_peer_permissions_box.h"
-#include "base/unixtime.h"
-=======
 #include "data/data_saved_messages.h"
 #include "data/data_saved_sublist.h"
 #include "data/data_session.h"
@@ -46,7 +34,13 @@ namespace Mogram::Badges {
 #include "main/main_session_settings.h"
 #include "ui/text/format_values.h" // Ui::FormatPhone
 #include "ui/text/text_utilities.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "boxes/peers/edit_peer_permissions_box.h"
+#include "base/unixtime.h"
+#include "mogram/streamer/mogram_streamer.h"
+
+namespace Mogram::Badges {
+[[nodiscard]] bool HasProfileVerification(UserData *user);
+} // namespace Mogram::Badges
 
 namespace Info {
 namespace Profile {

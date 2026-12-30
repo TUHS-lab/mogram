@@ -132,28 +132,6 @@ constexpr auto kWelcomePreviewLength = 8;
 		200);
 }
 
-<<<<<<< HEAD
-void AddSkip(
-		not_null<Ui::VerticalLayout*> container,
-		int top = st::editPeerTopButtonsLayoutSkip,
-		int bottom = st::editPeerTopButtonsLayoutSkipToBottom) {
-	Q_UNUSED(top);
-	Q_UNUSED(bottom);
-	Ui::AddDivider(container);
-}
-
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-void AddSkip(
-		not_null<Ui::VerticalLayout*> container,
-		int top = st::editPeerTopButtonsLayoutSkip,
-		int bottom = st::editPeerTopButtonsLayoutSkipToBottom) {
-	Ui::AddSkip(container, top);
-	Ui::AddDivider(container);
-	Ui::AddSkip(container, bottom);
-}
-
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 void AddButtonWithCount(
 		not_null<Ui::VerticalLayout*> parent,
 		rpl::producer<QString> &&text,
@@ -900,11 +878,6 @@ object_ptr<Ui::RpWidget> Controller::createDescriptionEdit() {
 		submitDescription();
 	}, field->lifetime());
 
-<<<<<<< HEAD
-	_controls.description = field;
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	_controls.description = result->entity();
-=======
 	_controls.description = result->entity();
 	if (_isBot) {
 		TrackBotInfoField(
@@ -914,37 +887,18 @@ object_ptr<Ui::RpWidget> Controller::createDescriptionEdit() {
 				Data::PeerUpdate::Flag::About
 			) | rpl::map([=] { return _peer->about(); }));
 	}
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	return result;
 }
 
 void Controller::startButtonsBlock() {
 	Expects(_blocks.has_value());
 
-<<<<<<< HEAD
-	auto result = object_ptr<Ui::VerticalLayout>(_wrap);
-	_controls.buttonsLayout = Settings::Builder::MogCard(
-		result.data(),
-		st::boxBg);
-
-	fillManageSection();
-
-	return result;
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	auto result = object_ptr<Ui::PaddingWrap<Ui::VerticalLayout>>(
-		_wrap,
-		object_ptr<Ui::VerticalLayout>(_wrap),
-		st::editPeerBottomButtonsLayoutMargins);
-	_controls.buttonsLayout = result->entity();
-
-	fillManageSection();
-
-	return result;
-=======
 	_blocks->addSeparator();
-	_controls.buttonsLayout = _blocks->add(
-		object_ptr<Ui::VerticalLayout>(_wrap.get()));
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+	auto card = object_ptr<Ui::VerticalLayout>(_wrap.get());
+	_controls.buttonsLayout = Settings::Builder::MogCard(
+		card.data(),
+		st::boxBg);
+	_blocks->add(std::move(card));
 }
 
 void Controller::fillStickersButton() {

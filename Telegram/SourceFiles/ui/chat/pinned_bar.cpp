@@ -10,25 +10,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/palette.h"
 #include "ui/chat/message_bar.h"
 #include "ui/effects/spoiler_mess.h"
-<<<<<<< HEAD
-#include "ui/widgets/shadow.h"
 #include "ui/painter.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "ui/widgets/shadow.h"
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/shadow.h"
 #include "ui/wrap/fade_wrap.h"
 
 #include "styles/style_chat_helpers.h"
-<<<<<<< HEAD
 #include "styles/style_window.h"
-#include "styles/palette.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "styles/palette.h"
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 #include <QtGui/QtEvents>
 

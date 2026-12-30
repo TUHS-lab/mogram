@@ -57,7 +57,6 @@ class FlatLabel;
 
 namespace Settings::Builder {
 
-<<<<<<< HEAD
 // Mogram: скруглённая карточка и серый заголовок над ней для окон вне настроек.
 [[nodiscard]] not_null<Ui::VerticalLayout*> MogCard(
 	not_null<Ui::VerticalLayout*> outer,
@@ -66,10 +65,7 @@ not_null<Ui::FlatLabel*> MogCardTitle(
 	not_null<Ui::VerticalLayout*> outer,
 	rpl::producer<QString> text);
 
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 class BuildHelper;
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 class SectionBuilder;
 
 enum class SearchEntryCheckIcon {

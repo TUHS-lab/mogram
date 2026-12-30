@@ -7,21 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_session.h"
 
-<<<<<<< HEAD
 #include "mogram/history/mogram_history.h"
-#include "main/main_session.h"
-#include "main/main_session_settings.h"
-#include "main/main_app_config.h"
-#include "apiwrap.h"
-#include "mainwidget.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "main/main_session.h"
-#include "main/main_session_settings.h"
-#include "main/main_app_config.h"
-#include "apiwrap.h"
-#include "mainwidget.h"
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "api/api_bot.h"
 #include "api/api_chat_participants.h"
 #include "api/api_premium.h"
@@ -3495,17 +3481,11 @@ void Session::processMessagesDeleted(
 		const auto i = list ? list->find(messageId.v) : Messages::iterator();
 		if (list && i != list->end()) {
 			const auto history = i->second->history();
-<<<<<<< HEAD
+			history->rememberDeletedMessage(messageId.v);
 			// Mogram: retained messages keep their original chat entry.
 			if (!Mogram::History::OnServerDeleted(i->second)) {
 				toDestroy.push_back(i->second);
 			}
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-			toDestroy.push_back(i->second);
-=======
-			history->rememberDeletedMessage(messageId.v);
-			toDestroy.push_back(i->second);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 			historiesToCheck.emplace(history);
 		} else {
 			missing.push_back(messageId.v);

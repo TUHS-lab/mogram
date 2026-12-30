@@ -17,6 +17,15 @@ namespace Mogram::BubbleButton {
 [[nodiscard]] int Skip();
 [[nodiscard]] int Radius(int height);
 
+// Тот же стиль без своей заливки: фон баббла рисует PaintBackground.
+[[nodiscard]] const style::FlatButton &TransparentStyle(
+	const style::FlatButton &st);
+void PaintBackground(
+	QPainter &p,
+	QRect rect,
+	const style::FlatButton &st,
+	bool over);
+
 // Кнопка вместо поля ввода (вступить, включить звук, скрыть закреп):
 // скруглённый баббл, фон рисуется со скруглением, углы прозрачные.
 [[nodiscard]] std::unique_ptr<Ui::FlatButton> Make(

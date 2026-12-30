@@ -50,7 +50,8 @@ struct BotVerifyDetails {
 [[nodiscard]] std::unique_ptr<Text::CustomEmoji> CreateBotVerifiedEmoji(
 	DocumentId iconId,
 	Text::CustomEmojiFactory factory,
-	Fn<void()> repaint);
+	Fn<void()> repaint,
+	int size = 0);
 
 enum class TextBadgeType : uchar {
 	Scam,

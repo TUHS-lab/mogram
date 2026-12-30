@@ -350,20 +350,10 @@ protected:
 
 	void paintEvent(QPaintEvent *e) override;
 
-<<<<<<< HEAD
 	QImage prepareRippleMask() const override;
-	void paintBg(Painter &p, const QRect &rect, bool over) const;
-	void paintText(Painter &p, bool over, int outerw) const;
-	void paintToggle(Painter &p, int outerw) const;
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	void paintBg(Painter &p, const QRect &rect, bool over) const;
-	void paintText(Painter &p, bool over, int outerw) const;
-	void paintToggle(Painter &p, int outerw) const;
-=======
 	void paintBg(QPainter &p, const QRect &rect, bool over) const;
 	void paintText(QPainter &p, bool over, int outerw) const;
 	void paintToggle(QPainter &p, int outerw) const;
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 	[[nodiscard]] QRect maybeToggleRect() const;
 

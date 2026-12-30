@@ -408,7 +408,6 @@ void SideBarButton::validateIconCache() {
 		return;
 	}
 	const auto &icon = computeIcon();
-<<<<<<< HEAD
 	// Значок папки увеличен: кэш больше значка, края делят поровну.
 	constexpr auto kIconScale = 1.1;
 	const auto scaled = QSize(
@@ -416,42 +415,25 @@ void SideBarButton::validateIconCache() {
 		int(std::ceil(icon.height() * kIconScale)));
 	const auto extraX = (scaled.width() - icon.width()) / 2;
 	const auto extraY = (scaled.height() - icon.height()) / 2;
-	auto image = QImage(
-		scaled * style::DevicePixelRatio(),
-		QImage::Format_ARGB32_Premultiplied);
-	image.setDevicePixelRatio(style::DevicePixelRatio());
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	auto image = QImage(
-		icon.size() * style::DevicePixelRatio(),
-		QImage::Format_ARGB32_Premultiplied);
-	image.setDevicePixelRatio(style::DevicePixelRatio());
-=======
 	if (image.isNull()) {
 		const auto ratio = style::DevicePixelRatio();
 		image = QImage(
-			icon.size() * ratio,
+			scaled * ratio,
 			QImage::Format_ARGB32_Premultiplied);
 		image.setDevicePixelRatio(ratio);
 	}
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	image.fill(Qt::transparent);
 	{
 		auto p = QPainter(&image);
-<<<<<<< HEAD
 		{
 			auto hq = PainterHighQualityEnabler(p);
 			p.setRenderHint(QPainter::SmoothPixmapTransform);
 			p.scale(
 				scaled.width() / float64(icon.width()),
 				scaled.height() / float64(icon.height()));
-			icon.paint(p, 0, 0, icon.width());
+			paintIcon(p, QPoint(), icon.width());
 			p.resetTransform();
 		}
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-		icon.paint(p, 0, 0, icon.width());
-=======
-		paintIcon(p, QPoint(), icon.width());
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		p.setCompositionMode(QPainter::CompositionMode_Source);
 		auto hq = PainterHighQualityEnabler(p);
 		if (_iconCacheBadgeWidth) {

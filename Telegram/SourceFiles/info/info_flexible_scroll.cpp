@@ -10,16 +10,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/event_filter.h"
 #include "ui/effects/animation_value.h"
 #include "ui/widgets/scroll_area.h"
-<<<<<<< HEAD
-#include "base/event_filter.h"
 #include "base/timer.h"
-#include "base/options.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "base/event_filter.h"
-#include "base/options.h"
-=======
 
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "styles/style_info.h"
 
 #include <QtWidgets/QApplication>
@@ -96,16 +88,6 @@ void SetupFlexibleRegularScroll(
 	const auto state = scroll->lifetime().make_state<State>();
 	const auto single = scroll->verticalScrollBar()->singleStep()
 		* QApplication::wheelScrollLines();
-<<<<<<< HEAD
-	// Mogram: свёрнутая шапка выше стиля (кнопки остаются), поэтому шаг
-	// считается по настоящему минимуму шапки.
-	const auto step2 = std::max(max - min, 1);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	const auto anchors = CountSnapAnchors(max);
-	const auto step1 = anchors.first;
-	const auto step2 = anchors.second;
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 	state->animation.init([=](crl::time now) {
 		if (abortSnapOnExternalScroll
@@ -138,7 +120,6 @@ void SetupFlexibleRegularScroll(
 			state->lastApplied = -1;
 		}
 	});
-<<<<<<< HEAD
 	// Mogram: шапка профиля не остаётся в промежуточном виде (плитки наполовину
 	// растворились): после прокрутки любым способом она доезжает до ближайшего
 	// из трёх устойчивых положений.
@@ -147,6 +128,7 @@ void SetupFlexibleRegularScroll(
 		if (state->animation.animating()) {
 			return;
 		}
+		const auto step2 = std::max(pinnedToTop->maximumHeight() - min, 1);
 		const auto top = scroll->scrollTop();
 		const auto limit = std::min(step2, scroll->scrollTopMax());
 		if (top <= 0 || top >= limit) {
@@ -183,30 +165,14 @@ void SetupFlexibleRegularScroll(
 			settle->callOnce(60);
 		}
 	}, scroll->lifetime());
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
-
-	pinnedToTop->desiredHeightValue(
-	) | rpl::map([=] {
-		return pinnedToTop->maximumHeight();
-	}) | rpl::distinct_until_changed(
-	) | rpl::on_next([=](int max) {
-		state->animation.stop();
-		state->lastApplied = -1;
-		setInnerTopReserve(max - min);
-		applyTop(scroll->scrollTop());
-	}, scroll->lifetime());
-
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	scroll->setCustomWheelProcess([=](not_null<QWheelEvent*> e) {
 		const auto delta = e->angleDelta().y();
 		if (std::abs(delta) != 120 || e->phase() != Qt::NoScrollPhase) {
 			state->animation.stop();
 			return false;
 		}
-		const auto anchors = CountSnapAnchors(pinnedToTop->maximumHeight());
-		const auto step1 = anchors.first;
-		const auto step2 = anchors.second;
+		// Mogram: положений два, по настоящему минимуму шапки.
+		const auto step2 = std::max(pinnedToTop->maximumHeight() - min, 1);
 		const auto base = state->animation.animating()
 			? state->targetTop
 			: scroll->scrollTop();

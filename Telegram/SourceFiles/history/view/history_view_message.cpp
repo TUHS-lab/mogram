@@ -56,12 +56,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/components/factchecks.h"
 #include "data/components/sponsored_messages.h"
 #include "data/data_channel.h"
-<<<<<<< HEAD
-#include "mogram/history/mogram_history.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 #include "data/data_chat.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "mogram/history/mogram_history.h"
 #include "data/data_forum_topic.h"
 #include "data/data_message_reactions.h"
 #include "data/data_session.h"
@@ -667,16 +663,10 @@ Message::Message(
 }
 
 Message::~Message() {
-<<<<<<< HEAD
 	MogBadgeEmojis.erase(this);
-	if (_comments || (_fromNameStatus && _fromNameStatus->custom)) {
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	if (_comments || (_fromNameStatus && _fromNameStatus->custom)) {
-=======
 	if (_comments
 		|| _fromNameVerification
 		|| (_fromNameStatus && _fromNameStatus->custom)) {
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		_comments = nullptr;
 		_fromNameVerification = nullptr;
 		_fromNameStatus = nullptr;

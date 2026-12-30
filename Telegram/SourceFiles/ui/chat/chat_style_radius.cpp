@@ -6,15 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/chat/chat_style_radius.h"
-<<<<<<< HEAD
-#include "ui/chat/chat_style.h"
-#include "base/options.h"
 #include "mogram/settings/mogram_settings.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "ui/chat/chat_style.h"
-#include "base/options.h"
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 #include "base/options.h"
 #include "ui/chat/message_bubble.h"

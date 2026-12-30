@@ -8,6 +8,8 @@
 
 #include "base/invoke_queued.h"
 #include "ui/widgets/labels.h"
+#include "ui/painter.h"
+#include "ui/wrap/padding_wrap.h"
 #include "ui/wrap/slide_wrap.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/ui_utility.h"
@@ -15,6 +17,7 @@
 
 #include <QtCore/QPointer>
 #include <QtGui/QPainter>
+#include <QtGui/QPainterPath>
 
 namespace Ui {
 namespace {
@@ -25,9 +28,117 @@ enum class Neighbor {
 	Divider,
 };
 
+constexpr auto kCardRadius = 28;
+
+// Mogram: секция профиля как отдельная скруглённая таблетка.
+// Фон рисуется под содержимым, а углы закрывают четыре маленьких виджета
+// цвета страницы: дочерние строки красят свой прямоугольник целиком.
+// Радиус не больше половины высоты, чтобы низкие секции стали пилюлями.
+void MakeCard(not_null<Ui::RpWidget*> card) {
+	card->paintRequest(
+	) | rpl::on_next([=](QRect clip) {
+		auto p = QPainter(card);
+		p.fillRect(clip, st::windowBg);
+	}, card->lifetime());
+
+	struct Corner {
+		not_null<Ui::RpWidget*> widget;
+		bool right;
+		bool bottom;
+	};
+	struct State {
+		std::vector<Corner> corners;
+		int radius = kCardRadius;
+		bool raiseScheduled = false;
+	};
+	const auto state = card->lifetime().make_state<State>();
+	for (const auto right : { false, true }) {
+		for (const auto bottom : { false, true }) {
+			const auto corner = Ui::CreateChild<Ui::RpWidget>(card.get());
+			corner->setAttribute(Qt::WA_TransparentForMouseEvents);
+			corner->paintRequest(
+			) | rpl::on_next([=] {
+				auto p = QPainter(corner);
+				auto hq = PainterHighQualityEnabler(p);
+				const auto r = state->radius;
+				auto path = QPainterPath();
+				path.addRect(corner->rect());
+				auto circle = QPainterPath();
+				circle.addEllipse(QRectF(
+					right ? -r : 0,
+					bottom ? -r : 0,
+					2 * r,
+					2 * r));
+				p.fillPath(path.subtracted(circle), st::dialogsBg);
+			}, corner->lifetime());
+			state->corners.push_back({ corner, right, bottom });
+		}
+	}
+	const auto sync = [=] {
+		const auto size = card->size();
+		const auto r = std::max(1, std::min(
+			kCardRadius,
+			std::min(size.width(), size.height()) / 2));
+		state->radius = r;
+		for (const auto &corner : state->corners) {
+			corner.widget->resize(r, r);
+			corner.widget->move(
+				corner.right ? size.width() - r : 0,
+				corner.bottom ? size.height() - r : 0);
+			corner.widget->show();
+			corner.widget->update();
+			corner.widget->raise();
+		}
+	};
+	// Строки секции создаются заново (например, после выхода из режима
+	// редактирования) и оказываются выше углов, а размер может прийти
+	// раньше показа: пересчитываем углы при любом таком событии.
+	card->events(
+	) | rpl::filter([](not_null<QEvent*> e) {
+		const auto type = e->type();
+		return (type == QEvent::Show) || (type == QEvent::Resize);
+	}) | rpl::on_next([=](not_null<QEvent*>) {
+		sync();
+	}, card->lifetime());
+	card->events(
+	) | rpl::filter([](not_null<QEvent*> e) {
+		const auto type = e->type();
+		return (type == QEvent::ChildAdded)
+			|| (type == QEvent::LayoutRequest);
+	}) | rpl::on_next([=](not_null<QEvent*>) {
+		// Углы поднимаем сразу, а не в следующем цикле: иначе новая строка
+		// на кадр перекрывает их, и на углах карточки мелькают серые квадраты.
+		for (const auto &corner : state->corners) {
+			corner.widget->raise();
+		}
+		if (state->raiseScheduled) {
+			return;
+		}
+		state->raiseScheduled = true;
+		Ui::PostponeCall(card, [=] {
+			state->raiseScheduled = false;
+			sync();
+		});
+	}, card->lifetime());
+	sync();
+}
+
+// Mogram: поля вокруг карточки; у пустой секции нет и полей.
+class CardHolder final : public PaddingWrap<RpWidget> {
+public:
+	using PaddingWrap<RpWidget>::PaddingWrap;
+
+protected:
+	int resizeGetHeight(int newWidth) override {
+		const auto result = PaddingWrap<RpWidget>::resizeGetHeight(newWidth);
+		return (wrapped()->height() > 0) ? result : 0;
+	}
+
+};
+
 class Divider final : public RpWidget {
 public:
-	Divider(QWidget *parent, int skip, bool text);
+	Divider(QWidget *parent, int skip, bool text, bool cards);
 
 	[[nodiscard]] FlatLabel *label() const;
 	bool setNeighbors(Neighbor above, Neighbor below);
@@ -44,6 +155,7 @@ private:
 
 	const style::DividerBar &_st;
 	const int _skip = 0;
+	const bool _cards = false; // Mogram
 	object_ptr<FlatLabel> _label = { nullptr };
 	Neighbor _above = Neighbor::Content;
 	Neighbor _below = Neighbor::Content;
@@ -51,12 +163,19 @@ private:
 
 };
 
-Divider::Divider(QWidget *parent, int skip, bool text)
+Divider::Divider(QWidget *parent, int skip, bool text, bool cards)
 : RpWidget(parent)
 , _st(st::defaultDividerLabel.bar)
-, _skip(skip) {
+, _skip(skip)
+, _cards(cards) {
 	if (text) {
-		_label.create(this, st::defaultDividerLabel.label);
+		// Mogram: подпись под карточкой по центру.
+		static const auto centered = [] {
+			auto result = st::defaultDividerLabel.label;
+			result.align = style::al_top;
+			return result;
+		}();
+		_label.create(this, cards ? centered : st::defaultDividerLabel.label);
 		_label->heightValue() | rpl::on_next([=] {
 			if (!_resizing) {
 				resizeToWidth(widthNoMargins());
@@ -96,6 +215,19 @@ int Divider::bottomSkip() const {
 }
 
 int Divider::resizeGetHeight(int newWidth) {
+	// Mogram: между карточками только зазор, под подписью обычный отступ.
+	if (_cards) {
+		if (!_label) {
+			return style::ConvertScale(1);
+		}
+		const auto side = style::ConvertScale(26);
+		const auto top = style::ConvertScale(8);
+		_resizing = true;
+		_label->resizeToWidth(newWidth - 2 * side);
+		_resizing = false;
+		_label->moveToLeft(side, top, newWidth);
+		return top + _label->height() + style::ConvertScale(22);
+	}
 	const auto top = topSkip();
 	if (!_label) {
 		return top + st::boxDividerHeight + bottomSkip();
@@ -113,6 +245,9 @@ int Divider::resizeGetHeight(int newWidth) {
 }
 
 void Divider::paintEvent(QPaintEvent *e) {
+	if (_cards) {
+		return; // Mogram: без серой полосы.
+	}
 	auto p = QPainter(this);
 
 	const auto top = topSkip();
@@ -181,9 +316,24 @@ VerticalBlocks::State::State(not_null<VerticalLayout*> layout, Args args)
 }
 
 void VerticalBlocks::State::addPart(Part &&part) {
-	const auto raw = layout->add(std::move(part.widget));
 	const auto index = int(items.size());
-	const auto slide = dynamic_cast<SlideWrap<RpWidget>*>(raw);
+	const auto slide = dynamic_cast<SlideWrap<RpWidget>*>(part.widget.data());
+	auto raw = (RpWidget*)nullptr;
+	if (args.cards) { // Mogram
+		const auto inner = part.widget.data();
+		MakeCard(inner);
+		// Разные секции дают разные внешние поля, выравниваем ширину.
+		const auto side = style::ConvertScale(11) + inner->getMargins().left();
+		raw = layout->add(
+			object_ptr<CardHolder>(
+				layout,
+				std::move(part.widget),
+				QMargins(side, 0, side, style::ConvertScale(12))),
+			QMargins(),
+			style::al_justify);
+	} else {
+		raw = layout->add(std::move(part.widget));
+	}
 	items.push_back({ .kind = Kind::Part, .part = raw, .slide = slide });
 	if (slide) {
 		slide->toggledValue() | rpl::on_next([=] {
@@ -206,7 +356,7 @@ int VerticalBlocks::State::addDivider(Kind kind) {
 	const auto text = (kind != Kind::Separator);
 	const auto wrap = layout->add(object_ptr<SlideWrap<Divider>>(
 		layout,
-		object_ptr<Divider>(layout, args.skip, text)));
+		object_ptr<Divider>(layout, args.skip, text, args.cards)));
 	if (args.duration) {
 		wrap->setDuration(*args.duration);
 	}

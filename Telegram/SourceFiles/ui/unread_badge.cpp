@@ -130,9 +130,12 @@ bool ScaledBotVerifiedEmoji::readyInDefaultState() {
 std::unique_ptr<Text::CustomEmoji> CreateBotVerifiedEmoji(
 		DocumentId iconId,
 		Text::CustomEmojiFactory factory,
-		Fn<void()> repaint) {
+		Fn<void()> repaint,
+		int size) { // Mogram
 	const auto outer = st::emojiSize;
-	const auto inner = int(base::SafeRound(outer * kBotVerifiedScale));
+	const auto inner = size
+		? size
+		: int(base::SafeRound(outer * kBotVerifiedScale));
 	return MakeWrappedEmoji<ScaledBotVerifiedEmoji>(
 		factory(Data::SerializeCustomEmojiId(iconId), { .repaint = repaint }),
 		inner,
@@ -493,34 +496,15 @@ void PeerBadge::set(
 		_botVerifiedData = std::make_unique<BotVerifiedData>();
 	}
 	if (details->iconId) {
-<<<<<<< HEAD
-		const auto outer = st::emojiSize;
-		// Значок Mogram (botId = 0) такого же размера и на той же линии, что эмодзи-статус.
-		const auto inner = details->botId
-			? int(base::SafeRound(st::emojiSize * kBotVerifiedScale))
-			: int(base::SafeRound(Ui::Text::AdjustCustomEmojiSize(st::emojiSize) * 0.8));
-		_botVerifiedData->icon = MakeWrappedEmoji<ScaledBotVerifiedEmoji>(
-			factory(
-				Data::SerializeCustomEmojiId(details->iconId),
-				{ .repaint = repaint }),
-			inner,
-			outer);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-		const auto outer = st::emojiSize;
-		const auto inner = int(base::SafeRound(
-			st::emojiSize * kBotVerifiedScale));
-		_botVerifiedData->icon = MakeWrappedEmoji<ScaledBotVerifiedEmoji>(
-			factory(
-				Data::SerializeCustomEmojiId(details->iconId),
-				{ .repaint = repaint }),
-			inner,
-			outer);
-=======
+		// Значок Mogram (botId = 0) такого же размера, что эмодзи-статус.
 		_botVerifiedData->icon = CreateBotVerifiedEmoji(
 			details->iconId,
 			std::move(factory),
-			std::move(repaint));
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+			std::move(repaint),
+			details->botId
+				? 0
+				: int(base::SafeRound(
+					Ui::Text::AdjustCustomEmojiSize(st::emojiSize) * 0.8)));
 	}
 }
 

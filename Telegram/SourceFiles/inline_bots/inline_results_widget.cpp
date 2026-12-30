@@ -13,15 +13,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "inline_bots/inline_results_inner.h"
 #include "main/main_session.h"
 #include "ui/image/image_prepare.h"
-<<<<<<< HEAD
-#include "ui/painter.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "ui/cached_round_corners.h"
-=======
 #include "ui/widgets/scroll_area.h"
 #include "ui/widgets/shadow.h"
-#include "ui/cached_round_corners.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "ui/painter.h"
 #include "ui/ui_utility.h"
 #include "window/window_session_controller.h"
 

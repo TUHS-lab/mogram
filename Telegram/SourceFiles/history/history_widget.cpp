@@ -91,43 +91,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_photo_media.h"
 #include "data/data_poll.h"
 #include "data/data_premium_limits.h" // Data::PremiumLimits.
-<<<<<<< HEAD
-#include "data/stickers/data_stickers.h"
-#include "data/stickers/data_custom_emoji.h"
-#include "history/history.h"
-#include "history/history_item.h"
+#include "data/data_session.h"
+#include "data/data_todo_list.h"
+#include "data/data_user.h"
+#include "data/data_web_page.h"
+#include "dialogs/dialogs_key.h"
 #include "mogram/history/mogram_history.h"
 #include "mogram/saveinator/mogram_saveinator.h"
 #include "mogram/commands/mogram_commands.h"
 #include "mogram/gradient/mogram_gradient.h"
 #include "mogram/plugins/mogram_plugin_install.h"
 #include <deque>
-#include "history/history_item_helpers.h" // GetErrorForSending.
-#include "history/history_drag_area.h"
-#include "history/history_inner_widget.h"
-#include "history/history_item_components.h"
-#include "history/history_streamed_drafts.h"
-#include "history/history_unread_things.h"
-#include "history/history_view_pull_to_next_channel.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "data/stickers/data_stickers.h"
-#include "data/stickers/data_custom_emoji.h"
-#include "history/history.h"
-#include "history/history_item.h"
-#include "history/history_item_helpers.h" // GetErrorForSending.
-#include "history/history_drag_area.h"
-#include "history/history_inner_widget.h"
-#include "history/history_item_components.h"
-#include "history/history_streamed_drafts.h"
-#include "history/history_unread_things.h"
-#include "history/history_view_pull_to_next_channel.h"
-=======
-#include "data/data_session.h"
-#include "data/data_todo_list.h"
-#include "data/data_user.h"
-#include "data/data_web_page.h"
-#include "dialogs/dialogs_key.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "history/admin_log/history_admin_log_section.h"
 #include "history/view/controls/compose_controls_common.h"
 #include "history/view/controls/history_view_bot_menu_button.h"
@@ -304,7 +278,6 @@ const auto kPsaAboutPrefix = "cloud_lng_about_psa_";
 
 } // namespace
 
-<<<<<<< HEAD
 namespace {
 
 constexpr auto kMogComposerButton = "mog-composer-button";
@@ -439,8 +412,6 @@ void RefreshComposerPluginButtons(
 }
 
 } // namespace
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 struct HistoryWidget::ListRevealHold final : base::has_weak_ptr {
 	base::flat_set<not_null<PeerData*>> watched;
 	base::Timer timer;
@@ -450,7 +421,6 @@ struct HistoryWidget::ListRevealHold final : base::has_weak_ptr {
 	bool releasePending = false;
 	bool refreshAwaited = false;
 };
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 HistoryWidget::HistoryWidget(
 	QWidget *parent,
@@ -495,64 +465,24 @@ HistoryWidget::HistoryWidget(
 	st::historyDiscardRichDraftButton))
 , _unblock(MakeMogBubbleButton(
 	this,
-<<<<<<< HEAD
-	tr::lng_unblock_button(tr::now).toUpper(),
+	tr::lng_unblock_button(tr::now, tr::upper),
 	st::historyUnblock))
 , _botStart(MakeMogBubbleButton(
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	tr::lng_unblock_button(tr::now).toUpper(),
-	st::historyUnblock)
-, _botStart(
-=======
-	tr::lng_unblock_button(tr::now, tr::upper),
-	st::historyUnblock)
-, _botStart(
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	this,
-<<<<<<< HEAD
-	tr::lng_bot_start(tr::now).toUpper(),
-	st::historyComposeButton))
-, _joinChannel(MakeMogBubbleButton(
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	tr::lng_bot_start(tr::now).toUpper(),
-	st::historyComposeButton)
-, _joinChannel(
-=======
 	tr::lng_bot_start(tr::now, tr::upper),
-	st::historyComposeButton)
-, _joinChannel(
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
-	this,
-<<<<<<< HEAD
-	tr::lng_profile_join_channel(tr::now).toUpper(),
 	st::historyComposeButton))
-, _muteUnmute(MakeMogBubbleButton(
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	tr::lng_profile_join_channel(tr::now).toUpper(),
-	st::historyComposeButton)
-, _muteUnmute(
-=======
+, _joinChannel(
+	this,
 	tr::lng_profile_join_channel(tr::now, tr::upper),
 	st::historyComposeButton)
 , _muteUnmute(
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	this,
-<<<<<<< HEAD
-	tr::lng_channel_mute(tr::now).toUpper(),
-	st::historyComposeButton))
+	tr::lng_channel_mute(tr::now, tr::upper),
+	st::historyComposeButton)
 , _reportMessages(MakeMogBubbleButton(
 	this,
 	QString(),
 	st::historyComposeButton))
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	tr::lng_channel_mute(tr::now).toUpper(),
-	st::historyComposeButton)
-, _reportMessages(this, QString(), st::historyComposeButton)
-=======
-	tr::lng_channel_mute(tr::now, tr::upper),
-	st::historyComposeButton)
-, _reportMessages(this, QString(), st::historyComposeButton)
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 , _attachToggle(this, st::historyAttach)
 , _tabbedSelectorToggle(this, st::historyAttachEmoji)
 , _botKeyboardShow(this, st::historyBotKeyboardShow)
@@ -6477,7 +6407,6 @@ void HistoryWidget::send(Api::SendOptions options, bool withAiStyle) {
 		return;
 	}
 
-<<<<<<< HEAD
 	auto mogReplacement = TextWithTags();
 	if (!options.scheduled
 		&& Mogram::Commands::Handle(
@@ -6491,11 +6420,10 @@ void HistoryWidget::send(Api::SendOptions options, bool withAiStyle) {
 		} else {
 			clearFieldText();
 		}
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
+		return;
+	}
 	options.fromStickerSet = ChatHelpers::HasEmojiFromPack(_field.data());
 	if (withAiStyle && interceptSendWithAiStyle(options)) {
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		return;
 	}
 	sendTextWithTags(
@@ -12214,7 +12142,6 @@ void HistoryWidget::updateField() {
 	rtlupdate(0, fieldAreaTop, width(), height() - fieldAreaTop);
 }
 
-<<<<<<< HEAD
 // Mogram: баббл поля ввода для питомца Clawd, как его рисует drawField.
 QRect HistoryWidget::mogPetBubble() const {
 	if (!_history
@@ -12333,12 +12260,7 @@ bool HistoryWidget::mogClearWithBlackHole(
 	return true;
 }
 
-void HistoryWidget::drawField(Painter &p, const QRect &rect) {
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-void HistoryWidget::drawField(Painter &p, const QRect &rect) {
-=======
 void HistoryWidget::drawField(QPainter &p, const QRect &rect) {
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	_repaintFieldScheduled = false;
 
 	auto backy = _field->y() - st::historySendPadding;
@@ -12354,9 +12276,8 @@ void HistoryWidget::drawField(QPainter &p, const QRect &rect) {
 		backy -= st::historyReplyHeight;
 		backh += st::historyReplyHeight;
 	}
-<<<<<<< HEAD
-	p.setInactive(
-		controller()->isGifPausedAtLeastFor(Window::GifPauseReason::Any));
+	const auto paused = controller()->isGifPausedAtLeastFor(
+		Window::GifPauseReason::Any);
 	// Mogram: верхние углы панели ввода скруглены.
 	{
 		auto hq = PainterHighQualityEnabler(p);
@@ -12374,15 +12295,6 @@ void HistoryWidget::drawField(QPainter &p, const QRect &rect) {
 	// всё содержимое панели (ответ, правка, превью) сдвинуто внутрь баббла
 	p.save();
 	p.translate(MogBubbleSkip(), 0);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	p.setInactive(
-		controller()->isGifPausedAtLeastFor(Window::GifPauseReason::Any));
-	p.fillRect(myrtlrect(0, backy, width(), backh), st::historyReplyBg);
-=======
-	const auto paused = controller()->isGifPausedAtLeastFor(
-		Window::GifPauseReason::Any);
-	p.fillRect(myrtlrect(0, backy, width(), backh), st::historyReplyBg);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 
 	const auto media = (!_previewDrawPreview
 			&& drawMsgText

@@ -7,45 +7,26 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/settings_builder.h"
 
-<<<<<<< HEAD
 #include <array>
 #include <map>
-
-#include "apiwrap.h"
-#include "lang/lang_keys.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "apiwrap.h"
-#include "lang/lang_keys.h"
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "api/api_user_privacy.h"
 #include "apiwrap.h"
 #include "boxes/edit_privacy_box.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "settings/sections/settings_privacy_security.h"
-<<<<<<< HEAD
-#include "ui/vertical_list.h"
-#include "mogram/plugins/mogram_plugin_install.h"
-#include "mogram/ui/mogram_box_parts.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "ui/vertical_list.h"
-=======
 #include "settings/settings_common.h"
 #include "settings/settings_common_session.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "mogram/plugins/mogram_plugin_install.h"
+#include "mogram/ui/mogram_box_parts.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/checkbox.h"
 #include "ui/widgets/labels.h"
 #include "ui/wrap/slide_wrap.h"
 #include "ui/wrap/vertical_layout.h"
-<<<<<<< HEAD
+#include "ui/vertical_list.h"
 #include "ui/wrap/padding_wrap.h"
 #include "ui/painter.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
-#include "ui/vertical_list.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "window/window_session_controller.h"
 
 #include "styles/style_settings.h"
@@ -792,7 +773,6 @@ Ui::SettingsButton *SectionBuilder::addSectionButton(SectionArgs &&args) {
 
 void SectionBuilder::addDivider() {
 	v::match(_context, [&](WidgetContext &ctx) {
-<<<<<<< HEAD
 		// Mogram: вместо полосы-разделителя заканчивается карточка, следующая
 		// строка сама откроет новую (иначе остаются пустые полоски).
 		if (const auto parent = GroupOuter(ctx.container)) {
@@ -806,15 +786,9 @@ void SectionBuilder::addDivider() {
 			}
 			ctx.container = parent;
 		}
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	v::match(_context, [&](const WidgetContext &ctx) {
-		Ui::AddDivider(ctx.container);
-=======
 		if (ctx.highlights) {
 			ctx.highlights->subsectionTitle.clear();
 		}
-		Ui::AddDivider(ctx.container);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	}, [](const SearchContext &) {
 	});
 }
@@ -945,7 +919,6 @@ Ui::Checkbox *SectionBuilder::addCheckbox(CheckboxArgs &&args) {
 
 void SectionBuilder::addSubsectionTitle(SubsectionTitleArgs &&args) {
 	v::match(_context, [&](WidgetContext &ctx) {
-<<<<<<< HEAD
 		auto outer = ctx.container;
 		HideEmptyGroup(outer);
 		if (const auto parent = GroupOuter(outer)) {
@@ -953,24 +926,12 @@ void SectionBuilder::addSubsectionTitle(SubsectionTitleArgs &&args) {
 		}
 		const auto title = MakeOuterTitle(outer, rpl::duplicate(args.title));
 		ctx.container = BeginGroup(outer);
-		if (!args.id.isEmpty() && ctx.highlights) {
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	v::match(_context, [&](const WidgetContext &ctx) {
-		const auto title = AddSubsectionTitle(
-			ctx.container,
-			rpl::duplicate(args.title));
-		if (!args.id.isEmpty() && ctx.highlights) {
-=======
-		const auto title = AddSubsectionTitle(
-			ctx.container,
-			rpl::duplicate(args.title));
 		if (!ctx.previewControlId().isEmpty()) {
 			ctx.highlights->subsectionTitle = title->accessibilityName();
 		}
 		if (!args.id.isEmpty()
 			&& ctx.highlights
 			&& ctx.previewControlId().isEmpty()) {
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 			ctx.highlights->push_back({
 				args.id,
 				{ title.get(), SubsectionTitleHighlight() },
@@ -990,25 +951,7 @@ void SectionBuilder::addSubsectionTitle(SubsectionTitleArgs &&args) {
 }
 
 void SectionBuilder::addSubsectionTitle(rpl::producer<QString> text) {
-<<<<<<< HEAD
-	v::match(_context, [&](WidgetContext &ctx) {
-		auto outer = ctx.container;
-		HideEmptyGroup(outer);
-		if (const auto parent = GroupOuter(outer)) {
-			outer = parent;
-		}
-		MakeOuterTitle(outer, std::move(text));
-		ctx.container = BeginGroup(outer);
-	}, [](const SearchContext &) {
-	});
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	v::match(_context, [&](const WidgetContext &ctx) {
-		AddSubsectionTitle(ctx.container, std::move(text));
-	}, [](const SearchContext &) {
-	});
-=======
 	addSubsectionTitle({ .title = std::move(text) });
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 }
 
 Ui::VerticalLayout *SectionBuilder::container() const {
@@ -1064,7 +1007,6 @@ HighlightRegistry *SectionBuilder::highlights() const {
 	});
 }
 
-<<<<<<< HEAD
 void SectionBuilder::registerHighlight(
 		QString id,
 		QWidget *widget,
@@ -1093,22 +1035,4 @@ not_null<Ui::FlatLabel*> MogCardTitle(
 	return MakeOuterTitle(outer, std::move(text));
 }
 
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-void SectionBuilder::registerHighlight(
-		QString id,
-		QWidget *widget,
-		HighlightArgs &&args) {
-	v::match(_context, [&](const WidgetContext &ctx) {
-		if (ctx.highlights && widget) {
-			ctx.highlights->push_back({
-				std::move(id),
-				{ widget, std::move(args) },
-			});
-		}
-	}, [](const SearchContext &) {
-	});
-}
-
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 } // namespace Settings::Builder

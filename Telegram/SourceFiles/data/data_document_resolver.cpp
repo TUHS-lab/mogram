@@ -324,21 +324,13 @@ void ResolveDocument(
 				}
 				context = QVariant::fromValue(clickHandlerContext);
 			}
-<<<<<<< HEAD
 			if (!::Media::View::OpenPdf(
 					path,
 					&document->owner().session())
 				&& !Core::App().iv().showMarkdown(path, context)) {
-				LaunchWithWarning(path, item);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-			if (!Core::App().iv().showMarkdown(path, context)) {
-				LaunchWithWarning(path, item);
-=======
-			if (!Core::App().iv().showMarkdown(path, context)) {
 				LaunchWithWarning(path, item, std::move(opened));
 			} else if (opened) {
 				opened();
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 			}
 		} else if (document->status == FileReady
 			|| document->status == FileDownloadFailed) {

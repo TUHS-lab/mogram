@@ -1277,14 +1277,9 @@ bool Renderer::drawLine(uint16 lineEnd, Blocks::const_iterator blocksEnd) {
 								: QPoint(
 									ex + _customEmojiSkip,
 									ey + _customEmojiSkip);
-<<<<<<< HEAD
 							// Mogram: сверх бюджета эмодзи не анимируется, а стоит на кадре.
 							_customEmojiContext->paused = _pausedEmoji
 								|| !TakeCustomEmojiBudget();
-							custom->paint(*_p, *_customEmojiContext);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-							custom->paint(*_p, *_customEmojiContext);
-=======
 							if (_repaintEmoji) {
 								custom->paintWithRepaint(
 									*_p,
@@ -1293,7 +1288,6 @@ bool Renderer::drawLine(uint16 lineEnd, Blocks::const_iterator blocksEnd) {
 							} else {
 								custom->paint(*_p, *_customEmojiContext);
 							}
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 						}
 						if (showFallbackText) {
 							_p->save();

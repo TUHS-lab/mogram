@@ -9,21 +9,15 @@
 #include "styles/style_widgets.h"
 
 namespace Mogram::BubbleButton {
-namespace {
+int Radius(int height);
+const style::FlatButton &TransparentStyle(const style::FlatButton &st);
+void PaintBackground(
+	QPainter &p,
+	QRect rect,
+	const style::FlatButton &st,
+	bool over);
 
-[[nodiscard]] const style::FlatButton &TransparentStyle(
-		const style::FlatButton &st) {
-	static auto cache = base::flat_map<
-		const style::FlatButton*,
-		std::unique_ptr<style::FlatButton>>();
-	auto &result = cache[&st];
-	if (!result) {
-		result = std::make_unique<style::FlatButton>(st);
-		result->bgColor = st::transparent;
-		result->overBgColor = st::transparent;
-	}
-	return *result;
-}
+namespace {
 
 class Button final : public Ui::FlatButton {
 public:
@@ -36,11 +30,7 @@ protected:
 	void paintEvent(QPaintEvent *e) override {
 		{
 			auto p = QPainter(this);
-			auto hq = PainterHighQualityEnabler(p);
-			p.setPen(Qt::NoPen);
-			p.setBrush(isOver() ? _bg.overBgColor : _bg.bgColor);
-			const auto radius = Radius(height());
-			p.drawRoundedRect(rect(), radius, radius);
+			PaintBackground(p, rect(), _bg, isOver());
 		}
 		FlatButton::paintEvent(e);
 	}
@@ -62,6 +52,32 @@ int Skip() {
 
 int Radius(int height) {
 	return std::min(style::ConvertScale(22), height / 2);
+}
+
+const style::FlatButton &TransparentStyle(
+		const style::FlatButton &st) {
+	static auto cache = base::flat_map<
+		const style::FlatButton*,
+		std::unique_ptr<style::FlatButton>>();
+	auto &result = cache[&st];
+	if (!result) {
+		result = std::make_unique<style::FlatButton>(st);
+		result->bgColor = st::transparent;
+		result->overBgColor = st::transparent;
+	}
+	return *result;
+}
+
+void PaintBackground(
+		QPainter &p,
+		QRect rect,
+		const style::FlatButton &st,
+		bool over) {
+	auto hq = PainterHighQualityEnabler(p);
+	p.setPen(Qt::NoPen);
+	p.setBrush(over ? st.overBgColor : st.bgColor);
+	const auto radius = Radius(rect.height());
+	p.drawRoundedRect(rect, radius, radius);
 }
 
 std::unique_ptr<Ui::FlatButton> Make(

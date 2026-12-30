@@ -7,20 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-<<<<<<< HEAD
-#include "ui/rp_widget.h"
-#include "ui/abstract_button.h"
-#include "ui/widgets/tooltip.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "ui/rp_widget.h"
-#include "ui/abstract_button.h"
-#include "ui/cached_round_corners.h"
-#include "ui/widgets/tooltip.h"
-=======
 #include "base/timer.h"
 #include "inline_bots/inline_bot_layout_item.h"
 #include "mtproto/sender.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "ui/effects/animations.h"
 #include "ui/effects/panel_animation.h"
 #include "ui/widgets/shadow.h"

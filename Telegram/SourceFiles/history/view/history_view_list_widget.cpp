@@ -78,14 +78,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_tag.h"
 #include "layout/layout_selection.h"
 #include "main/main_session.h"
-<<<<<<< HEAD
-#include "mogram/ghost/mogram_ghost.h"
-#include "mogram/settings/mogram_settings.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 #include "mainwidget.h"
 #include "mainwindow.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "mogram/ghost/mogram_ghost.h"
+#include "mogram/settings/mogram_settings.h"
 #include "media/player/media_player_instance.h"
 #include "payments/payments_reaction_process.h"
 #include "tgw/tgw_scroll.h"

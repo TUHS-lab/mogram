@@ -7,13 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/history_item_components.h"
 
-<<<<<<< HEAD
-#include "mogram/scam/mogram_scam.h"
-
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 #include "api/api_bot.h"
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+#include "mogram/scam/mogram_scam.h"
 #include "api/api_text_entities.h"
 #include "base/qt/qt_key_modifiers.h"
 #include "base/algorithm.h"
@@ -915,17 +910,11 @@ ReplyKeyboard::ReplyKeyboard(
 					? base::duplicate(row[j].text).replace(
 						RegExp,
 						QChar(0x2B50))
-<<<<<<< HEAD
 					: ((mogFlagged
 						&& type != Type::Buy)
 						? (QString::fromUtf8("\xE2\x9A\xA0 ") + row[j].text)
 						: row[j].text);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-					: row[j].text;
-=======
-					: row[j].text;
 				auto prependsIcon = false;
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 				const auto withEmoji = [&](const style::IconEmoji &icon) {
 					prependsIcon = true;
 					return Ui::Text::IconEmoji(&icon).append(text);

@@ -385,13 +385,7 @@ Ui::RpWidget *ContentWidget::doSetInnerWidget(
 		_innerDesiredHeight = desired;
 		_innerWrap->setVisibleTopBottom(top, bottom);
 		_scrollTillBottomChanges.fire_copy(
-<<<<<<< HEAD
-			std::max(desired + _innerTopReserve + topOverlap() - bottom, 0));
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-			std::max(desired + _innerTopReserve - bottom, 0));
-=======
-			std::max(desired + reserve - bottom, 0));
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+			std::max(desired + reserve + topOverlap() - bottom, 0));
 	}, _innerWrap->lifetime());
 
 	rpl::merge(
@@ -413,15 +407,9 @@ Ui::RpWidget *ContentWidget::doSetInnerWidget(
 			int reserve) {
 		const auto added = (wrap == Wrap::Layer)
 			? 0
-<<<<<<< HEAD
 			: std::max(
-				scrollHeight - innerHeight - _innerTopReserve - topOverlap(),
+				scrollHeight - innerHeight - reserve - topOverlap(),
 				0);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-			: std::max(scrollHeight - innerHeight - _innerTopReserve, 0);
-=======
-			: std::max(scrollHeight - innerHeight - reserve, 0);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		if (_addedHeight != added) {
 			_addedHeight = added;
 			updateInnerPadding();
@@ -467,15 +455,9 @@ int ContentWidget::scrollTillBottom(int forHeight) const {
 		- (_overlapTopSkip ? 0 : _scrollTopSkip.current())
 		- _scrollBottomSkip.current();
 	const auto scrollBottom = _scroll->scrollTop() + scrollHeight;
-<<<<<<< HEAD
 	const auto desired = _innerDesiredHeight
-		+ _innerTopReserve
+		+ _innerTopReserve.current()
 		+ topOverlap();
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	const auto desired = _innerDesiredHeight + _innerTopReserve;
-=======
-	const auto desired = _innerDesiredHeight + _innerTopReserve.current();
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	return std::max(desired - scrollBottom, 0);
 }
 
@@ -506,19 +488,12 @@ void ContentWidget::applyAdditionalScroll(int additionalScroll) {
 
 void ContentWidget::updateInnerPadding() {
 	const auto addedToBottom = std::max(_additionalScroll, _addedHeight);
-<<<<<<< HEAD
 	_innerWrap->setPadding({
 		0,
-		_innerTopReserve + topOverlap(),
+		_innerTopReserve.current() + topOverlap(),
 		0,
 		addedToBottom,
 	});
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	_innerWrap->setPadding({ 0, _innerTopReserve, 0, addedToBottom });
-=======
-	const auto reserve = _innerTopReserve.current();
-	_innerWrap->setPadding({ 0, reserve, 0, addedToBottom });
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 }
 
 void ContentWidget::setInnerTopReserve(int reserve) {

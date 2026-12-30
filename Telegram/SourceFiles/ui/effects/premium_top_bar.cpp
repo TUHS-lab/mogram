@@ -67,17 +67,9 @@ void TopBarAbstract::setRoundEdges(bool value) {
 void TopBarAbstract::paintEdges(QPainter &p, const QBrush &brush) const {
 	const auto r = rect();
 	if (_roundEdges) {
-<<<<<<< HEAD
-		PainterHighQualityEnabler hq(p);
+		auto hq = PainterHighQualityEnabler(p);
 		// Mogram: скругление как у окна (28), а не маленькое.
 		const auto radius = style::ConvertScale(28);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-		PainterHighQualityEnabler hq(p);
-		const auto radius = st::boxRadius;
-=======
-		auto hq = PainterHighQualityEnabler(p);
-		const auto radius = st::boxRadius;
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		p.setPen(Qt::NoPen);
 		p.setBrush(brush);
 		p.drawRoundedRect(

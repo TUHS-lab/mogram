@@ -11,18 +11,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/audio/media_audio.h" // for SupportsSpeedControl()
 #include "media/streaming/media_streaming_audio_track.h"
 #include "media/streaming/media_streaming_file.h"
-<<<<<<< HEAD
-#include "media/streaming/media_streaming_loader.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "media/streaming/media_streaming_file.h"
-#include "media/streaming/media_streaming_loader.h"
-#include "media/streaming/media_streaming_audio_track.h"
-#include "media/streaming/media_streaming_video_track.h"
-#include "media/audio/media_audio.h" // for SupportsSpeedControl()
-#include "media/media_common.h"
-#include "data/data_document.h" // for DocumentData::duration()
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "media/streaming/media_streaming_video_track.h"
 #include "media/media_common.h"
 
@@ -1033,8 +1021,9 @@ Media::Player::TrackState Player::prepareLegacyState() const {
 
 	const auto initializing = (_stage == Stage::Initializing);
 	auto result = Media::Player::TrackState();
-<<<<<<< HEAD
-	result.id = _audioId.externalPlayId() ? _audioId : _options.audioId;
+	result.id = (!initializing && _audioId.externalPlayId())
+		? _audioId
+		: _options.audioId;
 	// Mogram: streaming playback keeps a separate state, so forward the
 	// current PCM level from the shared OpenAL mixer to visual consumers.
 	if (const auto mixer = Media::Player::mixer()) {
@@ -1043,13 +1032,6 @@ Media::Player::TrackState Player::prepareLegacyState() const {
 			result.visualizerLevels = audio.visualizerLevels;
 		}
 	}
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	result.id = _audioId.externalPlayId() ? _audioId : _options.audioId;
-=======
-	result.id = (!initializing && _audioId.externalPlayId())
-		? _audioId
-		: _options.audioId;
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 	result.state = (_lastFailure == Error::OpenFailed
 		|| _lastFailure == Error::NotStreamable)
 		? State::StoppedAtStart

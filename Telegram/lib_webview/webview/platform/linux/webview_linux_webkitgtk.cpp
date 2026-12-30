@@ -2639,34 +2639,10 @@ void Instance::startProcess() {
 	auto serviceLauncher = Gio::SubprocessLauncher::new_(
 		Gio::SubprocessFlags::NONE_);
 
-<<<<<<< HEAD
 	// Mogram: the DMA-BUF renderer breaks mini apps on many drivers.
 	serviceLauncher.setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1", false);
 
-	if (_platform == Platform::Wayland
-			&& _mode == WindowMode::Embedded
-			&& _glBackend == Ui::GL::Backend::Raster) {
-		serviceLauncher.setenv("LIBGL_ALWAYS_SOFTWARE", "1", true);
-		serviceLauncher.setenv("GSK_RENDERER", "cairo", true);
-		serviceLauncher.setenv("GDK_DISABLE", "gl", true);
-		serviceLauncher.setenv("GDK_DEBUG", "gl-disable", true);
-		serviceLauncher.setenv("GDK_GL", "disable", true);
-		serviceLauncher.setenv("WEBKIT_DISABLE_COMPOSITING_MODE", "1", true);
-	} else if (_platform == Platform::Any || _mode == WindowMode::External) {
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	if (_platform == Platform::Wayland
-			&& _mode == WindowMode::Embedded
-			&& _glBackend == Ui::GL::Backend::Raster) {
-		serviceLauncher.setenv("LIBGL_ALWAYS_SOFTWARE", "1", true);
-		serviceLauncher.setenv("GSK_RENDERER", "cairo", true);
-		serviceLauncher.setenv("GDK_DISABLE", "gl", true);
-		serviceLauncher.setenv("GDK_DEBUG", "gl-disable", true);
-		serviceLauncher.setenv("GDK_GL", "disable", true);
-		serviceLauncher.setenv("WEBKIT_DISABLE_COMPOSITING_MODE", "1", true);
-	} else if (_platform == Platform::Any || _mode == WindowMode::External) {
-=======
 	if (_platform == Platform::Any || _mode == WindowMode::External) {
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		const auto token = ::base::Platform::XdgActivationToken().toStdString();
 		if (!token.empty()) {
 			serviceLauncher.setenv("XDG_ACTIVATION_TOKEN", token, true);

@@ -17,12 +17,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/dropdown_menu.h"
 #include "ui/widgets/shadow.h"
 #include "ui/cached_round_corners.h"
-<<<<<<< HEAD
-#include "ui/painter.h"
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-#include "ui/painter.h"
-=======
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 #include "ui/ui_utility.h"
 
 #include "styles/style_media_player.h"
@@ -890,13 +884,7 @@ void SpeedController::handleSpeedBoostEvent(not_null<QEvent*> e) {
 		if (!_speedBoostActive) {
 			return;
 		}
-<<<<<<< HEAD
-		// Mogram: 300px на единицу скорости, без новой style-константы.
-		const auto perUnit = float64(style::ConvertScale(300));
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-=======
 		const auto perUnit = float64(st::mediaPlayerSpeedBoostDragPerUnit);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
 		if (perUnit <= 0.) {
 			return;
 		}

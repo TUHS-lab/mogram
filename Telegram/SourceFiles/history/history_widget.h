@@ -273,14 +273,8 @@ public:
 	void sendBotCommand(const Bot::SendCommandRequest &request);
 	void hideSingleUseKeyboard(FullMsgId replyToId);
 	bool insertBotCommand(const QString &cmd);
-<<<<<<< HEAD
-	void insertTextAtCursor(const QString &text);
-	void insertTextWithTags(const TextWithTags &text);
-||||||| 60af640e2f0c7633a0a09c40597081944d04e92f
-	void insertTextAtCursor(const QString &text);
-=======
 	bool insertTextAtCursor(const QString &text);
->>>>>>> 66bf9c30530435d94940a6d87860fb3fe4084e76
+	void insertTextWithTags(const TextWithTags &text);
 
 	bool eventFilter(QObject *obj, QEvent *e) override;
 
