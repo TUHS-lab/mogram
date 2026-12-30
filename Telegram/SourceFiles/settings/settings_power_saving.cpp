@@ -45,10 +45,7 @@ Ui::RpWidget *SetupPowerSaving(
 	const auto ignore = Core::App().settings().ignoreBatterySaving();
 	const auto batterySaving = Core::App().batterySaving().enabled();
 
-	// Force top shadow visibility.
-	box->setPinnedToTopContent(
-		object_ptr<Ui::FixedHeightWidget>(box, st::lineWidth));
-
+	// Mogram: box нет, когда это страница настроек, а не окно.
 	const auto subtitle = Settings::Builder::MogCardTitle(
 		container,
 		tr::lng_settings_power_subtitle());
