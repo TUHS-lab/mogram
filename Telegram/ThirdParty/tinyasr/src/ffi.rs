@@ -1,4 +1,4 @@
-//! C ABI (include/tinyasr.h). Results are JSON text owned by the object they came from, valid until the next call
+//! C ABI (include/mog_tinyasr.h). Results are JSON text owned by the object they came from, valid until the next call
 //! on it.
 #![allow(unsafe_code)]
 
@@ -125,14 +125,14 @@ pub fn events_json(ev: &[Event]) -> String {
 
 /// Version of the library (its API and the model files it reads).
 #[unsafe(no_mangle)]
-pub extern "C" fn tinyasr_version() -> u32 {
+pub extern "C" fn mog_tinyasr_version() -> u32 {
     crate::version()
 }
 
 /// Load the models from memory (copied; the caller may free them after). On failure
 /// returns null and writes the reason (NUL-terminated, truncated) to `err` if not null.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_load(
+pub unsafe extern "C" fn mog_tinyasr_load(
     asr: *const u8,
     asr_len: usize,
     vad: *const u8,
@@ -168,17 +168,17 @@ pub unsafe extern "C" fn tinyasr_load(
 
 /// Free models (after every session / file using them).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_free(m: *mut Models) {
+pub unsafe extern "C" fn mog_tinyasr_free(m: *mut Models) {
     if !m.is_null() {
-        // SAFETY: m came from tinyasr_load.
+        // SAFETY: m came from mog_tinyasr_load.
         drop(unsafe { Box::from_raw(m) });
     }
 }
 
 /// Run the bigger steps on up to `threads` threads (0, 1: only the calling one). See `Models::set_threads`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_set_threads(m: *mut Models, threads: u32) {
-    // SAFETY: m is null or came from tinyasr_load, and no session or file uses it at the moment.
+pub unsafe extern "C" fn mog_tinyasr_set_threads(m: *mut Models, threads: u32) {
+    // SAFETY: m is null or came from mog_tinyasr_load, and no session or file uses it at the moment.
     #[cfg(feature = "std")]
     if let Some(m) = unsafe { m.as_mut() } {
         m.set_threads(threads as usize);
@@ -196,7 +196,7 @@ pub type ParallelFor = unsafe extern "C" fn(user: *mut core::ffi::c_void, n: usi
 /// The host's `user` pointer, handed back to its parallel-for from whichever thread runs a step.
 #[cfg(feature = "std")]
 struct User(*mut core::ffi::c_void);
-// SAFETY: the host promises its parallel-for may be called from any thread (tinyasr.h).
+// SAFETY: the host promises its parallel-for may be called from any thread (mog_tinyasr.h).
 #[cfg(feature = "std")]
 unsafe impl Send for User {}
 #[cfg(feature = "std")]
@@ -212,8 +212,8 @@ impl User {
 
 /// Run the bigger steps through the host's parallel-for (`threads`: how many it runs at once); NULL: one thread.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_set_parallel_for(m: *mut Models, f: Option<ParallelFor>, user: *mut core::ffi::c_void, threads: u32) {
-    // SAFETY: m is null or came from tinyasr_load, and no session or file uses it at the moment.
+pub unsafe extern "C" fn mog_tinyasr_set_parallel_for(m: *mut Models, f: Option<ParallelFor>, user: *mut core::ffi::c_void, threads: u32) {
+    // SAFETY: m is null or came from mog_tinyasr_load, and no session or file uses it at the moment.
     #[cfg(feature = "std")]
     if let Some(m) = unsafe { m.as_mut() } {
         let Some(f) = f else {
@@ -238,22 +238,22 @@ pub unsafe extern "C" fn tinyasr_set_parallel_for(m: *mut Models, f: Option<Para
 
 /// Streaming chunk of the recognizer (ms).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_chunk_ms(m: *const Models) -> u32 {
-    // SAFETY: m is null or came from tinyasr_load.
+pub unsafe extern "C" fn mog_tinyasr_chunk_ms(m: *const Models) -> u32 {
+    // SAFETY: m is null or came from mog_tinyasr_load.
     unsafe { m.as_ref() }.map_or(0, |m| m.chunk_ms())
 }
 
 /// How many languages the model has.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_lang_count(m: *const Models) -> u32 {
-    // SAFETY: m is null or came from tinyasr_load.
+pub unsafe extern "C" fn mog_tinyasr_lang_count(m: *const Models) -> u32 {
+    // SAFETY: m is null or came from mog_tinyasr_load.
     unsafe { m.as_ref() }.map_or(0, |m| m.asr.langs.len() as u32)
 }
 
 /// The code of the model's i-th language ("en", "uz_cyrillic", ...; valid while the models are loaded), or null.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_lang(m: *const Models, i: u32) -> *const c_char {
-    // SAFETY: m is null or came from tinyasr_load.
+pub unsafe extern "C" fn mog_tinyasr_lang(m: *const Models, i: u32) -> *const c_char {
+    // SAFETY: m is null or came from mog_tinyasr_load.
     unsafe { m.as_ref() }.and_then(|m| m.asr.langs.get(i as usize)).map_or(core::ptr::null(), |l| l.code0.as_ptr() as *const c_char)
 }
 
@@ -261,14 +261,14 @@ pub unsafe extern "C" fn tinyasr_lang(m: *const Models, i: u32) -> *const c_char
 /// language; with several the recognizer picks among them, starting from `start_lang` (may be null). `clock`: a monotonic clock in seconds, or null (re-decode time is then estimated).
 /// `beam`: beam width of the full-context passes (0: the default, 4; 1: greedy).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_session_new(
+pub unsafe extern "C" fn mog_tinyasr_session_new(
     m: *const Models,
     lang_list: *const c_char,
     start_lang: *const c_char,
     clock: Option<extern "C" fn() -> f64>,
     beam: u32,
 ) -> *mut CSession {
-    // SAFETY: m is null or came from tinyasr_load and outlives the session (the caller's contract).
+    // SAFETY: m is null or came from mog_tinyasr_load and outlives the session (the caller's contract).
     let Some(m): Option<&'static Models> = (unsafe { m.as_ref() }) else {
         return core::ptr::null_mut();
     };
@@ -287,8 +287,8 @@ pub unsafe extern "C" fn tinyasr_session_new(
 
 /// Feed n samples (16 kHz); returns the events (JSON array).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_session_push(s: *mut CSession, pcm: *const f32, n: usize) -> *const c_char {
-    // SAFETY: s is null or came from tinyasr_session_new; pcm is null or points to n floats.
+pub unsafe extern "C" fn mog_tinyasr_session_push(s: *mut CSession, pcm: *const f32, n: usize) -> *const c_char {
+    // SAFETY: s is null or came from mog_tinyasr_session_new; pcm is null or points to n floats.
     let Some(s) = (unsafe { s.as_mut() }) else {
         return core::ptr::null();
     };
@@ -298,8 +298,8 @@ pub unsafe extern "C" fn tinyasr_session_push(s: *mut CSession, pcm: *const f32,
 
 /// End of audio: the last events (everything final).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_session_finish(s: *mut CSession) -> *const c_char {
-    // SAFETY: s is null or came from tinyasr_session_new.
+pub unsafe extern "C" fn mog_tinyasr_session_finish(s: *mut CSession) -> *const c_char {
+    // SAFETY: s is null or came from mog_tinyasr_session_new.
     let Some(s) = (unsafe { s.as_mut() }) else {
         return core::ptr::null();
     };
@@ -309,35 +309,35 @@ pub unsafe extern "C" fn tinyasr_session_finish(s: *mut CSession) -> *const c_ch
 
 /// The session's language code (valid while the models are loaded).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_session_lang(s: *const CSession) -> *const c_char {
-    // SAFETY: s is null or came from tinyasr_session_new.
+pub unsafe extern "C" fn mog_tinyasr_session_lang(s: *const CSession) -> *const c_char {
+    // SAFETY: s is null or came from mog_tinyasr_session_new.
     unsafe { s.as_ref() }.map_or(core::ptr::null(), |s| lang_str(s.m, s.s.lang()))
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_session_free(s: *mut CSession) {
+pub unsafe extern "C" fn mog_tinyasr_session_free(s: *mut CSession) {
     if !s.is_null() {
-        // SAFETY: s came from tinyasr_session_new.
+        // SAFETY: s came from mog_tinyasr_session_new.
         drop(unsafe { Box::from_raw(s) });
     }
 }
 
 /// A recorded file (n samples, 16 kHz, copied): VAD runs here. `langs` and `beam` as for sessions.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_file_new(m: *const Models, pcm: *const f32, n: usize, lang_list: *const c_char, beam: u32) -> *mut CFile {
+pub unsafe extern "C" fn mog_tinyasr_file_new(m: *const Models, pcm: *const f32, n: usize, lang_list: *const c_char, beam: u32) -> *mut CFile {
     unsafe { file_new(m, pcm, n, lang_list, beam, false) }
 }
 
 /// A song: decode all of the audio and choose one language for the file.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_music_new(m: *const Models, pcm: *const f32, n: usize, lang_list: *const c_char, beam: u32) -> *mut CFile {
+pub unsafe extern "C" fn mog_tinyasr_music_new(m: *const Models, pcm: *const f32, n: usize, lang_list: *const c_char, beam: u32) -> *mut CFile {
     unsafe { file_new(m, pcm, n, lang_list, beam, true) }
 }
 
 /// A song with its known lyrics (UTF-8 C string, null or empty: none): the decoding prefers the lyrics' words.
 /// `boost`: bonus in nats for the pieces that spell them (0: none; about 1 is a good start).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_music_new_with_text(m: *const Models, pcm: *const f32, n: usize, lang_list: *const c_char, beam: u32, text: *const c_char, boost: f32) -> *mut CFile {
+pub unsafe extern "C" fn mog_tinyasr_music_new_with_text(m: *const Models, pcm: *const f32, n: usize, lang_list: *const c_char, beam: u32, text: *const c_char, boost: f32) -> *mut CFile {
     // SAFETY: as for file_new; text is null or a C string.
     let Some(mm): Option<&'static Models> = (unsafe { m.as_ref() }) else {
         return core::ptr::null_mut();
@@ -351,7 +351,7 @@ pub unsafe extern "C" fn tinyasr_music_new_with_text(m: *const Models, pcm: *con
 }
 
 unsafe fn file_new(m: *const Models, pcm: *const f32, n: usize, lang_list: *const c_char, beam: u32, music: bool) -> *mut CFile {
-    // SAFETY: m is null or came from tinyasr_load and outlives the file; pcm is null or points to n floats; lang is
+    // SAFETY: m is null or came from mog_tinyasr_load and outlives the file; pcm is null or points to n floats; lang is
     // null or a C string.
     let Some(m): Option<&'static Models> = (unsafe { m.as_ref() }) else {
         return core::ptr::null_mut();
@@ -364,15 +364,15 @@ unsafe fn file_new(m: *const Models, pcm: *const f32, n: usize, lang_list: *cons
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_file_lang(f: *const CFile) -> *const c_char {
-    // SAFETY: f is null or came from tinyasr_file_new.
+pub unsafe extern "C" fn mog_tinyasr_file_lang(f: *const CFile) -> *const c_char {
+    // SAFETY: f is null or came from mog_tinyasr_file_new.
     unsafe { f.as_ref() }.map_or(core::ptr::null(), |f| lang_str(f.m, f.f.lang()))
 }
 
 /// The next piece's final words (JSON array of {"text", "start", "end"}), or null when the file is done.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_file_next(f: *mut CFile) -> *const c_char {
-    // SAFETY: f is null or came from tinyasr_file_new.
+pub unsafe extern "C" fn mog_tinyasr_file_next(f: *mut CFile) -> *const c_char {
+    // SAFETY: f is null or came from mog_tinyasr_file_new.
     let Some(f) = (unsafe { f.as_mut() }) else {
         return core::ptr::null();
     };
@@ -386,7 +386,7 @@ pub unsafe extern "C" fn tinyasr_file_next(f: *mut CFile) -> *const c_char {
 /// `f` is null or exclusively borrowed from a live file handle. The executor must obey the synchronous,
 /// exactly-once `ParallelFor` contract and must not access the file handle during this call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_music_next_parallel(
+pub unsafe extern "C" fn mog_tinyasr_music_next_parallel(
     f: *mut CFile,
     windows: usize,
     parallel_for: Option<ParallelFor>,
@@ -429,8 +429,8 @@ fn file_words(out: &mut Vec<u8>, ws: Option<Vec<Word>>) -> *const c_char {
 
 /// How far the file is recognized (0..1); -1 for null.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_file_progress(f: *const CFile) -> f32 {
-    // SAFETY: f is null or came from tinyasr_file_new.
+pub unsafe extern "C" fn mog_tinyasr_file_progress(f: *const CFile) -> f32 {
+    // SAFETY: f is null or came from mog_tinyasr_file_new.
     let Some(f) = (unsafe { f.as_ref() }) else {
         return -1.0;
     };
@@ -439,9 +439,9 @@ pub unsafe extern "C" fn tinyasr_file_progress(f: *const CFile) -> f32 {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_file_free(f: *mut CFile) {
+pub unsafe extern "C" fn mog_tinyasr_file_free(f: *mut CFile) {
     if !f.is_null() {
-        // SAFETY: f came from tinyasr_file_new.
+        // SAFETY: f came from mog_tinyasr_file_new.
         drop(unsafe { Box::from_raw(f) });
     }
 }

@@ -1,10 +1,10 @@
 /* tinyasr: on-device speech recognition (streaming with pause / end-of-turn detection, or a whole file).
  * Audio: mono float, 16 kHz, [-1, 1]. Not thread-safe per object; models can serve several sessions (each call runs
- * on the caller's thread, or on more: see tinyasr_set_threads).
+ * on the caller's thread, or on more: see mog_tinyasr_set_threads).
  * Returned strings are UTF-8 JSON owned by the object, valid until its next call.
- * Model files are checked when loaded: a corrupted file, or one for another version, makes tinyasr_load return NULL
+ * Model files are checked when loaded: a corrupted file, or one for another version, makes mog_tinyasr_load return NULL
  * with the reason; it never crashes. Every function accepts NULL for its object and then does nothing: it returns
- * NULL (pointers), 0 (tinyasr_chunk_ms) or -1 (tinyasr_file_progress). So a failed load needs no special path. */
+ * NULL (pointers), 0 (mog_tinyasr_chunk_ms) or -1 (mog_tinyasr_file_progress). So a failed load needs no special path. */
 #ifndef TINYASR_H
 #define TINYASR_H
 #include <stddef.h>
@@ -13,35 +13,35 @@
 extern "C" {
 #endif
 
-typedef struct tinyasr_models tinyasr_models;
-typedef struct tinyasr_session tinyasr_session;
-typedef struct tinyasr_file tinyasr_file;
+typedef struct mog_tinyasr_models mog_tinyasr_models;
+typedef struct mog_tinyasr_session mog_tinyasr_session;
+typedef struct mog_tinyasr_file mog_tinyasr_file;
 
 /* Version of the library (its API and the model files it reads): 3. Reads TZF3 model files, which name their
  * languages, and the TZF1 / TZF2 files of version 2. */
-uint32_t tinyasr_version(void);
+uint32_t mog_tinyasr_version(void);
 
 /* Model files from memory (copied): the recognizer (.tzf, int4, uncompressed; with its end-of-turn head, else a
  * sentence ends after 1.6 s of silence) and silero_vad.onnx. NULL on failure, with the reason in err. */
-tinyasr_models *tinyasr_load(const uint8_t *asr, size_t asr_len, const uint8_t *vad, size_t vad_len, char *err,
+mog_tinyasr_models *mog_tinyasr_load(const uint8_t *asr, size_t asr_len, const uint8_t *vad, size_t vad_len, char *err,
                              size_t err_len);
-void tinyasr_free(tinyasr_models *m);
-uint32_t tinyasr_chunk_ms(const tinyasr_models *m); /* 0 for NULL */
+void mog_tinyasr_free(mog_tinyasr_models *m);
+uint32_t mog_tinyasr_chunk_ms(const mog_tinyasr_models *m); /* 0 for NULL */
 /* The model's languages: codes its file names ("en", "uz_cyrillic", ...), in its order; the library knows none of its
  * own. Strings valid while the models are loaded; 0 / NULL for NULL or i out of range. */
-uint32_t tinyasr_lang_count(const tinyasr_models *m);
-const char *tinyasr_lang(const tinyasr_models *m, uint32_t i);
+uint32_t mog_tinyasr_lang_count(const mog_tinyasr_models *m);
+const char *mog_tinyasr_lang(const mog_tinyasr_models *m, uint32_t i);
 
 /* Threads. By default every call runs on the thread that makes it. The bigger steps of a pass (matrix products,
  * attention heads, row blocks of a layer) can be split over more threads instead, with the same results to the bit for
  * any number of threads. Two ways, set on the models while no session or file of them is running (simplest: right
- * after tinyasr_load):
+ * after mog_tinyasr_load):
  *
- * tinyasr_set_threads(m, n): the library's own n - 1 extra threads (n = 0, 1: none). They start on the first parallel
+ * mog_tinyasr_set_threads(m, n): the library's own n - 1 extra threads (n = 0, 1: none). They start on the first parallel
  *   step, from the thread that makes that call, and inherit its CPU affinity (Linux, Android): pin that thread to the
- *   cores you want and the extra threads follow. Between steps they spin briefly (~0.1 ms), then sleep; tinyasr_free
+ *   cores you want and the extra threads follow. Between steps they spin briefly (~0.1 ms), then sleep; mog_tinyasr_free
  *   ends them.
- * tinyasr_set_parallel_for(m, parallel_for, user, n): your own pool runs the tasks; the library starts no thread.
+ * mog_tinyasr_set_parallel_for(m, parallel_for, user, n): your own pool runs the tasks; the library starts no thread.
  *   parallel_for(user, count, task, ctx) must call task(ctx, i) for every i in [0, count) - from any threads, in any
  *   order, possibly at the same time - and return when all have finished. It may be called from any thread, also from
  *   several at once (sessions of the same models on different threads). task must not call back into tinyasr. n: how
@@ -77,25 +77,25 @@ const char *tinyasr_lang(const tinyasr_models *m, uint32_t i);
  *     }
  *     ...
  *     int big = pin_to_big_cores();               // on the thread that will call tinyasr
- *     tinyasr_set_threads(m, big > 0 ? big : 1);  // then sessions / files as usual, from this thread
+ *     mog_tinyasr_set_threads(m, big > 0 ? big : 1);  // then sessions / files as usual, from this thread
  *
  * Apple (iOS, macOS): run the calls on a thread or queue of high QoS (user-initiated or user-interactive), and either
- * tinyasr_set_threads(m, P) with P = sysctlbyname("hw.perflevel0.physicalcpu") (the performance cores), or GCD, whose
+ * mog_tinyasr_set_threads(m, P) with P = sysctlbyname("hw.perflevel0.physicalcpu") (the performance cores), or GCD, whose
  * dispatch_apply_f has exactly the task signature:
  *
  *     #include <dispatch/dispatch.h>
- *     static void gcd_parallel_for(void *user, size_t n, tinyasr_task task, void *ctx) {
+ *     static void gcd_parallel_for(void *user, size_t n, mog_tinyasr_task task, void *ctx) {
  *         dispatch_apply_f(n, DISPATCH_APPLY_AUTO, ctx, task);   // returns when all n have run
  *     }
  *     ...
- *     tinyasr_set_parallel_for(m, gcd_parallel_for, NULL, P);
+ *     mog_tinyasr_set_parallel_for(m, gcd_parallel_for, NULL, P);
  *
  * With the built-in threads, one parallel step of the models runs at a time: a session on another thread that reaches
  * a step meanwhile runs that step on its own thread (correct, just not split). */
-typedef void (*tinyasr_task)(void *ctx, size_t i);
-typedef void (*tinyasr_parallel_for)(void *user, size_t n, tinyasr_task task, void *ctx);
-void tinyasr_set_threads(tinyasr_models *m, uint32_t threads);
-void tinyasr_set_parallel_for(tinyasr_models *m, tinyasr_parallel_for parallel_for, void *user, uint32_t threads);
+typedef void (*mog_tinyasr_task)(void *ctx, size_t i);
+typedef void (*mog_tinyasr_parallel_for)(void *user, size_t n, mog_tinyasr_task task, void *ctx);
+void mog_tinyasr_set_threads(mog_tinyasr_models *m, uint32_t threads);
+void mog_tinyasr_set_parallel_for(mog_tinyasr_models *m, mog_tinyasr_parallel_for parallel_for, void *user, uint32_t threads);
 
 /* Live audio. langs: the codes of the languages to recognize in, comma-separated ("en", "en,ru"; NULL or "": all of
  * the model's; codes the model lacks are ignored), e.g. from a language ID the host runs. One fixes the language; with several every full-context pass runs in each of them and
@@ -108,31 +108,31 @@ void tinyasr_set_parallel_for(tinyasr_models *m, tinyasr_parallel_for parallel_f
  *   {"type":"eou","at":3.1,"p":0.93}   the end-of-turn head at a pause (> 0.5: the sentence ends)
  */
 /* NULL if m is NULL. */
-tinyasr_session *tinyasr_session_new(const tinyasr_models *m, const char *langs, const char *start_lang,
+mog_tinyasr_session *mog_tinyasr_session_new(const mog_tinyasr_models *m, const char *langs, const char *start_lang,
                                      double (*clock)(void), uint32_t beam);
-const char *tinyasr_session_push(tinyasr_session *s, const float *pcm, size_t n);
-const char *tinyasr_session_finish(tinyasr_session *s);
-const char *tinyasr_session_lang(const tinyasr_session *s); /* the current language's code (valid while the models are loaded) */
-void tinyasr_session_free(tinyasr_session *s);
+const char *mog_tinyasr_session_push(mog_tinyasr_session *s, const float *pcm, size_t n);
+const char *mog_tinyasr_session_finish(mog_tinyasr_session *s);
+const char *mog_tinyasr_session_lang(const mog_tinyasr_session *s); /* the current language's code (valid while the models are loaded) */
+void mog_tinyasr_session_free(mog_tinyasr_session *s);
 
 /* A recorded file (copied; langs and beam as for sessions): only the full-context pass, piece by piece. next returns the next piece's final
  * words as a JSON array of {"text","start","end"} (seconds), or NULL at the end. NULL if m is NULL. */
-tinyasr_file *tinyasr_file_new(const tinyasr_models *m, const float *pcm, size_t n, const char *langs, uint32_t beam);
+mog_tinyasr_file *mog_tinyasr_file_new(const mog_tinyasr_models *m, const float *pcm, size_t n, const char *langs, uint32_t beam);
 /* Music: overlapping audio windows without VAD cuts; one language per file. Use the same next/free functions. */
-tinyasr_file *tinyasr_music_new(const tinyasr_models *m, const float *pcm, size_t n, const char *langs, uint32_t beam);
+mog_tinyasr_file *mog_tinyasr_music_new(const mog_tinyasr_models *m, const float *pcm, size_t n, const char *langs, uint32_t beam);
 /* A song with its known lyrics (UTF-8, null or empty: none): the decoding prefers the pieces that spell the lyrics'
    words. boost: bonus in nats (0: none; about 1). */
-tinyasr_file *tinyasr_music_new_with_text(const tinyasr_models *m, const float *pcm, size_t n, const char *langs, uint32_t beam, const char *text, float boost);
-const char *tinyasr_file_lang(const tinyasr_file *f);
-const char *tinyasr_file_next(tinyasr_file *f);
+mog_tinyasr_file *mog_tinyasr_music_new_with_text(const mog_tinyasr_models *m, const float *pcm, size_t n, const char *langs, uint32_t beam, const char *text, float boost);
+const char *mog_tinyasr_file_lang(const mog_tinyasr_file *f);
+const char *mog_tinyasr_file_next(mog_tinyasr_file *f);
 /* Music: finalize the next batch of windows in chronological order as one JSON array, or NULL at end.
  * windows is clamped to 1..6. With a NULL executor or only one window, decoding is sequential.
  * The executor must call task(ctx, i) exactly once for each i in [0, n), in any order and on any threads,
  * and wait for all calls to finish before returning. It must not retain task/ctx or access f during the call.
- * A speech file behaves like tinyasr_file_next. Output ownership and progress are the same as file_next. */
-const char *tinyasr_music_next_parallel(tinyasr_file *f, size_t windows, tinyasr_parallel_for parallel_for, void *user);
-float tinyasr_file_progress(const tinyasr_file *f); /* 0..1; -1 for NULL */
-void tinyasr_file_free(tinyasr_file *f);
+ * A speech file behaves like mog_tinyasr_file_next. Output ownership and progress are the same as file_next. */
+const char *mog_tinyasr_music_next_parallel(mog_tinyasr_file *f, size_t windows, mog_tinyasr_parallel_for parallel_for, void *user);
+float mog_tinyasr_file_progress(const mog_tinyasr_file *f); /* 0..1; -1 for NULL */
+void mog_tinyasr_file_free(mog_tinyasr_file *f);
 
 #ifdef __cplusplus
 }

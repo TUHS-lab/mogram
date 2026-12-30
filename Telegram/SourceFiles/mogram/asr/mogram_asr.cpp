@@ -23,7 +23,7 @@
 #include "media/media_audio_waveform.h"
 
 extern "C" {
-#include "tinyasr.h"
+#include "mog_tinyasr.h" // Mogram: своя версия, имена не пересекаются с апстримной
 }
 
 #include <QtCore/QDir>
@@ -281,7 +281,7 @@ struct SongWindowWorkers {
 	QThreadPool pool;
 };
 
-void RunSongWindows(void *user, size_t count, tinyasr_task task, void *context) {
+void RunSongWindows(void *user, size_t count, mog_tinyasr_task task, void *context) {
 	auto &workers = *static_cast<SongWindowWorkers*>(user);
 	for (auto i = size_t(1); i < count; ++i) {
 		workers.pool.start([=, &workers] {
@@ -294,7 +294,7 @@ void RunSongWindows(void *user, size_t count, tinyasr_task task, void *context) 
 }
 
 void Recognize(
-		tinyasr_models *models,
+		mog_tinyasr_models *models,
 		std::vector<float> pcm,
 		const char *languages,
 		bool music,
@@ -307,12 +307,12 @@ void Recognize(
 	// Песни: шире поиск, а известный текст подсказывает модели слова песни.
 	constexpr auto kSongBeam = 4;
 	constexpr auto kLyricsBoost = 1.2f;
-	const auto file = std::unique_ptr<tinyasr_file, decltype(&tinyasr_file_free)>(
+	const auto file = std::unique_ptr<mog_tinyasr_file, decltype(&mog_tinyasr_file_free)>(
 		!music
-			? tinyasr_file_new(models, pcm.data(), pcm.size(), languages, 4)
+			? mog_tinyasr_file_new(models, pcm.data(), pcm.size(), languages, 4)
 			: lyrics.isEmpty()
-			? tinyasr_music_new(models, pcm.data(), pcm.size(), languages, kSongBeam)
-			: tinyasr_music_new_with_text(
+			? mog_tinyasr_music_new(models, pcm.data(), pcm.size(), languages, kSongBeam)
+			: mog_tinyasr_music_new_with_text(
 				models,
 				pcm.data(),
 				pcm.size(),
@@ -320,7 +320,7 @@ void Recognize(
 				kSongBeam,
 				lyrics.constData(),
 				kLyricsBoost),
-		&tinyasr_file_free);
+		&mog_tinyasr_file_free);
 	std::vector<float>().swap(pcm);
 	if (!file || cancelled()) {
 		return;
@@ -338,12 +338,12 @@ void Recognize(
 	}
 	while (!cancelled()) {
 		const auto piece = parallel
-			? tinyasr_music_next_parallel(file.get(), workers, &RunSongWindows, &*parallel)
-			: tinyasr_file_next(file.get());
+			? mog_tinyasr_music_next_parallel(file.get(), workers, &RunSongWindows, &*parallel)
+			: mog_tinyasr_file_next(file.get());
 		if (!piece || cancelled()) {
 			break;
 		}
-		consume(piece, music ? tinyasr_file_progress(file.get()) : 0.f);
+		consume(piece, music ? mog_tinyasr_file_progress(file.get()) : 0.f);
 	}
 }
 
@@ -454,7 +454,7 @@ public:
 		if (_thread.joinable()) {
 			_thread.join();
 		}
-		tinyasr_free(_models.load());
+		mog_tinyasr_free(_models.load());
 	}
 
 	bool init() {
@@ -483,7 +483,7 @@ public:
 		const auto asrBytes = asrFile.readAll();
 		const auto vadBytes = vadFile.readAll();
 		char error[512] = {};
-		const auto models = tinyasr_load(
+		const auto models = mog_tinyasr_load(
 			reinterpret_cast<const uint8_t*>(asrBytes.constData()), asrBytes.size(),
 			reinterpret_cast<const uint8_t*>(vadBytes.constData()), vadBytes.size(),
 			error, sizeof(error));
@@ -697,7 +697,7 @@ private:
 	uint64 _nextResultSequence = 0;
 	std::mutex _modelMutex;
 	bool _initialized = false;
-	std::atomic<tinyasr_models*> _models = nullptr;
+	std::atomic<mog_tinyasr_models*> _models = nullptr;
 	std::thread _thread;
 };
 
