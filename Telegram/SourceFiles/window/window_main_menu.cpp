@@ -1412,6 +1412,16 @@ MainMenu::MainMenu(
 			snowRaw->paintRequest(
 			) | rpl::on_next([=](const QRect &r) {
 				auto p = QPainter(snowRaw);
+				// Mogram: снег и его фон не заходят в скруглённый угол меню.
+				auto corner = QPainterPath();
+				corner.addRoundedRect(
+					(Mogram::Settings::Int(u"look.menu_side"_q) == 1)
+						? QRectF(0, 0, width() + 32, height())
+						: QRectF(-32, 0, width() + 32, height()),
+					32,
+					32);
+				p.setRenderHint(QPainter::Antialiasing);
+				p.setClipPath(corner);
 				p.fillRect(r, st::mainMenuBg);
 				drawName(p);
 				snow->paint(p, snowRaw->rect());
