@@ -49,7 +49,10 @@ Ui::RpWidget *SetupPowerSaving(
 	const auto subtitle = Settings::Builder::MogCardTitle(
 		container,
 		tr::lng_settings_power_subtitle());
-	const auto card = Settings::Builder::MogCard(container, st::boxBg);
+	// Mogram: цвет углов зависит от фона под карточкой: в окне один, на
+	// странице настроек другой, иначе углы выходят прямыми.
+	const auto under = box ? st::boxBg : st::dialogsBg;
+	const auto card = Settings::Builder::MogCard(container, under);
 
 	struct State {
 		rpl::variable<QString> forceDisabledMessage;
@@ -72,7 +75,7 @@ Ui::RpWidget *SetupPowerSaving(
 
 	auto automatic = (Ui::SettingsButton*)nullptr;
 	if (batterySaving.has_value()) {
-		const auto autoCard = Settings::Builder::MogCard(container, st::boxBg);
+		const auto autoCard = Settings::Builder::MogCard(container, under);
 		automatic = autoCard->add(object_ptr<Ui::SettingsButton>(
 			autoCard,
 			tr::lng_settings_power_auto(),
