@@ -710,18 +710,16 @@ namespace {
 		const Data::UniqueGiftValue &value) {
 	auto result = object_ptr<Ui::FlatLabel>(table, table->st().defaultValue);
 	const auto was = value.valueWeekAgoUsd;
-	if (was <= 0) {
+	const auto change = (was > 0)
+		? base::SafeRound(100. * (float64(value.valuePriceUsd) - was) / was)
+		: 0.;
+	// Mogram: без изменения за неделю показываем цену, а не «0%».
+	if (!change) {
 		result->setMarkedText(
 			FormatValuePrice(value.valuePrice, value.currency, true));
 		return result;
 	}
-	const auto change = base::SafeRound(
-		100. * (float64(value.valuePriceUsd) - was) / was);
 	const auto percent = QLocale().toString(std::abs(change), 'f', 0) + '%';
-	if (!change) {
-		result->setText(percent);
-		return result;
-	}
 	const auto growth = (change > 0);
 	result->setText((growth ? QChar('+') : kMinus) + percent);
 	const auto raw = result.data();
