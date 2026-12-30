@@ -1711,12 +1711,9 @@ bool Element::isHiddenByGroup() const {
 }
 
 bool Element::isHidden() const {
-<<<<<<< HEAD
 	return isHiddenByGroup()
+		|| PendingRemoval(data())
 		|| Mogram::History::FilterHidden(data());
-=======
-	return isHiddenByGroup() || PendingRemoval(data());
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 }
 
 void Element::overrideMedia(std::unique_ptr<Media> media) {

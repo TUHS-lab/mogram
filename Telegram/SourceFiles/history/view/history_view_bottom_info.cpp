@@ -649,30 +649,19 @@ QString BottomInfo::dateText(bool compact) const {
 		: _data.scheduleRepeatPeriod
 		? (SchedulePeriodText(_data.scheduleRepeatPeriod) + ' ')
 		: QString();
-<<<<<<< HEAD
 	const auto deletedMark = (_data.flags & Data::Flag::Deleted)
 		? (QString::fromUtf8("удалено") + ' ')
 		: QString();
-	const auto author = _data.author;
-	const auto prefix = !author.isEmpty() ? u", "_q : QString();
-	const auto date = deletedMark + (editedPrimary
-		? FormatEditedDate(_data.date, _data.editedDate)
-		: edited + ((_data.flags
-			& (Data::Flag::ForwardedDate | Data::Flag::FullDate))
-		? Ui::FormatDateTimeSavedFrom(_data.date)
-		: Mogram::Misc::FormatMessageTime(_data.date.time())));
-=======
 	const auto &shown = editedPrimary ? _data.editedDate : _data.date;
-	return mark + ((_data.showsLongDate() && !compact)
+	return deletedMark + mark + ((_data.showsLongDate() && !compact)
 		? Ui::FormatDateTimeSavedFrom(shown)
-		: QLocale().toString(shown.time(), QLocale::ShortFormat));
+		: Mogram::Misc::FormatMessageTime(shown.time()));
 }
 
 void BottomInfo::layoutDateText() {
 	const auto author = _data.author;
 	const auto prefix = !author.isEmpty() ? u", "_q : QString();
 	const auto date = dateText(_compactDate);
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 	const auto afterAuthor = prefix + date;
 	if (!(_data.flags & Data::Flag::NameLine)) {
 		_shownAuthor = ElideAuthor(
@@ -859,7 +848,6 @@ BottomInfo::Data BottomInfoDataFromMessage(not_null<Message*> message) {
 			}
 		}
 	}
-<<<<<<< HEAD
 	// Бейдж плагина встаёт перед подписью автора, рядом со временем.
 	if (const auto badge = Mogram::Plugins::MessageBadge(item);
 		!badge.isEmpty()) {
@@ -870,18 +858,6 @@ BottomInfo::Data BottomInfoDataFromMessage(not_null<Message*> message) {
 	if (Mogram::History::IsGhost(item)) {
 		result.flags |= Flag::Deleted;
 	}
-	if (const auto editedDate = message->displayedEditDate()) {
-		result.flags |= Flag::Edited;
-		if (item->history()->session().messagePrimaryEditedDate()) {
-			result.flags |= Flag::EditedPrimary;
-			result.editedDate = base::unixtime::parse(editedDate);
-		}
-	}
-	if (IsAnchoredEphemeral(item)) {
-		result.flags |= Flag::Updated;
-	}
-=======
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 	if (const auto views = item->Get<HistoryMessageViews>()) {
 		if (views->views.count >= 0) {
 			result.views = views->views.count;

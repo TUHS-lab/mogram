@@ -45,15 +45,11 @@ Ui::RpWidget *SetupPowerSaving(
 	const auto ignore = Core::App().settings().ignoreBatterySaving();
 	const auto batterySaving = Core::App().batterySaving().enabled();
 
-<<<<<<< HEAD
 	// Force top shadow visibility.
 	box->setPinnedToTopContent(
 		object_ptr<Ui::FixedHeightWidget>(box, st::lineWidth));
 
 	const auto subtitle = Settings::Builder::MogCardTitle(
-=======
-	const auto subtitle = Ui::AddSubsectionTitle(
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 		container,
 		tr::lng_settings_power_subtitle());
 	const auto card = Settings::Builder::MogCard(container, st::boxBg);
@@ -75,11 +71,7 @@ Ui::RpWidget *SetupPowerSaving(
 
 	const auto controlsRaw = checkboxes.data();
 	const auto highlightWidgetRaw = highlightWidget.data();
-<<<<<<< HEAD
 	card->add(std::move(checkboxes));
-=======
-	container->add(std::move(checkboxes));
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 
 	auto automatic = (Ui::SettingsButton*)nullptr;
 	if (batterySaving.has_value()) {

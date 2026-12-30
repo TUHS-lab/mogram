@@ -5235,7 +5235,6 @@ void ApiWrap::sendMessage(
 		}
 	};
 
-<<<<<<< HEAD
 	// Mogram: a server-deleted message cannot be a portable reply target.
 	auto ghostQuote = TextWithEntities();
 	auto &reply = message.action.replyTo;
@@ -5275,11 +5274,10 @@ void ApiWrap::sendMessage(
 		if (message.webPage.url.isEmpty()) {
 			message.webPage.removed = true;
 		}
-=======
+	}
 	if (const auto batch = history->owner().histories().collectingPaidSend(
 			peer->id)) {
 		batch->onCancel([=] { report(false); });
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 	}
 
 	auto action = message.action;
@@ -5309,14 +5307,10 @@ void ApiWrap::sendMessage(
 			history->clearCloudDraft(draftTopicRootId, draftMonoforumPeerId);
 		}
 		return;
-<<<<<<< HEAD
-	} else if (ghostQuote.empty() && Api::SendDice(message)) {
-=======
 	}
 	StripEphemeralReply(message.action);
 	action.replyTo = message.action.replyTo;
-	if (Api::SendDice(message)) {
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
+	if (ghostQuote.empty() && Api::SendDice(message)) {
 		report(true);
 		return;
 	}

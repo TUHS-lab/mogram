@@ -21,7 +21,6 @@ namespace {
 constexpr auto kMaxLabelLines = 3;
 constexpr auto kPremiumLockedOpacity = 0.6;
 
-<<<<<<< HEAD
 // Mogram: одна общая пилюля выбранной вкладки на весь столбец. При смене
 // вкладки она плавно перетекает к новой кнопке, а не гаснет и зажигается.
 class PillState final : public QObject {
@@ -94,13 +93,11 @@ private:
 	Ui::Animations::Simple _animation;
 
 };
-=======
 [[nodiscard]] bool ReportsSelection(
 		not_null<const AbstractButton*> button) {
 	return button->isPageTab()
 		|| (button->isListItem() && button->isVisibleTo(button->window()));
 }
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 
 } // namespace
 
@@ -136,15 +133,11 @@ void SideBarButton::setActive(bool active) {
 		return;
 	}
 	_active = active;
-<<<<<<< HEAD
 	if (active && parentWidget()) {
 		PillState::Ensure(parentWidget())->moveTo(
 			geometry().marginsRemoved({ 4, 2, 4, 2 }));
 	}
-	if (isPageTab()) {
-=======
 	if (ReportsSelection(this)) {
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 		// Announce selection via a dedicated selection event (the Windows
 		// bridge maps these to UIA_SelectionItem_ElementSelected); a generic
 		// state-change event is ignored for the selected state.

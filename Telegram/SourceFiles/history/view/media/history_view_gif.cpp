@@ -371,13 +371,9 @@ QSize Gif::countThumbSize(int &inOutWidthMax) const {
 		} else if (_data->isVideoFile()) {
 			return st::maxMediaSize;
 		} else if (_data->isVideoMessage()) {
-<<<<<<< HEAD
-			return Mogram::Settings::Int(u"look.round_size"_q);
-=======
 			return _roundLayout
 				? _roundLayout->maxSide()
-				: st::maxVideoMessageSize;
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
+				: Mogram::Settings::Int(u"look.round_size"_q);
 		}
 		return Mogram::Settings::Int(u"look.gif_size"_q);
 	}();
@@ -846,19 +842,6 @@ void Gif::draw(QPainter &p, const PaintContext &context) const {
 				activeOwnPlaying->frozenStatusText = QString();
 			}
 
-<<<<<<< HEAD
-			const auto frame = streamed->frameWithInfo(request);
-			p.drawImage(rthumb, frame.image);
-			if (isRound && !paused && activeRoundPlaying) {
-				// Mogram: пока смотрим кружок, остальной экран размыт.
-				if (const auto widget = dynamic_cast<QWidget*>(p.device())) {
-					Mogram::Effects::RoundFocusUpdate(
-						widget,
-						p.transform().mapRect(QRectF(rthumb)).toRect(),
-						uint64(item->fullId().msg.bare)
-							^ (uint64(item->fullId().peer.value) << 1));
-				}
-=======
 			auto info = VideoMessageFrameInfo();
 			const auto image = shapes
 				? TakeShapedFrame(*streamed, request, info)
@@ -874,7 +857,16 @@ void Gif::draw(QPainter &p, const PaintContext &context) const {
 				PaintVideoMessageCircle(p, rthumb, image);
 			} else {
 				p.drawImage(rthumb, image);
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
+			}
+			if (isRound && !paused && activeRoundPlaying) {
+				// Mogram: пока смотрим кружок, остальной экран размыт.
+				if (const auto widget = dynamic_cast<QWidget*>(p.device())) {
+					Mogram::Effects::RoundFocusUpdate(
+						widget,
+						p.transform().mapRect(QRectF(rthumb)).toRect(),
+						uint64(item->fullId().msg.bare)
+							^ (uint64(item->fullId().peer.value) << 1));
+				}
 			}
 			if (_seeking) {
 				_seekLastFrame = image;

@@ -1815,23 +1815,11 @@ void MainMenu::setupMenu() {
 				_menu,
 				CreateButtonWithIcon(
 					_menu,
-<<<<<<< HEAD
-					rpl::duplicate(text),
+					std::move(text),
 					rowStyle,
 					std::move(descriptor)),
 				pillMargins));
 		Mogram::BoxParts::MakePill(result->entity(), menuBg); // Mogram
-		Ui::NewBadge::AddAfterButtonText(
-			result->entity(),
-			std::move(text),
-			rowStyle,
-			firstPublicReleaseDateWithBadge,
-			badgeExtraDays);
-=======
-					std::move(text),
-					st::mainMenuButton,
-					std::move(descriptor))));
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 		result->toggleOn(std::move(shown));
 		result->finishAnimating();
 		return result->entity();
@@ -1848,7 +1836,7 @@ void MainMenu::setupMenu() {
 		Ui::NewBadge::AddAfterButtonText(
 			result,
 			std::move(text),
-			st::mainMenuButton,
+			rowStyle,
 			firstPublicReleaseDateWithBadge);
 		return result;
 	};

@@ -1490,41 +1490,6 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		if (context.quickActionContext) {
 			context.quickActionContext = nullptr;
 		}
-		if (_bulkMode) {
-			if (const auto history = row->history()) {
-				auto hq = PainterHighQualityEnabler(p);
-				// Отметка на углу аватарки, чтобы не лезть на время и счётчик.
-				const auto size = 20;
-				const auto rect = QRectF(
-					_st->padding.left() + _st->photoSize - size + 2,
-					_st->padding.top() + _st->photoSize - size + 2,
-					size,
-					size);
-				p.setPen(Qt::NoPen);
-				p.setBrush(st::dialogsBg);
-				p.drawEllipse(rect.adjusted(-2.5, -2.5, 2.5, 2.5));
-				if (_bulkSelected.contains(history)) {
-					p.setPen(Qt::NoPen);
-					p.setBrush(st::windowActiveTextFg);
-					p.drawEllipse(rect);
-					auto pen = QPen(QColor(255, 255, 255), 2.);
-					pen.setCapStyle(Qt::RoundCap);
-					pen.setJoinStyle(Qt::RoundJoin);
-					p.setPen(pen);
-					p.setBrush(Qt::NoBrush);
-					p.drawLine(
-						QPointF(rect.x() + 6, rect.y() + 11.5),
-						QPointF(rect.x() + 9.5, rect.y() + 15));
-					p.drawLine(
-						QPointF(rect.x() + 9.5, rect.y() + 15),
-						QPointF(rect.x() + 16, rect.y() + 7.5));
-				} else {
-					p.setPen(QPen(QColor(255, 255, 255, 110), 1.6));
-					p.setBrush(Qt::NoBrush);
-					p.drawEllipse(rect.adjusted(1, 1, -1, -1));
-				}
-			}
-		}
 	};
 	if (_state == WidgetState::Default) {
 		if (communityModeShown()) {
@@ -2509,32 +2474,6 @@ void InnerWidget::performDrag() {
 	}
 
 	auto mimeData = std::make_unique<QMimeData>();
-<<<<<<< HEAD
-	auto byteArray = [&] {
-		auto data = QByteArray();
-		auto stream = QDataStream(&data, QIODevice::WriteOnly);
-		stream << history->peer->id.value;
-		stream << history->session().isTestMode();
-		return data;
-	}();
-	mimeData->setData(
-		u"application/x-telegram-dialog"_q,
-		std::move(byteArray));
-
-	if (const auto u = history->peer->username(); !u.isEmpty()) {
-		using namespace Mogram::Streamer;
-		const auto link = ForCopy(
-			Field::Link,
-			history->peer->session().createInternalLinkFull(u));
-		const auto mention = ForCopy(Field::Username, '@' + u);
-		if (!link.isEmpty()) {
-			mimeData->setText(link);
-		}
-		if (!mention.isEmpty()) {
-			mimeData->setData(
-				u"application/x-telegram-input-field"_q,
-				mention.toUtf8());
-=======
 	if (_selectionPress) {
 		_selection->prepareDrag(_shownList, mimeData.get());
 		if (mimeData->formats().isEmpty()) {
@@ -2554,11 +2493,18 @@ void InnerWidget::performDrag() {
 			std::move(byteArray));
 
 		if (const auto u = history->peer->username(); !u.isEmpty()) {
-			mimeData->setText(session().createInternalLinkFull(u));
-			mimeData->setData(
-				u"application/x-telegram-input-field"_q,
-				('@' + u).toUtf8());
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
+			using namespace Mogram::Streamer;
+			const auto link = ForCopy(
+				Field::Link,
+				history->peer->session().createInternalLinkFull(u));
+			const auto mention = ForCopy(Field::Username, '@' + u);
+			if (!link.isEmpty()) {
+				mimeData->setText(link);
+			}
+			if (!mention.isEmpty()) {
+				mimeData->setData(
+					u"application/x-telegram-input-field"_q,
+					mention.toUtf8());
 		}
 	}
 
@@ -3572,17 +3518,6 @@ void InnerWidget::mousePressReleased(
 		? quick->action
 		: Ui::QuickDialogAction::Disabled;
 	clearPressed();
-	if (_bulkMode
-		&& pressButton == Qt::LeftButton
-		&& pressed
-		&& pressed->history()) {
-		const auto history = pressed->history();
-		if (!_bulkSelected.remove(history)) {
-			_bulkSelected.emplace(history);
-		}
-		update();
-		return;
-	}
 	auto hashtagPressed = _hashtagPressed;
 	setHashtagPressed(-1);
 	auto hashtagDeletePressed = _hashtagDeletePressed;
@@ -4768,27 +4703,7 @@ void InnerWidget::contextMenuEvent(QContextMenuEvent *e) {
 			: resultMenu
 			? st::popupMenuWithIcons
 			: st::popupMenuExpandedSeparator));
-	if (_bulkMode && !row.fullId) {
-		const auto controller = _controller;
-		_menu->addAction(
-			QString::fromUtf8(Mogram::Lang::Tr("Удалить мои сообщения (%1)"))
-				.arg(_bulkSelected.size()),
-			[=] {
-				auto peers = std::vector<PeerId>();
-				for (const auto history : _bulkSelected) {
-					peers.push_back(history->peer->id);
-				}
-				Mogram::History::ShowDeleteMyMessagesForPeers(
-					controller,
-					peers);
-				clearBulkSelect();
-			},
-			&st::menuIconDelete);
-		_menu->addAction(
-			QString::fromUtf8(Mogram::Lang::Tr("Снять выделение")),
-			[=] { clearBulkSelect(); },
-			&st::menuIconCancel);
-	} else if (supportMenu) {
+	if (supportMenu) {
 		fillSupportSearchMenu(_menu.get());
 	} else if (resultMenu) {
 		fillSearchResultMenu(_menu.get(), row.fullId);
@@ -4810,14 +4725,6 @@ void InnerWidget::contextMenuEvent(QContextMenuEvent *e) {
 			[=] { togglePicked(pickId); },
 			&st::menuIconSelect);
 	} else {
-<<<<<<< HEAD
-		const auto addAction = Ui::Menu::CreateAddActionCallback(_menu);
-		if (const auto history = row.key.history()) {
-			addAction(
-				QString::fromUtf8(Mogram::Lang::Tr("Выделить")),
-				[=] { startBulkSelect(history); },
-				&st::menuIconSelect);
-=======
 		const auto history = row.key.history();
 		auto select = Fn<void()>();
 		if (canSelectChat(history)) {
@@ -4826,7 +4733,6 @@ void InnerWidget::contextMenuEvent(QContextMenuEvent *e) {
 					_selection->toggle(_shownList, history);
 				}
 			};
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 		}
 		Window::FillDialogsEntryMenu(
 			_controller,
@@ -4864,19 +4770,6 @@ void InnerWidget::contextMenuEvent(QContextMenuEvent *e) {
 		_menu->popup(e->globalPos());
 		e->accept();
 	}
-}
-
-void InnerWidget::startBulkSelect(not_null<History*> first) {
-	_bulkMode = true;
-	_bulkSelected.clear();
-	_bulkSelected.emplace(first);
-	update();
-}
-
-void InnerWidget::clearBulkSelect() {
-	_bulkMode = false;
-	_bulkSelected.clear();
-	update();
 }
 
 void InnerWidget::showSponsoredMenu(int peerSearchIndex, QPoint globalPos) {
@@ -5278,12 +5171,9 @@ void InnerWidget::clearSearchResults(bool alsoPeerSearchResults) {
 		clearPeerSearchResults();
 	}
 	_searchResults.clear();
-<<<<<<< HEAD
 	clearPicked();
-=======
 	_searchResultsDropped = false;
 	_searchedSelected = _searchedPressed = -1;
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 	_searchedCount = _searchedMigratedCount = 0;
 }
 

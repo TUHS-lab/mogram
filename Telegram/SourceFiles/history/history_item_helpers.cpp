@@ -871,13 +871,9 @@ std::vector<ForwardRange> CollectForwardRanges(
 		}
 		// Mogram: сервер принимает не больше 100 сообщений за запрос.
 		if (result.empty()
-<<<<<<< HEAD
+			|| result.back().items.front()->isSavedMusicItem()
 			|| result.back().fromEphemeral != fromEphemeral
 			|| result.back().items.size() >= 100) {
-=======
-			|| result.back().items.front()->isSavedMusicItem()
-			|| result.back().fromEphemeral != fromEphemeral) {
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 			result.push_back({ .fromEphemeral = fromEphemeral });
 		}
 		result.back().items.push_back(item);

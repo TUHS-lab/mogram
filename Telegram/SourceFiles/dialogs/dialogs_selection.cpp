@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "dialogs/dialogs_selection.h"
 
+#include "mogram/lang/mogram_lang.h"
+#include "mogram/history/mogram_history.h" // Mogram
 #include "api/api_blocked_peers.h"
 #include "api/api_chat_filters.h"
 #include "apiwrap.h"
@@ -555,6 +557,19 @@ void Selection::showMenu(std::optional<QPoint> mousePosition) {
 			.isAttention = true,
 		});
 	}
+	// Mogram: удалить свои сообщения сразу во всех выбранных чатах.
+	_menu->addAction(
+		QString::fromUtf8(Mogram::Lang::Tr("Удалить мои сообщения (%1)"))
+			.arg(_selected.size()),
+		[=] {
+			auto peers = std::vector<PeerId>();
+			for (const auto history : _selected) {
+				peers.push_back(history->peer->id);
+			}
+			Mogram::History::ShowDeleteMyMessagesForPeers(_controller, peers);
+			clear();
+		},
+		&st::menuIconDelete);
 	if (source == Source::Keyboard || _cancelButton->isHidden()) {
 		_menu->addSeparator();
 		_menu->addAction(

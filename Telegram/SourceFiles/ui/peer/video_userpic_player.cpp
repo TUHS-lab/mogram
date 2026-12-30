@@ -75,17 +75,9 @@ QImage VideoUserpicPlayer::frame(
 	} else if (!unmasked && peer->isForum()) {
 		const auto radius = int(
 			size.width() * Ui::ForumUserpicRadiusMultiplier());
-<<<<<<< HEAD
-		if (_roundingCorners[0].width() != radius * ratio) {
-			_roundingCorners = Images::CornersMask(radius);
-		}
-		request.rounding = Images::CornersMaskRef(_roundingCorners);
-	} else if (!unmasked) {
-=======
 		request.rounding = Images::CornersMaskRef(
 			Ui::CachedCornersMasks(radius));
-	} else {
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
+	} else if (!unmasked) {
 		if (_ellipseMask.size() != request.outer) {
 			_ellipseMask = Images::EllipseMask(size);
 		}

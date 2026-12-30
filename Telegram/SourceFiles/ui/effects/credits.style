@@ -197,10 +197,6 @@ giftBoxResaleFilter: PopupMenu(popupMenuWithIcons) {
 }
 giftBoxResaleColorSize: 18px;
 giftBoxResaleColorTop: 1px;
-<<<<<<< HEAD
-giftBoxPadding: margins(16px, 16px, 16px, 24px);
-giftBoxGiftSkip: point(12px, 12px);
-=======
 giftMarketArrows: scheduleRepeatDropdownArrow;
 giftMarketArrowDown: IconEmoji(giftBoxResaleTabsDropdown) {
 	icon: stickersEmojiPickerExpandIcon;
@@ -257,9 +253,8 @@ giftMarketStarsOnlyCheck: ServiceCheck(backgroundCheck) {
 	color: historyToDownFg;
 }
 giftMarketStarsOnlyBottom: 10px;
-giftBoxPadding: margins(11px, 4px, 11px, 24px);
-giftBoxGiftSkip: point(10px, 8px);
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
+giftBoxPadding: margins(16px, 16px, 16px, 24px);
+giftBoxGiftSkip: point(12px, 12px);
 giftBoxGiftHeight: 164px;
 giftBoxGiftSmall: 108px;
 giftBoxGiftTiny: 72px;

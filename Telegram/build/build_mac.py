@@ -260,16 +260,11 @@ def main():
     target = (root / 'Telegram/build/target').read_text().strip()
     if target not in ('mac', 'macstore'):
         raise RuntimeError('Telegram/build/target must contain mac or macstore.')
-<<<<<<< HEAD
     if args.local:
         toolchain, environment, sdk = local_environment()
     else:
         toolchain = args.toolchain.resolve()
-        environment, sdk = toolchain_environment(toolchain)
-=======
-    toolchain = args.toolchain.resolve()
-    environment, sdk = toolchain_environment(toolchain, swift=(target == 'macstore'))
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
+        environment, sdk = toolchain_environment(toolchain, swift=(target == 'macstore'))
     if args.check:
         return
     base = root / 'out' / (target + '-26.6') / args.configuration

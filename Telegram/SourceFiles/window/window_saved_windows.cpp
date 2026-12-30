@@ -1099,28 +1099,6 @@ SavedWindows::Step *SavedWindows::stepById(int stepId) const {
 rpl::producer<QString> SavedWindows::shellTitleValue(
 		const SavedWindow &data,
 		not_null<Main::Session*> session) const {
-<<<<<<< HEAD
-	const auto settings = _app->settings().windowTitleContent();
-	const auto name = settings.hideChatName
-		? QString()
-		: st::wrap_rtl(data.title);
-	if (data.type == SeparateType::SharedMedia
-		&& data.sharedMediaType >= 0
-		&& data.sharedMediaType < Storage::kSharedMediaTypeCount) {
-		const auto media = Info::Media::SharedMediaTitle(
-			Storage::SharedMediaType(data.sharedMediaType))(tr::now);
-		return name.isEmpty() ? media : (name + u" @ "_q + media);
-	}
-	const auto user = (!settings.hideAccountName
-		&& _app->domain().accountsAuthedCount() > 1)
-		? st::wrap_rtl(session->user()->name())
-		: QString();
-	return name.isEmpty()
-		? (user.isEmpty() ? u"Mogram Desktop"_q : user)
-		: user.isEmpty()
-		? name
-		: (name + u" @ "_q + user);
-=======
 	const auto title = data.title;
 	const auto type = data.type;
 	const auto sharedMediaType = data.sharedMediaType;
@@ -1150,12 +1128,11 @@ rpl::producer<QString> SavedWindows::shellTitleValue(
 			? st::wrap_rtl(strong->user()->name())
 			: QString();
 		return name.isEmpty()
-			? (user.isEmpty() ? u"Telegram"_q : user)
+			? (user.isEmpty() ? u"Mogram Desktop"_q : user)
 			: user.isEmpty()
 			? name
 			: (name + u" @ "_q + user);
 	});
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 }
 
 void SavedWindows::createShell(not_null<Step*> step) {

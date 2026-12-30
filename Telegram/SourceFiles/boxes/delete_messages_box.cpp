@@ -599,19 +599,15 @@ void DeleteMessagesBox::deleteAndClear() {
 		invokeCallbackAndClose();
 
 		if (justClear) {
-<<<<<<< HEAD
 			// Mogram: чат открыт в окне, история уходит в чёрную дыру.
 			const auto clear = [=] {
-				session->api().clearHistory(peer, revoke);
+				HistoryView::ClearWithUndo(
+					{ session->data().history(peer) },
+					revoke);
 			};
 			if (!Mogram::BlackHole::ClearHistory(peer, clear)) {
 				clear();
 			}
-=======
-			HistoryView::ClearWithUndo(
-				{ session->data().history(peer) },
-				revoke);
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 		} else {
 			// Don't delete old history by default,
 			// because Android app doesn't.

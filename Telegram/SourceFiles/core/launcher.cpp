@@ -31,14 +31,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QLibraryInfo>
 #include <QtCore/QLoggingCategory>
 #include <QtCore/QStandardPaths>
-<<<<<<< HEAD
 #include <QtCore/QLibraryInfo>
 #ifdef Q_OS_WIN
 #include <QtCore/QSaveFile>
 #endif // Q_OS_WIN
-=======
 #include <QtCore/QTemporaryFile>
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 
 extern "C" {
 #include <libavutil/log.h>

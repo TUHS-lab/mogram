@@ -543,16 +543,6 @@ void TcpConnection::connectToServer(
 		_port = port;
 		_protocol = Protocol::Create(secret);
 	}
-<<<<<<< HEAD
-	_protocolDcId = protocolDcId;
-	// Mogram: direct connections use the standard MTProto transport.
-	_socket = (_proxy.type == ProxyData::Type::Web)
-		? std::make_unique<WebProxySocket>(thread(), _proxy)
-		: AbstractSocket::Create(
-			thread(),
-			secret,
-			ToNetworkProxy(_proxy));
-=======
 	if (!_socket) {
 		_socket = (_proxy.type == ProxyData::Type::Web)
 			? std::make_unique<WebProxySocket>(
@@ -563,7 +553,6 @@ void TcpConnection::connectToServer(
 				secret,
 				ToNetworkProxy(_proxy));
 	}
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 	_protocolDcId = protocolDcId;
 
 	const auto postfix = _socket->debugPostfix();

@@ -35,7 +35,7 @@ struct TextState;
 class BottomInfo final : public Object {
 public:
 	struct Data {
-		enum class Flag : uint16 {
+		enum class Flag : uint32 {
 			Edited         = 0x001,
 			OutLayout      = 0x002,
 			Sending        = 0x004,
@@ -51,11 +51,8 @@ public:
 			Ephemeral      = 0x1000,
 			Updated        = 0x2000,
 			FullDate       = 0x4000,
-<<<<<<< HEAD
-			Deleted        = 0x8000,
-=======
 			NameLine       = 0x8000,
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
+			Deleted        = 0x10000,
 			//Unread, // We don't want to pass and update it in Date for now.
 		};
 		friend inline constexpr bool is_flag_type(Flag) { return true; };

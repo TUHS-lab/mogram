@@ -51,12 +51,9 @@ public:
 		std::vector<Data::ReactionId> tags;
 		MsgId topMsgId;
 		SearchFilter filter = SearchFilter::NoFilter;
-<<<<<<< HEAD
 		int minDate = 0;
 		int maxDate = 0;
-=======
 		PeerData *savedPeer = nullptr;
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 
 		friend inline bool operator==(
 			const Request &,

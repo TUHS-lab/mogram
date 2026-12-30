@@ -60,21 +60,12 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-<<<<<<< HEAD
             VALUE "CompanyName", "Mogram"
             VALUE "FileDescription", "Mogram Desktop"
-            VALUE "FileVersion", "7.5.3.0"
-            VALUE "LegalCopyright", "Copyright (C) 2014-2026"
-            VALUE "ProductName", "Mogram Desktop"
-            VALUE "ProductVersion", "7.5.3.0"
-=======
-            VALUE "CompanyName", "Telegram FZ-LLC"
-            VALUE "FileDescription", "Telegram Desktop"
             VALUE "FileVersion", "7.6.0.0"
             VALUE "LegalCopyright", "Copyright (C) 2014-2026"
-            VALUE "ProductName", "Telegram Desktop"
+            VALUE "ProductName", "Mogram Desktop"
             VALUE "ProductVersion", "7.6.0.0"
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
         END
     END
     BLOCK "VarFileInfo"

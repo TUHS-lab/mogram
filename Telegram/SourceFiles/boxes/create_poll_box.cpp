@@ -684,8 +684,6 @@ void Options::Option::removePlaceholder() const {
 	field()->setPlaceholder(rpl::single(QString()));
 }
 
-<<<<<<< HEAD
-=======
 void Options::Option::showAddIcon(bool show) {
 	if (show && !_addIcon) {
 		const auto icon = std::make_shared<Settings::Icon>(
@@ -727,7 +725,6 @@ void Options::Option::showAddIcon(bool show) {
 	}
 }
 
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 PollAnswer Options::Option::toPollAnswer(int index) const {
 	Expects(index >= 0 && index < kMaxOptionsCount);
 

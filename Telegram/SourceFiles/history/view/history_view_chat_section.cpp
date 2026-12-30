@@ -5077,16 +5077,9 @@ void ChatWidget::paintEvent(QPaintEvent *e) {
 		return;
 	}
 
-<<<<<<< HEAD
 	// Mogram: фон и под шапкой, там её скруглённые нижние углы.
 	const auto bg = e->rect().intersected(rect());
-	SectionWidget::PaintBackground(controller(), _theme.get(), this, bg);
-=======
-	const auto aboveHeight = _topBar->height();
-	const auto bg = e->rect().intersected(
-		QRect(0, aboveHeight, width(), height() - aboveHeight));
 	paintChatBackground(this, _theme.get(), bg);
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 
 	const auto bar = suggestOptionsBarRect();
 	if (!bar.isEmpty()) {

@@ -4911,7 +4911,7 @@ void HistoryItem::restoreGhostReply() {
 }
 
 void HistoryItem::setText(TextWithEntities textWithEntities) {
-<<<<<<< HEAD
+	RemoveComponents(HistoryMessageTranscription::Bit());
 	if (const auto target = Mogram::History::UnpackGhostReply(this, textWithEntities)) {
 		if (!Get<HistoryMessageReply>()) {
 			AddComponents(HistoryMessageReply::Bit());
@@ -4920,9 +4920,6 @@ void HistoryItem::setText(TextWithEntities textWithEntities) {
 	}
 	Mogram::Plugins::TransformMessageText(this, textWithEntities);
 	Mogram::Scam::MarkText(this, textWithEntities);
-=======
-	RemoveComponents(HistoryMessageTranscription::Bit());
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 	detectTextLinks(textWithEntities);
 	setTextValue((_media && _media->consumeMessageText(textWithEntities))
 		? TextWithEntities()

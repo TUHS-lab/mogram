@@ -30,16 +30,12 @@ RestoreShell::RestoreShell(
 	rpl::producer<QString> title,
 	Core::WindowPosition position)
 : _window(base::make_unique_q<Ui::RpWindow>()) {
-<<<<<<< HEAD
-	_window->setTitle(title.isEmpty() ? u"Mogram Desktop"_q : title);
-=======
 	rpl::combine(
 		Core::App().passcodeLockValue(),
 		std::move(title)
 	) | rpl::on_next([=](bool locked, const QString &value) {
-		_window->setTitle((locked || value.isEmpty()) ? u"Telegram"_q : value);
+		_window->setTitle((locked || value.isEmpty()) ? u"Mogram Desktop"_q : value);
 	}, _lifetime);
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 	_window->setMinimumSize(
 		QSize(st::windowShellMinWidth, st::windowShellMinHeight));
 	setupBody();

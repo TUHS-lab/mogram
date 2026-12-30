@@ -73,11 +73,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/vertical_list.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
-<<<<<<< HEAD
 #include "mogram/ui/mogram_box_parts.h"
-=======
 #include "window/window_undo_toast.h"
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 
 #include "styles/style_boxes.h"
 #include "styles/style_chat.h"

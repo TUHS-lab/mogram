@@ -161,11 +161,6 @@ public:
 	[[nodiscard]] bool hasSelection() const;
 
 	// Mogram: выбор нескольких чатов (пункт «Выделить» в меню чата).
-	void startBulkSelect(not_null<History*> first);
-	void clearBulkSelect();
-	[[nodiscard]] bool bulkMode() const {
-		return _bulkMode;
-	}
 
 	void changeOpenedFolder(Data::Folder *folder);
 	void changeOpenedForum(Data::Forum *forum);
@@ -710,8 +705,6 @@ private:
 	std::unique_ptr<Selection> _selection;
 	bool _selectionPress = false;
 	Row *_selected = nullptr;
-	bool _bulkMode = false;
-	base::flat_set<not_null<History*>> _bulkSelected;
 	Row *_pressed = nullptr;
 	MsgId _pressedTopicJumpRootId;
 	PeerId _pressedSublistJumpPeerId;

@@ -656,7 +656,7 @@ HistoryWidget::HistoryWidget(
 			const auto restrictionHidden = fieldOrDisabledShown()
 				|| isRecording();
 			if (!restrictionHidden
-				&& !replyTo()
+				&& !(replyTo() && !isBotStart())
 				&& !readyToForward()
 				&& !_kbShown
 				&& !_suggestOptions) {
@@ -9586,16 +9586,6 @@ void HistoryWidget::updateHistoryGeometry(
 	const auto mogHeightAboveBottom = newScrollHeight;
 	if (isChoosingTheme()) {
 		newScrollHeight -= _chooseTheme->height();
-<<<<<<< HEAD
-	} else if (!editingMessage()
-		&& (isSearching()
-			|| isBlocked()
-			|| isBotStart()
-			|| isJoinChannel()
-			|| isMuteUnmute()
-			|| isReportMessages())) {
-		newScrollHeight -= _unblock->height() + MogBubbleSkip();
-=======
 	} else if (isBotStart()
 		|| (!editingMessage()
 			&& (isSearching()
@@ -9603,8 +9593,7 @@ void HistoryWidget::updateHistoryGeometry(
 				|| isJoinChannel()
 				|| isMuteUnmute()
 				|| isReportMessages()))) {
-		newScrollHeight -= _unblock->height();
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
+		newScrollHeight -= _unblock->height() + MogBubbleSkip();
 	} else {
 		if (editingMessage() || _canSendMessages) {
 			newScrollHeight -= (fieldHeight()
@@ -10770,15 +10759,11 @@ void HistoryWidget::checkPinnedBarState() {
 		: (_migrated && !peerIsChannel(currentPinnedId.peer))
 		? (currentPinnedId.msg - ServerMaxMsgId)
 		: currentPinnedId.msg;
-<<<<<<< HEAD
 	if (_translateBar) {
 		_translateBar->setSuppressed(universalPinnedId != 0
 			&& universalPinnedId != hiddenId);
 	}
-	if (universalPinnedId == hiddenId) {
-=======
 	if (_history->unpinningAll() || universalPinnedId == hiddenId) {
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 		if (_pinnedBar) {
 			_pinnedBar->setContent(rpl::single(Ui::MessageBarContent()));
 			_pinnedTracker->reset();
@@ -11671,15 +11656,10 @@ void HistoryWidget::processReply(bool passive) {
 		updateControlsVisibility();
 		refreshTopBarActiveChat();
 		return;
-<<<<<<< HEAD
-	} else if (!_processingReplyItem->isRegular()
-		&& !CanReplyToEphemeral(_processingReplyItem)
-		&& !Mogram::History::IsGhost(_processingReplyItem)) {
-=======
 	}
 	cancelSuggestPost();
-	if (!CanReplyToItem(_processingReplyItem)) {
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
+	if (!CanReplyToItem(_processingReplyItem)
+		&& !Mogram::History::IsGhost(_processingReplyItem)) {
 		return processCancel();
 	} else if (const auto forum = _peer->forum()
 		; forum && _processingReplyItem->history() == _history) {
@@ -12963,7 +12943,6 @@ void HistoryWidget::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 	const auto clip = e->rect();
 	if (_list) {
-<<<<<<< HEAD
 		Mogram::Commands::QuoteStageReset();
 		// Mogram: панель ввода рисует слой kMogComposeOverlay поверх
 		// ленты, он перерисовывается вместе с этой областью.
@@ -12973,18 +12952,6 @@ void HistoryWidget::paintEvent(QPaintEvent *e) {
 			controller()->chatStyle()->msgServiceFg()->c)) {
 		if (Mogram::Commands::QuoteStageAnimating()) {
 			crl::on_main(this, [=] { update(); });
-=======
-		const auto restrictionHidden = fieldOrDisabledShown()
-			|| isRecording();
-		if (restrictionHidden
-			|| (replyTo() && !isBotStart())
-			|| readyToForward()
-			|| _kbShown
-			|| _suggestOptions) {
-			if (!isSearching()) {
-				drawField(p, clip);
-			}
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 		}
 	} else {
 		const auto w = 0

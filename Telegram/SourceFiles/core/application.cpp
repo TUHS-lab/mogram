@@ -34,7 +34,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mogram/saveinator/mogram_saveinator.h"
 #include "mogram/update/mogram_update.h"
 
-<<<<<<< HEAD
 #include "data/data_abstract_structure.h"
 #include "data/data_channel.h"
 #include "data/data_forum.h"
@@ -71,8 +70,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "platform/platform_integration.h"
 #include "history/history.h"
 #include "apiwrap.h"
-=======
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 #include "api/api_feed_events.h"
 #include "api/api_news_interests.h"
 #include "api/api_read_metrics.h"
@@ -143,14 +140,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/view/media_view_overlay_widget.h"
 #include "media/media_video_encode.h"
 #include "media/system_media_controls_manager.h"
-<<<<<<< HEAD
 #include "window/notifications_manager.h"
 #include "window/themes/window_theme.h"
 #include <QtCore/QFile>
 #include "ui/widgets/tooltip.h"
 #include "ui/gl/gl_detection.h"
 #include "ui/text/text_options.h"
-=======
 #include "mtproto/web_proxy/web_proxy_transport.h"
 #include "mtproto/mtproto_config.h"
 #include "mtproto/mtproto_dc_options.h"
@@ -168,7 +163,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/accessible/ui_accessible_factory.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/controls/undo_shortcut.h"
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 #include "ui/effects/spoiler_mess.h"
 #include "ui/gl/gl_detection.h"
 #include "ui/text/text.h"
@@ -1655,12 +1649,9 @@ void Application::unlockPasscode() {
 	enumerateWindows([&](not_null<Window::Controller*> w) {
 		w->clearPasscodeLock();
 	});
-<<<<<<< HEAD
 	Mogram::FakePasscode::RunPending();
 	Mogram::PasscodeGuard::RegisterSuccess();
-=======
 	checkStartSettings();
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 }
 
 void Application::clearPasscodeLock() {

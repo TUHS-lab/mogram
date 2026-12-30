@@ -334,21 +334,16 @@ void ResolveDocument(
 				}
 				context = QVariant::fromValue(clickHandlerContext);
 			}
-<<<<<<< HEAD
 			if (!::Media::View::OpenPdf(
 					path,
 					&document->owner().session())
 				&& !Core::App().iv().showMarkdown(path, context)) {
-				LaunchWithWarning(path, item, std::move(opened));
-=======
-			if (!Core::App().iv().showMarkdown(path, context)) {
 				LaunchWithWarning(
 					std::move(show),
 					path,
 					item,
 					std::move(opened),
 					dark);
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 			} else if (opened) {
 				opened();
 			}

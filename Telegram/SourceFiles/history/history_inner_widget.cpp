@@ -3834,23 +3834,11 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 							_controller,
 							!pollOptionLink.isEmpty(),
 							canViewMessageStats(item));
-<<<<<<< HEAD
-					} else if (const auto contact = media->sharedContact()) {
-						const auto phone = contact->phoneNumber;
-						_menu->addAction(tr::lng_profile_copy_phone(tr::now), [=] {
-							if (Mogram::Streamer::CopyBlocked(Mogram::Streamer::Field::Phone)) {
-								return;
-							}
-							QGuiApplication::clipboard()->setText(
-								Mogram::Streamer::ForCopy(Mogram::Streamer::Field::Phone, phone));
-						}, &st::menuIconCopy);
-=======
 					} else if (media->sharedContact()) {
 						HistoryView::AddContactActions(
 							_menu,
 							item,
 							controller);
->>>>>>> c4c94fb41222954423f140ef9cc6828bab029cba
 					} else if (media->gift()) {
 						HistoryView::AddGiftMessageAction(
 							_menu,
